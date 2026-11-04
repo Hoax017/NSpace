@@ -8,7 +8,7 @@ let podTargets: [Target] = pods.map {
     .target(name: $0, dependencies: ["NSpaceContracts"], path: "Sources/Pods/\($0)")
 }
 let podTestTargets: [Target] = pods.map {
-    .testTarget(name: "\($0)Tests", dependencies: [.target(name: $0), "NSpaceContracts"])
+    .testTarget(name: "\($0)Tests", dependencies: [.target(name: $0), "NSpaceContracts", "NSpaceTestSupport"])
 }
 let podDeps: [Target.Dependency] = pods.map { .target(name: $0) }
 
@@ -30,6 +30,8 @@ let package = Package(
             name: "NSpaceProbe",
             dependencies: ["NSpaceKernel", "NSpaceContracts"] + podDeps
         ),
+        .target(name: "NSpaceTestSupport", path: "Tests/NSpaceTestSupport"),
+        .testTarget(name: "NSpaceTestSupportTests", dependencies: ["NSpaceTestSupport"]),
         .testTarget(name: "NSpaceKernelTests", dependencies: ["NSpaceKernel", "NSpaceContracts"]),
     ] + podTargets + podTestTargets
 )
