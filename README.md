@@ -9,7 +9,6 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SammySnake-d/NSpace/releases/latest"><img src="https://img.shields.io/github/v/release/SammySnake-d/NSpace?label=release" alt="release"></a>
   <img src="https://img.shields.io/badge/platform-macOS%2026%2B-blue" alt="platform">
   <img src="https://img.shields.io/badge/UI-pure%20AppKit%2C%20no%20xib-informational" alt="appkit">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="license"></a>
@@ -38,25 +37,22 @@ Finder's information density is too low; QSpace Pro stutters on recent systems a
 
 ## Install
 
-Download `NSpace-vX.Y.Z.zip` from [Releases](https://github.com/SammySnake-d/NSpace/releases/latest), unzip it, and drag it into Applications.
-
-> Release builds are ad-hoc signed (no Apple Developer certificate): on first launch, **right-click → Open**, or run
-> `xattr -dr com.apple.quarantine /Applications/NSpace.app`.
+There are no prebuilt releases yet: build it from source.
 
 ## Build from source
 
 Only the Xcode Command Line Tools are required (no full Xcode):
 
 ```bash
-git clone https://github.com/SammySnake-d/NSpace.git && cd NSpace
+git clone https://github.com/Hoax017/NSpace.git && cd NSpace
 ./scripts/build-app.sh     # build and sign build/NSpace.app
-./scripts/test.sh          # 15 test suites
-./scripts/ui-smoke.sh      # 81 real-effect UI assertions (self-rendered screenshots, no Screen Recording permission)
+./scripts/test.sh          # unit tests
+./scripts/ui-smoke.sh      # real-effect UI assertions (closes any running NSpace first)
 ```
 
 ## Architecture
 
-Organized according to the [composable execution meta-architecture](https://github.com/SammySnake-d/NSpace/blob/main/META_COMPLIANCE.json): every capability is packaged as a **physical pod**. `Contract.swift` is the only public surface, pods are composed through constructor injection, and the presentation layer may not use write-type file APIs (BG-1, mechanically enforced in pre-commit):
+Organized according to the composable execution meta-architecture ([META_COMPLIANCE.json](META_COMPLIANCE.json)): every capability is packaged as a **physical pod**. `Contract.swift` is the only public surface, pods are composed through constructor injection, and the presentation layer may not use write-type file APIs (BG-1, mechanically enforced in pre-commit):
 
 ```
 Sources/
