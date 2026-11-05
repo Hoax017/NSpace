@@ -150,7 +150,7 @@ Owns `.github`, `scripts`, docs.
 
 - [ ] **G1** (M) Run build, tests and lints on every pull request.
 - [x] **G2** (S) Pin workflow actions to commit hashes, and restrict token permissions. `release.yml:15,36`
-- [ ] **G3** (S) Install the pre-commit checks the docs promise, or remove the claims.
+- [x] **G3** (S) Install the pre-commit checks the docs promise, or remove the claims. `scripts/install-hooks.sh` installs them; run it once per clone. meta-doctor claims removed: it is not in this repository.
 - [ ] **G4** (S) `ui-smoke.sh` must not kill a running NSpace. `ui-smoke.sh:7`
 - [ ] **G5** (S) Fix `build-app.sh` path handling and `run.sh` install order. `build-app.sh:48`, `run.sh:8`
 - [ ] **G6** (S) Correct the docs where they disagree with the code: `spec.md`, `PRODUCT.md`, `DESIGN.md`, `README.md`.
