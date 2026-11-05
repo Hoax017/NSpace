@@ -1,5 +1,6 @@
 import FileMetadata
 import AppKit
+import BatchRename
 import NSpaceKernel
 import NSpaceContracts
 import Transfer
@@ -27,6 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let trashLedger = TrashLedger(directory: AppDelegate.supportDirectory)
     /// Colour rules and other metadata settings (shared app-wide)
     let metadataStore = MetadataStore(directory: AppDelegate.supportDirectory)
+    /// Rename presets and log (L11), shared app-wide
+    let renameStore = RenameStore(directory: AppDelegate.supportDirectory)
 
     /// Application support directory: UITEST uses an isolated temp directory so test fixture paths and records never pollute the user's real session or search ranking
     /// (test sandbox hard rule, same as the I-46 windowFrame isolation; since I-47 sessionStore goes through this too, because navigation persists the session immediately).
