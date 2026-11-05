@@ -1,4 +1,5 @@
 import Foundation
+@testable import NSpaceApp
 import Testing
 
 @Suite struct TestRunStoreIsolation {

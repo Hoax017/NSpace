@@ -1,4 +1,5 @@
 import AppKit
+@testable import NSpaceApp
 import Testing
 
 @Suite struct TestRunDefaultsIsolation {
