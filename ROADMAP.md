@@ -163,7 +163,7 @@ Found while closing tracks A to F. H1 to H3 touch shared files, so they run one 
 - [x] **H1** (M) Show `takeProblem()` from the stores in the UI, and give TrashLedger the D1 treatment. Closes D1
 - [x] **H2** (S) Settings: clear history (D3), restore Finder for Reveal (E4), and no "0 restored" toast after a failed seed restore. Closes D3 and E4
 - [x] **H3** (S) Refuse Trash drops in `validateDrop` through `FileOpsCoordinator.isTrashDestination`, with a message instead of a beep
-- [ ] **H4** (S) Update text after password removal (B4): `Contracts.swift:109`, `settings.archiveCryptoNote`, `README.md`
+- [x] **H4** (S) Update text after password removal (B4): `Contracts.swift:109`, `settings.archiveCryptoNote`, `README.md`
 - [ ] **H5** (M) Add an `NSpaceAppTests` target and drop the symlinks in `Tests/NSpaceKernelTests/AppEntryPoints`
 - [ ] **H6** (S) Restore: use landed URLs from receipts, skip redo after a failed restore, keep records for trashed dangling links
 - [ ] **H7** (M) Keep folder dates, tags and modes on cross-volume moves, and clean leftover `.nspace-transfer-*` items after a crash
