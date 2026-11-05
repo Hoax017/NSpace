@@ -1,6 +1,7 @@
 import AppKit
 import NSpaceContracts
 import SessionStore
+import ViewStyles
 
 /// Pane content view mode (M9: independent per pane; ⌘1 icons / ⌘2 list / ⌘3 columns)
 enum PaneViewMode: Int {
@@ -21,6 +22,10 @@ final class PaneViewController: NSViewController {
         var viewMode: PaneViewMode = .list
         var iconVC: FileIconGridViewController?
         var columnVC: FileColumnViewController?
+        /// The pane's own view options, while a folder rule has replaced them
+        var styleBaseline: ViewStyle?
+        /// What a folder rule says about the icon view, for an icon view not built yet
+        var folderIconLayout: IconLayout?
 
         init(browser: BrowserState, model: DirectoryViewModel, listVC: FileListViewController) {
             self.browser = browser
@@ -237,6 +242,10 @@ final class PaneViewController: NSViewController {
             guard let self, self.tab?.model === model else { return }
             self.syncTagFilterPill()
         }
+        model.onViewOptionsChange = { [weak self, weak model] in
+            guard let self, self.tab?.model === model else { return }
+            self.rememberViewChange()
+        }
         let listVC = FileListViewController(model: model)
         listVC.coordinator = coordinator
         listVC.onNavigate = { [weak self] target in self?.navigate(to: target) }
@@ -264,6 +273,8 @@ final class PaneViewController: NSViewController {
         vc.coordinator = coordinator
         vc.onNavigate = { [weak self] target in self?.navigate(to: target) }
         vc.onInteract = { [weak self] in self?.onRequestFocus?() }
+        vc.onLayoutChange = { [weak self] in self?.rememberViewChange() }
+        vc.setFolderLayout(tab.folderIconLayout)
         vc.onContentChange = { [weak self, weak tab] in
             guard let self, let tab, self.tab === tab else { return }
             self.updateStatusCounts()
@@ -397,7 +408,7 @@ final class PaneViewController: NSViewController {
         case .list:
             let sel = activeTab.listVC.selectedItems
             selected = sel.count
-            bytes = sel.reduce(0) { $0 + ($1.size ?? 0) }
+            bytes = sel.reduce(0) { $0 + (activeTab.listVC.knownSize(of: $1) ?? 0) }
         case .icons:
             let sel = activeTab.iconVC?.selectedItems ?? []
             selected = sel.count
@@ -544,7 +555,9 @@ final class PaneViewController: NSViewController {
     }
 
     private func applyLocation() {
+        let styledMode = prepareFolderStyle(for: activeTab.browser.current)
         activeTab.model.navigate(to: activeTab.browser.current)
+        finishFolderStyle(styledMode)
         // Column mode: keep the column chain in step (drill-down along the chain extends in place; a jump rebuilds the chain)
         if activeTab.viewMode == .columns {
             activeTab.columnVC?.showDirectory(activeTab.browser.current)
@@ -554,7 +567,7 @@ final class PaneViewController: NSViewController {
 
     // MARK: View mode switching (M9: ⌘1 icons / ⌘2 list / ⌘3 columns; selection carried over by URL set)
 
-    func setViewMode(_ mode: PaneViewMode) {
+    func setViewMode(_ mode: PaneViewMode, takeFocus: Bool = true) {
         guard activeTab.viewMode != mode else { return }
         let carried = currentSelectionURLs()
         // Switching view mode mid-read: the pending reveal is still on the old view; unless moved it is lost for good,
@@ -564,8 +577,9 @@ final class PaneViewController: NSViewController {
         mountActiveTab()
         restoreSelection(carried)
         if let carriedReveal { revealAfterLoad(carriedReveal.url, rename: carriedReveal.rename) }
-        view.window?.makeFirstResponder(focusTarget)
+        if takeFocus { view.window?.makeFirstResponder(focusTarget) }
         updateStatusCounts()
+        rememberViewChange()
     }
 
     /// Takes the pending reveal from the current view (for relocation on view mode switch)
@@ -623,6 +637,8 @@ final class PaneViewController: NSViewController {
         if let raw = st.viewMode, let vm = PaneViewMode(rawValue: raw) {
             fresh.viewMode = vm
         }
+        // The snapshot holds what the rule gave; what comes back on leaving the folder is the default
+        if ViewStylesHost.store.rule(for: url.path) != nil { fresh.styleBaseline = Self.defaultStyle }
         if isViewLoaded {
             mountActiveTab()
             refreshChrome()
@@ -769,7 +785,8 @@ final class PaneViewController: NSViewController {
         // Without turning them on we'd jump to the parent and select nothing, which to the user looks like "Return did nothing".
         // Turn on hidden files for this pane (per pane, ⌘⇧. turns it off any time) so the user really sees what they asked for.
         if Self.isHiddenItem(fileURL), !activeTab.model.includeHidden {
-            activeTab.model.includeHidden = true
+            // Not a view change of the folder being left, so no rule takes it up
+            activeTab.model.setViewOptions(sort: activeTab.model.sort, includeHidden: true)
         }
         let parent = fileURL.deletingLastPathComponent()
         navigate(to: parent)
@@ -827,12 +844,25 @@ final class PaneViewController: NSViewController {
             == activeTab.browser.current.standardizedFileURL.path
     }
 
-    private func currentSelectedItems() -> [FileItem] {
+    func currentSelectedItems() -> [FileItem] {
         switch activeTab.viewMode {
         case .list: return activeTab.listVC.selectedItems
         case .icons: return activeTab.iconVC?.selectedItems ?? []
         case .columns: return activeTab.columnVC?.selectedItems ?? []
         }
+    }
+
+    /// Runs a selection command on the active content view, the one that owns the selection
+    func performContentAction(_ selector: Selector, from sender: Any?) {
+        onRequestFocus?()
+        NSApp.sendAction(selector, to: contentVC(for: activeTab), from: sender)
+    }
+
+    /// Whether the active content view would accept the command now, by the same rules as its menus
+    func canPerformContentAction(_ selector: Selector) -> Bool {
+        guard !currentSelectedItems().isEmpty else { return false }
+        let probe = NSMenuItem(title: "", action: selector, keyEquivalent: "")
+        return (contentVC(for: activeTab) as? NSMenuItemValidation)?.validateMenuItem(probe) ?? true
     }
 
     /// Selects the given entry once navigation lands (each view has its own "select after load" mechanism, avoiding the async directory read race)
