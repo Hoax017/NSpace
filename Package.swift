@@ -21,6 +21,7 @@ let package = Package(
         .executable(name: "nspace-probe", targets: ["NSpaceProbe"]),
         // App extensions (Lane 7): plain executables that scripts/build-app.sh wraps into .appex bundles
         .executable(name: "NSpaceFinderSync", targets: ["NSpaceFinderSync"]),
+        .executable(name: "NSpaceShare", targets: ["NSpaceShare"]),
     ],
     targets: [
         .target(name: "NSpaceContracts"),
@@ -34,6 +35,7 @@ let package = Package(
             dependencies: ["NSpaceKernel", "NSpaceContracts"] + podDeps
         ),
         .executableTarget(name: "NSpaceFinderSync", dependencies: ["ExtensionBridge"]),
+        .executableTarget(name: "NSpaceShare", dependencies: ["ExtensionBridge"]),
         .target(name: "NSpaceTestSupport", path: "Tests/NSpaceTestSupport"),
         .testTarget(name: "NSpaceTestSupportTests", dependencies: ["NSpaceTestSupport"]),
         .testTarget(name: "NSpaceKernelTests", dependencies: ["NSpaceKernel", "NSpaceContracts"]),
