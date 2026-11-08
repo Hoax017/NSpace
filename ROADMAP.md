@@ -278,10 +278,10 @@ Owns new app extension targets. L60 and L61 need a proper Xcode target or an equ
 - [ ] **L61** (M) Share extension for the stash
 - [ ] **L62** (L) AppleScript support: windows, panes, selection, stash
 - [ ] **L63** (S) More Services: hash, batch rename, add to stash
-- [ ] **L64** (M) Context menu customization
-- [ ] **L65** (M) Preferences export and import
-- [ ] **L66** (M) Workspace and window management options, app exclusions
-- [ ] **L67** (M) Desktop mode, if it is still useful on macOS 26
+- [x] **L64** (M) Context menu customization
+- [x] **L65** (M) Preferences export and import
+- [x] **L66** (M) Workspace and window management options, app exclusions
+- [x] ~~**L67** (M) Desktop mode, if it is still useful on macOS 26~~ **Dropped** (2026-11-08). A desktop mode means a borderless NSpace window at desktop level in place of Finder's desktop icons. On macOS 26 it would fight the system rather than help: hiding Finder's icons means writing Finder's own preferences and relaunching it; the window would cover desktop widgets; "Click wallpaper to reveal desktop" and Stage Manager move ordinary windows aside to show Finder's desktop, not ours; and each display and Space needs its own window, kept in step forever. What it offers is already here: Desktop is a sidebar place, the global hotkey and Bring to Active Space (L35) put a window in front from any Space, and the drag-shake summons the stash shelf for a drop. Revisit only if macOS gives apps a supported desktop layer.
 - [ ] **L68** (M) French localization
 
 **Gate 1:** all local items closed or explicitly dropped below.
@@ -395,6 +395,20 @@ Things only a person can judge in the running app. Use `~/nspace-test` files onl
 - [ ] Enable Reveal takeover, then restore Finder in Settings
 - [ ] Corrupt `trash-ledger.json` or `stash.json` in a copy of the app data: a warning names the kept-aside file, and the Full Disk Access prompt does not overlap it
 - [ ] Make a restore of default bookmarks fail (read-only app data): the error shows, not "0 restored"
+
+### Context menu, preferences and windows
+
+- [ ] Settings, Context Menu: hide entries and reorder them in both menus. The next right-click in list, icon and column views matches, with no doubled separator. Restore Default Menu brings everything back
+- [ ] The Context Menu page works with VoiceOver: each up and down button names its entry
+- [ ] NSpace > Export Preferences, then change a few settings, then Import Preferences: it asks first, the settings come back, and `preferences-before-import.json` in the app data holds the changed ones
+- [ ] Import a damaged file and a file with one bad value: a clear message, and no setting changes
+- [ ] Open an exported file: no archive password, window position or session in it
+- [ ] Settings, Windows, At launch: Open one window at Home, then quit and relaunch: one window at Home. Switch back: the last windows and tabs return
+- [ ] New windows open at the current folder: File > New Window shows the front pane's folder, and Home when that folder was deleted
+- [ ] Closing the last tab keeps the window: ⌘W on the last tab sends it Home and the window stays; the red close button still closes it
+- [ ] Quit when the last window closes: closing the last window quits, and the session reopens next launch
+- [ ] Exclude an app, set a global hotkey, bring that app to the front: the combo reaches the app. Switch to another app: the hotkey summons NSpace again
+- [ ] With drag-shake on, shake a file drag in an excluded app: nothing happens. In Finder: the stash shelf appears
 
 ### File metadata
 
