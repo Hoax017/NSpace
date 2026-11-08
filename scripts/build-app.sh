@@ -35,6 +35,8 @@ if [ ! -f Support/NSpace.icns ]; then
   ./scripts/make-icns.sh
 fi
 cp Support/NSpace.icns "$APP/Contents/Resources/NSpace.icns"
+# AppleScript dictionary (L62)
+cp Support/NSpace.sdef "$APP/Contents/Resources/NSpace.sdef"
 
 # App extensions (Lane 7). SwiftPM has no app extension target, so each extension is a plain executable product
 # (its main hands over to NSExtensionMain) and is wrapped here. One folder per extension under Support/Extensions:
