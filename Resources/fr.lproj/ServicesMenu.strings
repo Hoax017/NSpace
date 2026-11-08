@@ -1,0 +1,5 @@
+/* Services menu titles in French. Each key is an NSMenuItem "default" title from NSServices in Support/Info.plist. */
+"Open in NSpace" = "Ouvrir dans NSpace";
+"Show File Hashes in NSpace" = "Afficher les empreintes dans NSpace";
+"Batch Rename in NSpace" = "Renommer par lot dans NSpace";
+"Add to NSpace Stash" = "Ajouter à la réserve NSpace";
