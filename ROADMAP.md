@@ -274,10 +274,12 @@ Suggested: option 1 now, and option 3 only if encrypted RAR or 7z turns out to b
 
 Owns new app extension targets. L60 and L61 need a proper Xcode target or an equivalent build step.
 
-- [ ] **L60** (L) Finder Sync extension with badges
-- [ ] **L61** (M) Share extension for the stash
-- [ ] **L62** (L) AppleScript support: windows, panes, selection, stash
-- [ ] **L63** (S) More Services: hash, batch rename, add to stash
+Build step, no Xcode needed: each extension is a plain SwiftPM executable whose main hands over to `NSExtensionMain`. `scripts/build-app.sh` wraps every folder under `Support/Extensions` (its Info.plist and sandbox entitlements) into `Contents/PlugIns/<name>.appex` and signs it before the app. `scripts/check-bundle.sh` checks the result in CI and in the release job. Extensions read what the app publishes in `Application Support/NSpace/Extensions` (ExtensionBridge pod) and ask for work only through `nspace://stash` links that carry its secret.
+
+- [x] **L60** (L) Finder Sync extension with badges
+- [x] **L61** (M) Share extension for the stash
+- [x] **L62** (L) AppleScript support: windows, panes, selection, stash
+- [x] **L63** (S) More Services: hash, batch rename, add to stash
 - [x] **L64** (M) Context menu customization
 - [x] **L65** (M) Preferences export and import
 - [x] **L66** (M) Workspace and window management options, app exclusions
@@ -575,6 +577,29 @@ Things only a person can judge in the running app. Use `~/nspace-test` files onl
 - [ ] Settings > Behavior, Shake the pointer: drag files from Finder and shake left and right a few times: NSpace comes to this Space with the sidebar open, and the files drop on the stash shelf
 - [ ] Shaking while dragging text or a window does nothing, and a slow drag does not trigger it. Check a shake during a drag started inside NSpace too
 - [ ] With the shake setting off, and with it on at rest, idle CPU stays at 0.0%
+
+### System integration (lane 7a)
+
+- [ ] Build with `scripts/build-app.sh`, open Settings > Permissions > Open Extension Settings, and turn on NSpace under Finder: after Re-check, the status line says it is on
+- [ ] Stash a file in NSpace: Finder shows the stash badge on it within a second, and the badge goes when you remove it from the shelf. Badges also follow Clear and Move Here
+- [ ] Right-click files in Finder > Add to NSpace Stash: they land on the shelf of the front window, and a toast counts them. With NSpace quit, NSpace opens and stashes them
+- [ ] Right-click a folder, a file and the background of a Finder window > Open in NSpace: the folder opens, the file shows selected in its folder. The NSpace toolbar button does the same, once added through View > Customize Toolbar
+- [ ] Open `nspace://stash?path=/tmp` from a browser: nothing is stashed, and a message says the link is not from NSpace
+- [ ] With the extension on, Finder's CPU stays at rest when nothing changes, and NSpace's idle CPU stays at 0.0%
+- [ ] Turn on NSpace Stash under Sharing in the extension settings. In Finder, select files and a folder, Share > NSpace Stash: the sheet names what will be stashed, Add puts them on the front window's shelf, and Cancel or Esc adds nothing
+- [ ] Share a file from another app, such as Preview: it lands on the shelf too. Sharing only text or a web page from Safari does not offer NSpace Stash, or says only files can be stashed
+- [ ] Before NSpace has ever run, Share > NSpace Stash > Add says to open NSpace first. The sheet reads well in light and dark mode and works with VoiceOver and the keyboard
+- [ ] Script Editor > File > Open Dictionary > NSpace: the Standard Suite and the NSpace Suite show, with browser windows, panes, stash items, add to stash and remove from stash
+- [ ] `tell application "NSpace" to get path of every pane of browser window 1`, `get selection of active pane of browser window 1` and `get name of browser windows` answer for the front window, in list, icon and column views
+- [ ] `set path of pane 1 of browser window 1 to POSIX file "/Users/<you>/nspace-test"` goes there, and a file path shows the file selected in its folder. `set selection of active pane of browser window 1 to {}` clears it
+- [ ] `set active of pane 2 of browser window 1 to true` in a two-pane layout focuses it; `get browser window id <n>` finds the same window again
+- [ ] `add to stash POSIX file "…"` and `remove from stash …` change the shelf of the front window, `get stash items` lists it, and the files themselves stay untouched
+- [ ] A missing path, an item from another folder in a selection, and pane 9 each give the script an error with a clear message, and nothing changes. The first script asks for automation permission once
+- [ ] After a rebuild, run `/System/Library/CoreServices/pbs -update` or log out and in: Finder's right-click > Services lists Show File Hashes in NSpace (files only), Batch Rename in NSpace and Add to NSpace Stash. Turn them on under Keyboard Shortcuts > Services if they are missing
+- [ ] Show File Hashes on two files: NSpace comes forward with the hash sheet for them, and Cancel stops a large file. On folders only, a message says hashes are for files
+- [ ] Batch Rename on files from one folder: the rename sheet previews them, Rename renames, and Undo in NSpace puts the names back. Items in the Trash are refused with a message
+- [ ] Add to NSpace Stash: the items land on the front window's shelf. With NSpace quit, each service launches it and still acts once the window is up
+- [ ] With a sheet already open in NSpace, a hash or rename service says to close it first and opens nothing
 
 ### Overall feel
 

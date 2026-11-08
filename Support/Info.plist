@@ -96,6 +96,57 @@
 				<string>public.item</string>
 			</array>
 		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Show File Hashes in NSpace</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>showHashesInNSpace</string>
+			<key>NSPortName</key>
+			<string>NSpace</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.data</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Batch Rename in NSpace</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>batchRenameInNSpace</string>
+			<key>NSPortName</key>
+			<string>NSpace</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.item</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Add to NSpace Stash</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>addToNSpaceStash</string>
+			<key>NSPortName</key>
+			<string>NSpace</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.item</string>
+			</array>
+		</dict>
 	</array>
 	<key>NSSupportsAutomaticTermination</key>
 	<false/>
@@ -103,5 +154,9 @@
 	<false/>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>NSpace asks Finder to show the comments you set, so they also appear in Finder's Get Info.</string>
+	<key>NSAppleScriptEnabled</key>
+	<true/>
+	<key>OSAScriptingDefinition</key>
+	<string>NSpace.sdef</string>
 </dict>
 </plist>
