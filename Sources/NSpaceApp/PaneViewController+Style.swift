@@ -26,10 +26,10 @@ extension PaneViewController {
     }
 
     /// Sort and hidden files, before the folder is read, so it is read once. View mode follows through `finishFolderStyle`.
-    func prepareFolderStyle(for directory: URL) -> PaneViewMode? {
+    func prepareFolderStyle(for folder: FileLocation) -> PaneViewMode? {
         let tab = activeTab
         let target: ViewStyle
-        if let rule = ViewStylesHost.store.rule(for: directory.path) {
+        if let rule = folder.localURL.flatMap({ ViewStylesHost.store.rule(for: $0.path) }) {
             if tab.styleBaseline == nil { tab.styleBaseline = currentStyle }
             target = rule.rule.style
         } else if let baseline = tab.styleBaseline {
@@ -41,6 +41,9 @@ extension PaneViewController {
         applyOptions(of: target)
         return target.viewMode.flatMap(PaneViewMode.init(rawValue:))
     }
+
+    /// Rules are kept by path of this Mac. nil on a server, which has none.
+    private var rulePath: String? { activeTab.browser.location.localURL?.path }
 
     func finishFolderStyle(_ mode: PaneViewMode?) {
         guard let mode, mode != activeTab.viewMode else { return }
@@ -72,8 +75,7 @@ extension PaneViewController {
 
     /// The view changed: a folder with a rule of its own keeps the change
     func rememberViewChange() {
-        let path = activeTab.browser.current.path
-        guard let resolved = ViewStylesHost.store.rule(for: path), resolved.isExact,
+        guard let path = rulePath, let resolved = ViewStylesHost.store.rule(for: path), resolved.isExact,
               resolved.rule.style != currentStyle else { return }
         var rule = resolved.rule
         rule.style = currentStyle
@@ -88,15 +90,18 @@ extension PaneViewController {
         }
     }
 
-    var folderHasOwnRule: Bool { ViewStylesHost.store.rule(for: activeTab.browser.current.path)?.isExact == true }
+    var folderHasOwnRule: Bool { rulePath.flatMap(ViewStylesHost.store.rule)?.isExact == true }
 
     var folderRuleIncludesSubfolders: Bool {
-        ViewStylesHost.store.rule(for: activeTab.browser.current.path).map { $0.isExact && $0.rule.includeSubfolders } ?? false
+        rulePath.flatMap(ViewStylesHost.store.rule).map { $0.isExact && $0.rule.includeSubfolders } ?? false
     }
 
     /// Remembers this folder's view, or forgets it. Forgetting leaves the view as it is until the pane moves on.
     func toggleFolderRule() {
-        let path = activeTab.browser.current.path
+        guard let path = rulePath else {
+            RemoteGate.say(.localOnly, in: view.window)
+            return
+        }
         if folderHasOwnRule {
             do {
                 try ViewStylesHost.store.removeRule(for: path)
@@ -112,8 +117,7 @@ extension PaneViewController {
     }
 
     func toggleRuleIncludesSubfolders() {
-        let path = activeTab.browser.current.path
-        guard let resolved = ViewStylesHost.store.rule(for: path), resolved.isExact else { return }
+        guard let path = rulePath, let resolved = ViewStylesHost.store.rule(for: path), resolved.isExact else { return }
         var rule = resolved.rule
         rule.includeSubfolders.toggle()
         saveRule(rule, for: path)

@@ -96,6 +96,12 @@ final class PaneGridController: NSViewController {
         view.window?.makeFirstResponder(activePane.focusTarget)
     }
 
+    /// The pane "the other pane" means, or nil when only one shows
+    var nextPane: PaneViewController? {
+        let panes = visiblePanes
+        return panes.count > 1 ? panes[(activePaneIndex + 1) % panes.count] : nil
+    }
+
     private func ensurePanes(count: Int) {
         while pool.count < count {
             let index = pool.count

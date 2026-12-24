@@ -261,8 +261,7 @@ final class ArchivePasswordsSheetController: NSObject, NSTableViewDataSource, NS
 
 extension MainWindowController {
     @objc func showCompressWithPassword(_ sender: Any?) {
-        let urls = grid.activePane.toolSelection.map(\.url)
-        guard !urls.isEmpty else { NSSound.beep(); return }
+        guard let urls = localToolSelection(for: #selector(showCompressWithPassword(_:))) else { return }
         Task {
             guard let answer = await ArchivePasswordUI.askForNewPassword() else { return }
             if answer.remember {

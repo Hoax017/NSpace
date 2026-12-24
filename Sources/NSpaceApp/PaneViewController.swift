@@ -353,7 +353,7 @@ final class PaneViewController: NSViewController {
         switch tab.viewMode {
         case .list: tab.listVC.refreshVisibleDecorations()
         case .icons: tab.iconVC?.refreshVisibleDecorations()
-        case .columns: tab.columnVC?.wake(at: tab.browser.current)
+        case .columns: tab.columnVC?.wake(at: tab.browser.location)
         }
     }
 
@@ -562,59 +562,56 @@ final class PaneViewController: NSViewController {
     }
 
     private func applyLocation() {
-        let styledMode = prepareFolderStyle(for: activeTab.browser.current)
+        let styledMode = prepareFolderStyle(for: activeTab.browser.location)
         activeTab.model.navigate(to: activeTab.browser.location)
         finishFolderStyle(styledMode)
         // Column mode: keep the column chain in step (drill-down along the chain extends in place; a jump rebuilds the chain)
         if activeTab.viewMode == .columns {
-            activeTab.columnVC?.showDirectory(activeTab.browser.current)
+            activeTab.columnVC?.showDirectory(activeTab.browser.location)
         }
         refreshChrome()
     }
 
-    // MARK: View mode switching (M9: ⌘1 icons / ⌘2 list / ⌘3 columns; selection carried over by URL set)
+    // MARK: View mode switching (M9: ⌘1 icons / ⌘2 list / ⌘3 columns; selection carried over by location)
 
     func setViewMode(_ mode: PaneViewMode, takeFocus: Bool = true) {
         guard activeTab.viewMode != mode else { return }
-        let carried = currentSelectionURLs()
+        let carried = currentSelectedItems().map(\.location)
         // Switching view mode mid-read: the pending reveal is still on the old view; unless moved it is lost for good,
         // and left in the old view as a time bomb that later "ghost-selects" and steals focus. Take it first, then attach it to the new view.
         let carriedReveal = takePendingReveal()
         activeTab.viewMode = mode
         mountActiveTab()
         restoreSelection(carried)
-        if let carriedReveal { revealAfterLoad(carriedReveal.url, rename: carriedReveal.rename) }
+        if let carriedReveal { revealAfterLoad(carriedReveal.location, rename: carriedReveal.rename) }
         if takeFocus { view.window?.makeFirstResponder(focusTarget) }
         updateStatusCounts()
         rememberViewChange()
     }
 
     /// Takes the pending reveal from the current view (for relocation on view mode switch)
-    private func takePendingReveal() -> (url: URL, rename: Bool)? {
+    private func takePendingReveal() -> PendingReveal? {
         switch activeTab.viewMode {
-        case .list:  return activeTab.listVC.takePendingReveal()
-        case .icons: return activeTab.iconVC?.takePendingReveal()
+        case .list:  return activeTab.listVC.takeReveal()
+        case .icons: return activeTab.iconVC?.takeReveal()
         case .columns:
-            guard let url = activeTab.columnVC?.takePendingReveal() else { return nil }
-            return (url, false)   // Columns have no inline rename semantics
+            guard let location = activeTab.columnVC?.takePendingReveal() else { return nil }
+            return PendingReveal(location: location, rename: false)   // Columns have no inline rename semantics
         }
     }
 
-    private func currentSelectionURLs() -> [URL] {
+    private func restoreSelection(_ items: [FileLocation]) {
+        guard !items.isEmpty else { return }
         switch activeTab.viewMode {
-        case .list: return activeTab.listVC.selectedURLs
-        case .icons: return activeTab.iconVC?.selectedURLs ?? []
-        case .columns: return activeTab.columnVC?.selectedURLs ?? []
+        case .list: activeTab.listVC.select(items)
+        case .icons: activeTab.iconVC?.select(items)
+        case .columns: activeTab.columnVC?.select(items)
         }
     }
 
-    private func restoreSelection(_ urls: [URL]) {
-        guard !urls.isEmpty else { return }
-        switch activeTab.viewMode {
-        case .list: activeTab.listVC.select(urls: urls)
-        case .icons: activeTab.iconVC?.select(urls: urls)
-        case .columns: activeTab.columnVC?.select(urls: urls)
-        }
+    /// The folder that commands act on: in column view the focused column's
+    var contentLocation: FileLocation {
+        (contentVC(for: activeTab) as? any LocationAwareView)?.currentLocation ?? activeTab.browser.location
     }
 
     // MARK: Session snapshot/restore (M11; SessionStore contract)
@@ -803,7 +800,7 @@ final class PaneViewController: NSViewController {
         }
         let parent = fileURL.deletingLastPathComponent()
         navigate(to: parent)
-        revealAfterLoad(fileURL)
+        revealAfterLoad(FileLocation(onThisMac: fileURL))
     }
 
     /// Whether this is a hidden item: dot prefix, or the macOS hidden flag (the latter is UF_HIDDEN, which the dot prefix doesn't cover)
@@ -824,7 +821,7 @@ final class PaneViewController: NSViewController {
 
     /// I-39: after ⌘↑ goes up, auto-select the child directory we came from (Finder/QSpace semantics); the first half of the round trip with ⌘↓
     @objc func goUpFolder(_ sender: Any?) {
-        let child = activeTab.browser.current
+        let child = activeTab.browser.location
         if activeTab.browser.goUp() != nil {
             applyLocation()
             revealAfterLoad(child)
@@ -836,7 +833,7 @@ final class PaneViewController: NSViewController {
     @objc func goDownFolder(_ sender: Any?) {
         let items = currentSelectedItems()
         if items.count == 1, let only = items.first, only.isDirectory, !only.isPackage {
-            navigate(to: only.url)
+            navigate(to: only.location)
             return
         }
         if !items.isEmpty {
@@ -877,18 +874,23 @@ final class PaneViewController: NSViewController {
         return (contentVC(for: activeTab) as? NSMenuItemValidation)?.validateMenuItem(probe) ?? true
     }
 
+    /// Why it would not, when that is because the files are on a server
+    func contentActionRefusal(_ selector: Selector) -> RemoteGate.Reason? {
+        (contentVC(for: activeTab) as? any LocationAwareView)?.refusal(of: selector)
+    }
+
     /// Selects the given entry once navigation lands (each view has its own "select after load" mechanism, avoiding the async directory read race)
-    private func revealAfterLoad(_ url: URL, rename: Bool = false) {
+    private func revealAfterLoad(_ item: FileLocation, rename: Bool = false) {
         switch activeTab.viewMode {
-        case .list: activeTab.listVC.prepareReveal(url, rename: rename)
-        case .icons: activeTab.iconVC?.prepareReveal(url, rename: rename)
-        case .columns: activeTab.columnVC?.select(urls: [url])
+        case .list: activeTab.listVC.prepareReveal(item, rename: rename)
+        case .icons: activeTab.iconVC?.prepareReveal(item, rename: rename)
+        case .columns: activeTab.columnVC?.select([item])
         }
     }
 
     /// Public view-mode-aware reveal entry (shared by external reveal / open-in-NSpace / search reveal / open-new-window select):
     /// set the directory first, then call this; each view's pending mechanism applies the selection after the async read finishes (I-44).
-    func reveal(_ url: URL) { revealAfterLoad(url) }
+    func reveal(_ url: URL) { revealAfterLoad(FileLocation(onThisMac: url)) }
 
     /// Selects exactly these items of the shown folder; none clears the selection (AppleScript, L62)
     func selectItems(_ urls: [URL]) {
@@ -965,7 +967,7 @@ final class PaneViewController: NSViewController {
     @objc func goTrash(_ sender: Any?) {
         // Picks the Trash of the **current volume**: browsing an external disk jumps to that volume's trash,
         // matching where fm.trashItem actually puts things (otherwise the button points somewhere other than where files go)
-        navigate(to: TrashLocation.trash(for: activeTab.browser.current))
+        navigate(to: TrashLocation.trash(for: activeTab.browser.location))
     }
 
     @objc func goHome(_ sender: Any?) {

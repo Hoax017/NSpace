@@ -300,7 +300,7 @@ Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L
   - [x] V2b `FileItem` and `DirectorySnapshot` carry a location, and DirectoryReader reads through the contract
   - [x] V2c Navigation and saved state use locations
   - [x] V2d Operations, conflicts, trash and history use locations. An operation, or an undo, that names a server is refused with a message until V3c
-  - [ ] V2e Local-only features are disabled, with a reason, away from this Mac
+  - [x] V2e Local-only features are disabled, with a reason, away from this Mac. The table is `RemoteGate`: V3c and V4c take their commands out of it
   - [ ] V2f `FileItem.url` is gone, and connections may open
 - [ ] **V3** (L) Streaming transfers between any two providers
   - [x] V3a: pod `RemoteTransfer`, one file at a time, and moves that keep the original until its copy is confirmed. Tested against the in-memory servers only
@@ -381,6 +381,10 @@ Things only a person can judge in the running app. Use `~/nspace-test` files onl
 - [ ] Open a folder with many thousands of items: it appears as fast as before
 - [ ] Copy over an existing file, then over an existing folder: the conflict panel shows the same icons, dates, sizes and buttons as before
 - [ ] Start with the operation history and a Trash filled by the previous version: undo an old line, and Put Back an old item
+- [ ] In list, icon and column views, try the context menu, the Batch Tools menu, the AirDrop and Terminal buttons and the side panel buttons on local files: all work as before, and none shows a "server" reason
+- [ ] Switch between list, icons and columns with items selected, and go up a folder: the selection and the folder you came from stay selected
+- [ ] Get Info, Select by Pattern and Hide on local files: same as before
+- [ ] After V2f, open a folder on a server: gated menu entries are gray, a pause of the pointer shows the reason, and VoiceOver reads it. Space, Delete, a double click and a drop show it as a message
 
 ### Drag and drop
 

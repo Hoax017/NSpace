@@ -8,11 +8,15 @@ import ArchiveEngine
 @MainActor
 enum FileContextMenuBuilder {
 
-    static func menu(selection: [FileItem], directory: URL,
-                     target: AnyObject) -> NSMenu {
+    static func menu(selection: [FileItem], directory: URL, target: AnyObject) -> NSMenu {
+        menu(selection: selection, folder: FileLocation(onThisMac: directory), target: target)
+    }
+
+    /// The same entries for a folder of a server. Those that cannot work there are disabled and say why (`RemoteGate`).
+    static func menu(selection: [FileItem], folder: FileLocation, target: AnyObject) -> NSMenu {
         let menu = selection.isEmpty
-            ? directoryMenu(directory: directory, target: target)
-            : itemMenu(selection: selection, directory: directory, target: target)
+            ? directoryMenu(folder: folder, target: target)
+            : itemMenu(selection: selection, folder: folder, target: target)
         // The owner's choices of entries and order (L64), applied last so every entry above stays one line
         ContextMenuCustomization.apply(to: menu, kind: selection.isEmpty ? .directory : .item)
         return menu
@@ -20,7 +24,7 @@ enum FileContextMenuBuilder {
 
     // MARK: Directory-level menu (empty space)
 
-    private static func directoryMenu(directory: URL, target: AnyObject) -> NSMenu {
+    private static func directoryMenu(folder: FileLocation, target: AnyObject) -> NSMenu {
         let menu = NSMenu()
         add(menu, "menu.newFolder", #selector(FileListViewController.newFolderHere(_:)), target,
             key: "N", mods: [.command, .shift], symbol: "folder.badge.plus")
@@ -30,7 +34,7 @@ enum FileContextMenuBuilder {
         add(menu, "menu.paste", #selector(FileListViewController.pasteItems(_:)), target,
             key: "v", mods: .command, symbol: "doc.on.clipboard")
         menu.addItem(.separator())
-        MetadataMenu.addDirectoryEntries(to: menu, target: target)
+        MetadataMenu.addDirectoryEntries(to: menu, folder: folder, target: target)
         menu.addItem(.separator())
         menu.addItem(tagged(BatchToolsMenu.item(), "batchTools"))
         add(menu, "menu.getInfo", #selector(FileListViewController.getInfo(_:)), target,
@@ -42,7 +46,7 @@ enum FileContextMenuBuilder {
 
     // MARK: Item menu (with a selection)
 
-    private static func itemMenu(selection: [FileItem], directory: URL,
+    private static func itemMenu(selection: [FileItem], folder: FileLocation,
                                  target: AnyObject) -> NSMenu {
         let menu = NSMenu()
         let single = selection.count == 1 ? selection.first : nil
@@ -89,7 +93,7 @@ enum FileContextMenuBuilder {
             key: "d", mods: .command, symbol: "plus.square.on.square")
         // In the Trash, "Move to Trash" is meaningless (already there), so it becomes "Put Back".
         // Shown only here: a permanent item that is always gray elsewhere would be the same never-working button as I-25.
-        if TrashLocation.isInsideTrash(directory) {
+        if TrashLocation.isInsideTrash(folder) {
             add(menu, "menu.putBack", #selector(FileListViewController.putBackItems(_:)), target,
                 symbol: "arrow.uturn.backward")
         } else {
@@ -126,7 +130,9 @@ enum FileContextMenuBuilder {
     // MARK: Open With submenu (lists apps + icons + default marker + Other…)
 
     private static func openWithSubmenu(for file: FileItem, target: AnyObject) -> NSMenuItem {
-        let url = file.url
+        guard let url = file.location.localURL else {
+            return RemoteGate.disabledEntry("menu.openWith", symbol: "app.dashed", id: "openWith")
+        }
         let item = NSMenuItem(title: L10n.t("menu.openWith"), action: nil, keyEquivalent: "")
         item.image = NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil)
         tagged(item, "openWith")
@@ -178,17 +184,22 @@ enum FileContextMenuBuilder {
         encrypted.image = NSImage(systemSymbolName: "lock.doc", accessibilityDescription: nil)
         tagged(encrypted, "compressWithPassword")
 
-        guard selection.contains(where: { ArchiveEngineNode.isSupportedArchive($0.url) }) else { return }
+        guard selection.contains(where: { ArchiveEngineNode.isSupportedArchive(nameURL($0)) }) else { return }
         add(menu, "menu.extract", #selector(FileListViewController.extractItems(_:)), target,
             symbol: "arrow.up.bin")
         add(menu, "menu.extractTo", #selector(FileListViewController.extractItemsTo(_:)), target,
             symbol: "arrow.up.bin.fill")
-        if let single, ArchiveEngineNode.isBrowsable(single.url) {
+        if let single, ArchiveEngineNode.isBrowsable(nameURL(single)) {
             let browse = menu.addItem(withTitle: L10n.t("menu.browseArchive"),
                                       action: #selector(MainWindowController.showArchiveBrowser(_:)), keyEquivalent: "")
             browse.image = NSImage(systemSymbolName: "archivebox", accessibilityDescription: nil)
             tagged(browse, "browseArchive")
         }
+    }
+
+    /// An archive is known by its name alone, so one on a server gets its entries too, disabled
+    private static func nameURL(_ item: FileItem) -> URL {
+        item.location.localURL ?? URL(fileURLWithPath: "/").appendingPathComponent(item.name)
     }
 
     // MARK: Construction helpers

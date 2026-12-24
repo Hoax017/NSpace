@@ -1,0 +1,234 @@
+import AppKit
+import NSpaceContracts
+import Quartz
+
+/// Commands that cannot work on a server, and what the user is told there. A command in this table is disabled with its reason,
+/// never hidden, and says the reason when a key or a click reaches it without a menu.
+@MainActor
+enum RemoteGate {
+    enum Reason: String, CaseIterable {
+        /// Needs a file on this Mac, by its nature
+        case localOnly = "remote.reason.localOnly"
+        /// Can work on a server, and is not wired yet. V3c, V4c and V6b take their commands out of here.
+        case notYet = "remote.reason.notYet"
+
+        var text: String { L10n.t(rawValue) }
+    }
+
+    /// The three content views share their selectors, so naming one of them covers all
+    static let reasons: [Selector: Reason] = {
+        let localOnly: [Selector] = [
+            #selector(FileListViewController.toggleQuickLook(_:)),
+            #selector(FileListViewController.openWithApp(_:)),
+            #selector(FileListViewController.openWithOther(_:)),
+            #selector(FileListViewController.openInTerminal(_:)),
+            #selector(FileListViewController.airdropSelected(_:)),
+            #selector(FileListViewController.editTags(_:)),
+            #selector(FileListViewController.editComment(_:)),
+            #selector(FileListViewController.editFolderIcon(_:)),
+            #selector(FileListViewController.compressItems(_:)),
+            #selector(FileListViewController.extractItems(_:)),
+            #selector(FileListViewController.extractItemsTo(_:)),
+            #selector(MainWindowController.showCompressWithPassword(_:)),
+            #selector(MainWindowController.showArchiveBrowser(_:)),
+            #selector(MainWindowController.showBatchRename(_:)),
+            #selector(MainWindowController.processSelectedNames(_:)),
+            #selector(MainWindowController.showQuickRename(_:)),
+            #selector(MainWindowController.showMergeFolders(_:)),
+            #selector(MainWindowController.showFlattenFolder(_:)),
+            #selector(MainWindowController.showFileHash(_:)),
+            #selector(MainWindowController.showImageConvert(_:)),
+            #selector(MainWindowController.showFolderSync(_:)),
+            #selector(MainWindowController.showSearchHere(_:)),
+            #selector(MainWindowController.hideSelection(_:)),
+            #selector(MainWindowController.toggleFolderViewRule(_:)),
+            #selector(MainWindowController.toggleRuleIncludesSubfolders(_:)),
+        ]
+        let notYet: [Selector] = [
+            #selector(FileListViewController.copyItems(_:)),
+            #selector(FileListViewController.cutItems(_:)),
+            #selector(FileListViewController.pasteItems(_:)),
+            #selector(FileListViewController.copy(_:)),
+            #selector(FileListViewController.cut(_:)),
+            #selector(FileListViewController.paste(_:)),
+            #selector(FileListViewController.copyPath(_:)),
+            #selector(FileListViewController.duplicateItems(_:)),
+            #selector(FileListViewController.moveToTrash(_:)),
+            #selector(FileListViewController.putBackItems(_:)),
+            #selector(FileListViewController.renameSelected(_:)),
+            #selector(FileListViewController.newFolderHere(_:)),
+            #selector(FileListViewController.newFileHere(_:)),
+            #selector(FileListViewController.copyToOtherPane(_:)),
+            #selector(FileListViewController.moveToOtherPane(_:)),
+            #selector(MainWindowController.newFromTemplate(_:)),
+            #selector(MainWindowController.saveAsTemplate(_:)),
+            #selector(MainWindowController.addSelectionToBookmarks(_:)),
+        ]
+        return Dictionary(uniqueKeysWithValues: localOnly.map { ($0, Reason.localOnly) } + notYet.map { ($0, Reason.notYet) })
+    }()
+
+    /// Why the command cannot run in this folder, or nil when it can. A folder and its items are always in the same place,
+    /// so on this Mac the answer comes without looking at the selection.
+    static func reason(for action: Selector?, folder: FileLocation, selection: @autoclosure () -> [FileItem]) -> Reason? {
+        guard folder.remote != nil, let action else { return nil }
+        switch action {
+        case #selector(FileListViewController.openSelected(_:)):
+            // Folders open in the pane, wherever they are
+            return selection().contains { !$0.isDirectory || $0.isPackage } ? .notYet : nil
+        case #selector(FileListViewController.toggleQuickLook(_:)) where SpaceKey.togglesSelection:
+            return nil
+        default:
+            return reasons[action]
+        }
+    }
+
+    /// For `validateMenuItem`: true when there is a reason, and the entry then says it.
+    /// An entry of the menu bar is validated again elsewhere, so a reason that no longer holds is taken off.
+    static func disables(_ item: NSMenuItem, for reason: Reason?) -> Bool {
+        if reason != nil || Reason.allCases.contains(where: { $0.text == item.toolTip }) { explain(item, reason) }
+        return reason != nil
+    }
+
+    /// The tooltip shows on a disabled entry too, and VoiceOver reads the help text
+    private static func explain(_ item: NSMenuItem, _ reason: Reason?) {
+        item.toolTip = reason?.text
+        item.setAccessibilityHelp(reason?.text)
+    }
+
+    /// Stands in for an entry with a submenu, or one whose target has no validation. Without an action it stays disabled.
+    static func disabledEntry(_ titleKey: String, symbol: String? = nil, id: String, reason: Reason = .localOnly) -> NSMenuItem {
+        let item = NSMenuItem(title: L10n.t(titleKey), action: nil, keyEquivalent: "")
+        if let symbol { item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+        item.isEnabled = false
+        explain(item, reason)
+        return FileContextMenuBuilder.tagged(item, id)
+    }
+
+    /// The items as files of this Mac. nil when one is not, so that no command runs on a part of the selection.
+    static func localURLs(of items: [FileItem]) -> [URL]? {
+        let urls = items.compactMap(\.location.localURL)
+        return urls.count == items.count ? urls : nil
+    }
+
+    static func say(_ reason: Reason, in window: NSWindow?) { announce(reason, window) }
+
+    /// Replaced in tests, which have no screen to look at
+    static var announce: (Reason, NSWindow?) -> Void = { reason, window in
+        NSSound.beep()
+        guard let window else { return }
+        Toast.show(reason.text, in: window)
+        NSAccessibility.post(element: window, notification: .announcementRequested,
+                             userInfo: [.announcement: reason.text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }
+}
+
+/// What the three content views share so that no command meets an item it cannot handle
+@MainActor
+protocol LocationAwareView: NSViewController {
+    var selectedItems: [FileItem] { get }
+    var currentLocation: FileLocation { get }
+    var coordinator: FileOpsCoordinator? { get }
+}
+
+extension LocationAwareView {
+    /// The selected items that are files of this Mac
+    var selectedURLs: [URL] { selectedItems.compactMap(\.location.localURL) }
+
+    /// Why this view cannot run the command now, or nil when it can
+    func refusal(of action: Selector?) -> RemoteGate.Reason? {
+        if let reason = RemoteGate.reason(for: action, folder: currentLocation, selection: selectedItems) { return reason }
+        guard action == #selector(FileListViewController.copyToOtherPane(_:))
+                || action == #selector(FileListViewController.moveToOtherPane(_:)) else { return nil }
+        return coordinator?.grid?.nextPane?.activeTab.browser.location.remote == nil ? nil : .notYet
+    }
+
+    /// For a command reached by a key, a click or a button, which no menu has validated: true, and the reason on screen, when it cannot run
+    func refuses(_ action: Selector) -> Bool {
+        guard let reason = refusal(of: action) else { return false }
+        RemoteGate.say(reason, in: view.window)
+        return true
+    }
+
+    /// Asked before the panel is built, which takes a while. A panel that is open can always be closed.
+    var refusesQuickLook: Bool {
+        let isOpen = QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared()?.isVisible == true
+        return !isOpen && !selectedItems.isEmpty && refuses(#selector(FileListViewController.toggleQuickLook(_:)))
+    }
+
+    func withLocalSelection(_ action: Selector, _ body: ([URL]) -> Void) {
+        guard !refuses(action) else { return }
+        guard let urls = RemoteGate.localURLs(of: selectedItems) else {
+            RemoteGate.say(.localOnly, in: view.window)
+            return
+        }
+        body(urls)
+    }
+
+    func withLocalFolder(_ action: Selector, _ body: (URL) -> Void) {
+        guard !refuses(action) else { return }
+        guard let folder = currentLocation.localURL else {
+            RemoteGate.say(.localOnly, in: view.window)
+            return
+        }
+        body(folder)
+    }
+}
+
+/// The item to select once its folder has loaded
+struct PendingReveal {
+    let location: FileLocation
+    let rename: Bool
+}
+
+/// A view that reveals items of any place. `FileRevealTarget` still speaks in URLs of this Mac, for the operations coordinator.
+@MainActor
+protocol LocationRevealTarget: FileRevealTarget {
+    var pendingReveal: PendingReveal? { get set }
+}
+
+extension LocationRevealTarget {
+    func prepareReveal(_ url: URL, rename: Bool) { prepareReveal(FileLocation(onThisMac: url), rename: rename) }
+
+    func prepareReveal(_ location: FileLocation, rename: Bool) {
+        pendingReveal = PendingReveal(location: location, rename: rename)
+    }
+
+    func takeReveal() -> PendingReveal? {
+        defer { pendingReveal = nil }
+        return pendingReveal
+    }
+
+    func takePendingReveal() -> (url: URL, rename: Bool)? {
+        guard let reveal = takeReveal(), let url = reveal.location.localURL else { return nil }
+        return (url, reveal.rename)
+    }
+}
+
+/// An item as a key of a set. A location hashes its standardized path, too slow for tens of thousands of selected rows,
+/// and items of one listing are spelled alike, so on this Mac the URL is enough.
+struct ItemKey: Hashable {
+    let location: FileLocation
+
+    init(_ item: FileItem) { location = item.location }
+    init(_ location: FileLocation) { self.location = location }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        if let left = lhs.location.localURL, let right = rhs.location.localURL { return left == right }
+        return lhs.location.remote == rhs.location.remote
+    }
+
+    func hash(into hasher: inout Hasher) {
+        if let url = location.localURL { hasher.combine(url) } else { hasher.combine(location.remote) }
+    }
+}
+
+extension Dictionary where Key == URL {
+    /// What is kept by path for this item. Nothing is, for an item on a server.
+    subscript(item: FileItem) -> Value? { item.location.localURL.flatMap { self[$0] } }
+}
+
+extension TrashLocation {
+    /// A server has no Trash this app browses
+    static func isInsideTrash(_ location: FileLocation) -> Bool { location.localURL.map(isInsideTrash) ?? false }
+    static func trash(for location: FileLocation) -> URL { location.localURL.map(trash(for:)) ?? userTrash }
+}

@@ -267,12 +267,19 @@ final class TopDeckView: NSVisualEffectView {
     /// Action button validation (FG-1: equivalent to the old toolbar autovalidate): AirDrop needs a selection;
     /// terminal/tasks/trash are always available: the trash button now means "open Trash", unrelated to selection
     /// (the old `trashButton.isEnabled = hasSelection` kept it gray so long that the user concluded "there is no Trash feature").
-    func validateActions(hasSelection: Bool) {
-        airdropButton.isEnabled = hasSelection
-        terminalButton.isEnabled = true
+    /// `refusal`: why a command cannot run on a server. The button then shows the reason in place of its name.
+    func validateActions(hasSelection: Bool, refusal: (Selector) -> RemoteGate.Reason? = { _ in nil }) {
+        for (button, key, ready) in [(airdropButton, "toolbar.airdrop", hasSelection), (terminalButton, "toolbar.terminal", true)] {
+            let reason = button.action.flatMap(refusal)
+            button.isEnabled = ready && reason == nil
+            button.toolTip = reason?.text ?? L10n.t(key)
+            button.setAccessibilityHelp(reason?.text)
+        }
         tasksButton.isEnabled = true
         trashButton.isEnabled = true
     }
+
+    var testActionButtons: [NSButton] { [airdropButton, terminalButton] }
 
     /// Sidebar collapsed state: the tab row gives way to the traffic lights (§1)
     func setSidebarCollapsed(_ collapsed: Bool) {

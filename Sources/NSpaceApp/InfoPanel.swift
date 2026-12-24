@@ -1,6 +1,7 @@
 import AppKit
 import UniformTypeIdentifiers
 import FileMetadata
+import NSpaceContracts
 
 /// Get Info panel: icon / name / kind / size / path (selectable) / created and modified dates.
 /// In-place, non-modal info panel; each call opens a separate NSPanel.
@@ -8,13 +9,25 @@ import FileMetadata
 enum InfoPanel {
     private static var open: [NSPanel] = []
 
-    static func show(for url: URL) {
+    /// The item, or the folder itself when nothing is selected. Away from this Mac the listing is all there is to tell.
+    static func show(for item: FileItem?, in folder: FileLocation) {
+        let location = item?.location ?? folder
+        if let url = location.localURL {
+            show(for: url)
+        } else {
+            present(title: item?.name ?? folder.displayName ?? "—", content: remoteContent(for: item, at: location))
+        }
+    }
+
+    static func show(for url: URL) { present(title: url.lastPathComponent, content: buildContent(for: url)) }
+
+    private static func present(title: String, content: NSView) {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 300),
                             styleMask: [.titled, .closable, .utilityWindow],
                             backing: .buffered, defer: false)
-        panel.title = L10n.f("info.title", url.lastPathComponent)
+        panel.title = L10n.f("info.title", title)
         panel.isReleasedWhenClosed = false
-        panel.contentView = buildContent(for: url)
+        panel.contentView = content
         panel.center()
         panel.makeKeyAndOrderFront(nil)
         open.append(panel)   // keeps it from being released; cleaned up on close
@@ -24,6 +37,25 @@ enum InfoPanel {
                 open.removeAll { $0 === panel }
             }
         }
+    }
+
+    /// What a listing says about an item of a server, as label and value. "—" = the server did not say.
+    static func remoteFacts(for item: FileItem?, at location: FileLocation) -> [(label: String, value: String)] {
+        let isFolder = item.map { $0.isDirectory } ?? true
+        let size = isFolder ? nil : item?.size
+        return [
+            (L10n.t("info.kind"), Formatters.kind(forTypeID: item?.contentTypeID, isDirectory: isFolder)),
+            (L10n.t("info.size"), size.map { Formatters.size.string(fromByteCount: $0) } ?? "—"),
+            (L10n.t("info.created"), item?.created.map { Formatters.relativeDate($0) } ?? "—"),
+            (L10n.t("info.modified"), item?.modified.map { Formatters.relativeDate($0) } ?? "—"),
+            (L10n.t("info.path"), location.remote?.displayPath ?? "—"),
+        ]
+    }
+
+    private static func remoteContent(for item: FileItem?, at location: FileLocation) -> NSView {
+        layout(icon: item.map(Formatters.fullIcon) ?? NSWorkspace.shared.icon(for: .folder),
+               name: item?.name ?? location.displayName ?? "—",
+               rows: remoteFacts(for: item, at: location).enumerated().map { row($1.label, $1.value, selectable: $0 == 4) })
     }
 
     private static func buildContent(for url: URL) -> NSView {
@@ -40,16 +72,6 @@ enum InfoPanel {
         let created = vals?.creationDate.map { Formatters.relativeDate($0) } ?? "—"
         let modified = vals?.contentModificationDate.map { Formatters.relativeDate($0) } ?? "—"
 
-        let iconView = NSImageView()
-        iconView.image = NSWorkspace.shared.icon(forFile: url.path)
-        iconView.image?.size = NSSize(width: 64, height: 64)
-        iconView.translatesAutoresizingMaskIntoConstraints = false
-
-        let name = NSTextField(labelWithString: url.lastPathComponent)
-        name.font = .boldSystemFont(ofSize: 13)
-        name.alignment = .center
-        name.lineBreakMode = .byTruncatingMiddle
-
         // Display only, so an unreadable item shows no tags and Get Info still opens
         let tags = (try? Engines.metadata.tags(of: url)) ?? []
         var rows = [
@@ -65,6 +87,21 @@ enum InfoPanel {
         if let comment = (try? Engines.metadata.comment(of: url)) ?? nil {
             rows.append(row(L10n.t("info.comment"), comment))
         }
+        return layout(icon: NSWorkspace.shared.icon(forFile: url.path), name: url.lastPathComponent, rows: rows)
+    }
+
+    private static func layout(icon: NSImage, name title: String, rows: [NSView]) -> NSView {
+        let iconView = NSImageView()
+        // A copy, since the icon caches share their images and a size set here would show everywhere
+        iconView.image = icon.copy() as? NSImage
+        iconView.image?.size = NSSize(width: 64, height: 64)
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+
+        let name = NSTextField(labelWithString: title)
+        name.font = .boldSystemFont(ofSize: 13)
+        name.alignment = .center
+        name.lineBreakMode = .byTruncatingMiddle
+
         let fields = NSStackView(views: rows)
         fields.orientation = .vertical
         fields.alignment = .leading

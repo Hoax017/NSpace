@@ -9,7 +9,7 @@ final class SelectByPatternModel {
     enum Kinds: Int, CaseIterable { case all, files, folders }
 
     let items: [FileItem]
-    let selected: Set<URL>
+    let selected: Set<ItemKey>
     var text = ""
     var kind = NamePatternKind.glob
     var caseSensitive = false
@@ -17,7 +17,7 @@ final class SelectByPatternModel {
     var mode = Mode.replace
     var kinds = Kinds.all
 
-    init(items: [FileItem], selected: Set<URL>) {
+    init(items: [FileItem], selected: Set<ItemKey>) {
         self.items = items
         self.selected = selected
     }
@@ -41,23 +41,27 @@ final class SelectByPatternModel {
     }
 
     /// Items the rule picks, in list order. An empty pattern picks nothing, inverted or not.
-    var matches: [URL] {
+    var matches: [FileLocation] { matching.map(\.location) }
+
+    private var matching: [FileItem] {
         guard case .success(let pattern) = pattern, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
-        return items.filter { isEligible($0) && pattern.matches($0.name) != invert }.map(\.url)
+        return items.filter { isEligible($0) && pattern.matches($0.name) != invert }
     }
 
     /// The selection to apply
-    var result: [URL] {
-        let matched = Set(matches)
+    var result: [FileLocation] {
+        let matched = Set(matching.map { ItemKey($0) })
+        let picked: (ItemKey) -> Bool
         switch mode {
-        case .replace: return items.map(\.url).filter(matched.contains)
-        case .add: return items.map(\.url).filter { matched.contains($0) || selected.contains($0) }
-        case .remove: return items.map(\.url).filter { selected.contains($0) && !matched.contains($0) }
+        case .replace: picked = { matched.contains($0) }
+        case .add: picked = { matched.contains($0) || self.selected.contains($0) }
+        case .remove: picked = { self.selected.contains($0) && !matched.contains($0) }
         }
+        return items.filter { picked(ItemKey($0)) }.map(\.location)
     }
 
     var summary: String {
-        problem ?? L10n.f("pattern.summary", matches.count, items.count)
+        problem ?? L10n.f("pattern.summary", matching.count, items.count)
     }
 }
 
@@ -68,7 +72,7 @@ final class SelectByPatternSheetController: NSObject, NSTextFieldDelegate {
 
     let model: SelectByPatternModel
     private let host: NSWindow
-    private let apply: ([URL]) -> Void
+    private let apply: ([FileLocation]) -> Void
     private let panel = ToolUI.panel(width: 420, height: 220)
     private lazy var field = ToolUI.field(placeholder: L10n.t("pattern.placeholder"), delegate: self)
     private lazy var kindPopup = ToolUI.popup(NamePatternKind.allCases.map { L10n.t("pattern.kind.\($0.rawValue)") },
@@ -82,15 +86,15 @@ final class SelectByPatternSheetController: NSObject, NSTextFieldDelegate {
     private lazy var selectButton = ToolUI.button(L10n.t("pattern.select"), target: self, action: #selector(selectTapped))
     private let summary = ToolUI.label()
 
-    static func present(items: [FileItem], selected: [FileItem], in host: NSWindow, apply: @escaping ([URL]) -> Void) {
+    static func present(items: [FileItem], selected: [FileItem], in host: NSWindow, apply: @escaping ([FileLocation]) -> Void) {
         guard live == nil, host.attachedSheet == nil else { return }
-        let sheet = SelectByPatternSheetController(items: items, selected: Set(selected.map(\.url)), host: host, apply: apply)
+        let sheet = SelectByPatternSheetController(items: items, selected: Set(selected.map { ItemKey($0) }), host: host, apply: apply)
         live = sheet
         host.beginSheet(sheet.panel) { _ in }
         sheet.panel.makeFirstResponder(sheet.field)
     }
 
-    init(items: [FileItem], selected: Set<URL>, host: NSWindow, apply: @escaping ([URL]) -> Void) {
+    init(items: [FileItem], selected: Set<ItemKey>, host: NSWindow, apply: @escaping ([FileLocation]) -> Void) {
         model = SelectByPatternModel(items: items, selected: selected)
         self.host = host
         self.apply = apply

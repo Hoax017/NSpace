@@ -70,7 +70,7 @@ final class TemplateMenu: NSObject, NSMenuDelegate {
     static func validate(_ item: NSMenuItem, in window: MainWindowController) -> Bool? {
         switch item.action {
         case #selector(MainWindowController.newFromTemplate(_:)):
-            return !TrashLocation.isInsideTrash(window.grid.activePane.activeTab.browser.current)
+            return !TrashLocation.isInsideTrash(window.grid.activePane.contentLocation)
         case #selector(MainWindowController.saveAsTemplate(_:)):
             return !window.grid.activePane.toolSelection.isEmpty
         default:
@@ -94,12 +94,15 @@ extension MainWindowController {
     @objc func newFromTemplate(_ sender: NSMenuItem) {
         guard let template = sender.representedObject as? FileTemplate else { return }
         let pane = grid.activePane
-        coordinator.newItem(from: template, in: pane.activeTab.browser.current, revealIn: pane.revealTarget)
+        guard let folder = pane.activeTab.browser.location.localURL else {
+            RemoteGate.say(.notYet, in: window)
+            return
+        }
+        coordinator.newItem(from: template, in: folder, revealIn: pane.revealTarget)
     }
 
     @objc func saveAsTemplate(_ sender: Any?) {
-        let selection = grid.activePane.toolSelection.map(\.url)
-        guard !selection.isEmpty else { NSSound.beep(); return }
+        guard let selection = localToolSelection(for: #selector(saveAsTemplate(_:))) else { return }
         do {
             let library = TemplateMenu.library
             try library.prepareFolder()

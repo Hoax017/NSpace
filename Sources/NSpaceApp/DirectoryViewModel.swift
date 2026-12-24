@@ -29,7 +29,9 @@ extension DirectoryReader {
 /// The presentation layer only consumes reads: this class contains no write-type file operations (BG-1).
 @MainActor
 final class DirectoryViewModel {
-    private let reader = DirectoryReader()
+    /// Columns load themselves, from the same place
+    let fileSystems: any FileSystemResolving
+    private let reader: DirectoryReader
     private let watchFactory = DirectoryWatch()
 
     private var watcher: DirectoryWatcher?
@@ -99,10 +101,10 @@ final class DirectoryViewModel {
     func arranged(_ items: [FileItem], metadata: [URL: ItemMetadata], applyFilter: Bool = true) -> [FileItem] {
         var result = HiddenItems.filter(items, includeHidden: includeHidden)
         if applyFilter, !tagFilter.isEmpty {
-            result = result.filter { TagQuery.matches(metadata[$0.url]?.tags ?? [], anyOf: tagFilter) }
+            result = result.filter { TagQuery.matches(metadata[$0]?.tags ?? [], anyOf: tagFilter) }
         }
         if let ascending = tagSortAscending {
-            result = TagQuery.sorted(result, ascending: ascending) { metadata[$0.url]?.tags ?? [] }
+            result = TagQuery.sorted(result, ascending: ascending) { metadata[$0]?.tags ?? [] }
         }
         return result
     }
@@ -124,8 +126,10 @@ final class DirectoryViewModel {
 
     convenience init(directory: URL) { self.init(location: FileLocation(onThisMac: directory)) }
 
-    init(location: FileLocation) {
+    init(location: FileLocation, fileSystems: any FileSystemResolving = Engines.fileSystems) {
         self.location = location
+        self.fileSystems = fileSystems
+        reader = DirectoryReader(fileSystems: fileSystems)
         colorObserver = NotificationCenter.default.addObserver(
             forName: .nspaceFileColorsChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.metadataHandlers.forEach { $0() } }
@@ -156,7 +160,7 @@ final class DirectoryViewModel {
         loadTask = Task { [weak self, reader] in
             do {
                 let snap = try await reader.load(request)
-                let tags = needsTagsFirst ? try await Engines.metadata.read(snap.items.map(\.url)) : nil
+                let tags = needsTagsFirst ? try await Engines.metadata.read(snap.items.compactMap(\.location.localURL)) : nil
                 guard let self, !Task.isCancelled else { return }
                 guard snap.generation > self.lastAppliedGeneration,
                       snap.location == self.location else { return }
@@ -180,7 +184,9 @@ final class DirectoryViewModel {
     /// Reads tags without holding the listing back: the first paint must not wait for one attribute per file on a slow volume.
     private func refreshMetadata(for items: [FileItem]) {
         metadataTask?.cancel()
-        let urls = items.map(\.url)
+        // Tags and comments are attributes of files on this Mac
+        let urls = items.compactMap(\.location.localURL)
+        guard !urls.isEmpty || !metadata.isEmpty else { return }
         metadataTask = Task { [weak self] in
             guard let fresh = try? await Engines.metadata.read(urls), let self, !Task.isCancelled,
                   fresh != self.metadata else { return }
@@ -194,13 +200,15 @@ final class DirectoryViewModel {
     /// Opens a new watch stream (fully stopping the old one first). If FSEventStream creation fails, silently degrades to manual refresh (⌘R), with no crash or alert.
     private func startWatching() {
         stopWatching()
-        let w = watchFactory.watch(directory)
+        // A folder on a server is read again on request, until V5 polls it
+        guard let folder = location.localURL else { return }
+        let w = watchFactory.watch(folder)
         watcher = w
         watchTask = Task { [weak self] in
             for await _ in w.signals {
                 guard let self else { return }
                 // Directory contents changed: invalidate its FolderSize cache first (this directory's row in the parent listing recomputes next time)
-                await Engines.folderSize.invalidate(self.directory)
+                await Engines.folderSize.invalidate(folder)
                 self.reload()
             }
         }
@@ -235,14 +243,14 @@ final class DirectoryViewModel {
         let changed = currentMTime() != suspendedMTime
         suspendedMTime = nil
         if changed {
-            Task { await Engines.folderSize.invalidate(directory) }
+            if let folder = location.localURL { Task { await Engines.folderSize.invalidate(folder) } }
             reload()
         }
     }
 
     /// Read-only stat (BG-1 allows reads): the directory's contentModificationDate
     private func currentMTime() -> Date? {
-        (try? directory.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        (try? location.localURL?.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
     }
 
     deinit {
@@ -263,17 +271,20 @@ extension DirectoryViewModel {
     /// a silent failure: "jumped to the parent but nothing is selected".
     func itemIndex(forURL url: URL) -> Int? {
         let target = url.standardizedFileURL.path
-        if let exact = items.firstIndex(where: { $0.url.standardizedFileURL.path == target }) {
+        if let exact = items.firstIndex(where: { $0.location.localURL?.standardizedFileURL.path == target }) {
             return exact
         }
         return items.firstIndex {
-            $0.url.standardizedFileURL.path.compare(target, options: .caseInsensitive) == .orderedSame
+            $0.location.localURL?.standardizedFileURL.path.compare(target, options: .caseInsensitive) == .orderedSame
         }
     }
 
-    /// Whether this directory is the URL's parent (i.e. "the target directory has finished loading"; used to void a pending reveal that missed)
-    func isLoadedDirectory(forParentOf url: URL) -> Bool {
-        directory.standardizedFileURL.path
-            == url.deletingLastPathComponent().standardizedFileURL.path
+    /// The same for any place. Names on a server are compared as they are: two of them can differ by case alone.
+    func itemIndex(for target: FileLocation) -> Int? {
+        if let url = target.localURL { return itemIndex(forURL: url) }
+        return items.firstIndex { $0.location == target }
     }
+
+    /// Whether this directory is the item's parent (i.e. "the target directory has finished loading"; used to void a pending reveal that missed)
+    func isLoadedDirectory(forParentOf item: FileLocation) -> Bool { item.parent == location }
 }

@@ -1335,3 +1335,6 @@
 "“%@” is still being transferred." = "“%@” is still being transferred.";
 /* Connection manager (V4) */
 /* Connections pod: errors */
+
+"remote.reason.localOnly" = "This works only with files on this Mac.";
+"remote.reason.notYet" = "This does not work on a server yet.";

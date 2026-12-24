@@ -1,4 +1,5 @@
 import AppKit
+import NSpaceContracts
 
 /// What a drop handler reports to AppKit, so the cursor always shows what `dropTransfer` will really do.
 /// `willMove` must come from `FileOpsCoordinator.effectiveMove`, the decision the submission itself uses.
@@ -12,6 +13,14 @@ enum DropFeedback {
         return true
     }
 
+    /// The folder a drop would land in, or nil on a server, which cannot take one yet and says so
+    @MainActor
+    static func localTarget(_ place: FileLocation, in window: NSWindow?) -> URL? {
+        if place.remote != nil, remoteNotice.shouldShow() { RemoteGate.say(.notYet, in: window) }
+        return place.localURL
+    }
+
+    @MainActor private static var remoteNotice = RepeatLimiter(interval: 3)
     @MainActor private static var trashNotice = RepeatLimiter(interval: 3)
 
     /// A move into the folder the items are already in is a no-op, so it is refused; a copy is allowed (it makes a duplicate).

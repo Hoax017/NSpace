@@ -102,7 +102,7 @@ extension PaneViewController {
     /// The column the keyboard is in, whose items are "this folder" in column view
     private var toolColumn: ColumnUnit? {
         guard let view = activeTab.columnVC else { return nil }
-        return view.columns.last { $0.directory == view.currentDirectory }
+        return view.columns.last { $0.location == view.currentLocation }
     }
 
     /// Everything shown in the current folder, in order
@@ -110,37 +110,60 @@ extension PaneViewController {
         activeTab.viewMode == .columns ? toolColumn?.items ?? [] : activeTab.model.items
     }
 
+    /// Why a tool of the window cannot run on what this pane shows, or nil when it can
+    func toolRefusal(of action: Selector?) -> RemoteGate.Reason? {
+        RemoteGate.reason(for: action, folder: contentLocation, selection: toolSelection)
+    }
+
     /// Replaces the selection in whichever view mode this pane is showing
-    func applyToolSelection(_ urls: [URL]) {
+    func applyToolSelection(_ items: [FileLocation]) {
         switch activeTab.viewMode {
         case .list:
-            activeTab.listVC.select(urls: urls)
+            activeTab.listVC.select(items)
         case .icons:
-            activeTab.iconVC?.select(urls: urls)
+            activeTab.iconVC?.select(items)
         case .columns:
             guard let column = toolColumn else { return }
-            let wanted = Set(urls)
-            let rows = IndexSet(column.items.indices.filter { wanted.contains(column.items[$0].url) })
+            let wanted = Set(items.map { ItemKey($0) })
+            let rows = IndexSet(column.items.indices.filter { wanted.contains(ItemKey(column.items[$0])) })
             column.tableView.selectRowIndexes(rows, byExtendingSelection: false)
         }
     }
 }
 
 extension MainWindowController {
-    /// Items a name-changing tool may touch. The Trash is left out: its names are what Put Back finds items by.
+    func refusal(of action: Selector?) -> RemoteGate.Reason? { grid.activePane.toolRefusal(of: action) }
+
+    /// The selection as files of this Mac. nil, with the reason on screen, when the tool cannot run on it.
+    func localToolSelection(for action: Selector) -> [URL]? {
+        if let reason = refusal(of: action) {
+            RemoteGate.say(reason, in: window)
+            return nil
+        }
+        guard let urls = RemoteGate.localURLs(of: grid.activePane.toolSelection), !urls.isEmpty else {
+            NSSound.beep()
+            return nil
+        }
+        return urls
+    }
+
+    /// Items a name-changing tool may touch, so of this Mac. The Trash is left out: its names are what Put Back finds items by.
     var renamableSelection: [FileItem]? {
         let selection = grid.activePane.toolSelection
-        guard !selection.isEmpty, !selection.contains(where: { TrashLocation.isInsideTrash($0.url) }) else { return nil }
+        guard !selection.isEmpty, let urls = RemoteGate.localURLs(of: selection),
+              !urls.contains(where: TrashLocation.isInsideTrash) else { return nil }
         return selection
     }
 
     @objc func showBatchRename(_ sender: Any?) {
+        guard localToolSelection(for: #selector(showBatchRename(_:))) != nil else { return }
         guard let items = renamableSelection, let window else { NSSound.beep(); return }
         BatchRenameSheetController.present(items: items, ops: renameOps, store: renameStore, in: window)
     }
 
     /// Opens the rename sheet with this one step: the same preview and the same check, one click away
     @objc func processSelectedNames(_ sender: Any?) {
+        guard localToolSelection(for: #selector(processSelectedNames(_:))) != nil else { return }
         guard let items = renamableSelection, let window, let tag = (sender as? NSMenuItem)?.tag,
               let entry = BatchToolsMenu.textSteps[safe: tag] else {
             NSSound.beep()
@@ -158,6 +181,7 @@ extension MainWindowController {
     }
 
     @objc func showQuickRename(_ sender: Any?) {
+        guard localToolSelection(for: #selector(showQuickRename(_:))) != nil else { return }
         guard let items = renamableSelection, items.count <= QuickRenameSheetController.itemLimit, let window else {
             NSSound.beep()
             return
@@ -166,16 +190,16 @@ extension MainWindowController {
     }
 
     @objc func showFileHash(_ sender: Any?) {
-        let files = grid.activePane.toolSelection.map(\.url)
-        guard !files.isEmpty, let window else { NSSound.beep(); return }
+        guard let files = localToolSelection(for: #selector(showFileHash(_:))), let window else { return }
         FileHashSheetController.present(files: files, in: window)
     }
 
     var selectedImages: [URL] {
-        grid.activePane.toolSelection.filter(ImageConvertModel.isImage).map(\.url)
+        grid.activePane.toolSelection.filter(ImageConvertModel.isImage).compactMap(\.location.localURL)
     }
 
     @objc func showImageConvert(_ sender: Any?) {
+        guard localToolSelection(for: #selector(showImageConvert(_:))) != nil else { return }
         let images = selectedImages
         guard !images.isEmpty, let window else { NSSound.beep(); return }
         ImageConvertSheetController.present(sources: images, coordinator: coordinator, in: window)
@@ -184,8 +208,8 @@ extension MainWindowController {
     @objc func showSelectByPattern(_ sender: Any?) {
         guard let window else { return }
         let pane = grid.activePane
-        SelectByPatternSheetController.present(items: pane.toolItems, selected: pane.toolSelection, in: window) { [weak pane] urls in
-            pane?.applyToolSelection(urls)
+        SelectByPatternSheetController.present(items: pane.toolItems, selected: pane.toolSelection, in: window) { [weak pane] items in
+            pane?.applyToolSelection(items)
         }
     }
 

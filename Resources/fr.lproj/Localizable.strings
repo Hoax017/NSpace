@@ -1335,3 +1335,6 @@
 "“%@” is still being transferred." = "Le transfert de « %@ » n’est pas terminé.";
 /* Gestionnaire de connexions (V4) */
 /* Pod Connections : erreurs */
+
+"remote.reason.localOnly" = "Cette fonction ne marche qu’avec les fichiers de ce Mac.";
+"remote.reason.notYet" = "Cette fonction n’est pas encore disponible sur un serveur.";

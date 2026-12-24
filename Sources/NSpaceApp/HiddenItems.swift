@@ -18,11 +18,12 @@ enum HiddenItems {
         NotificationCenter.default.post(name: .nspaceHiddenRulesChanged, object: nil)
     }
 
-    /// Drops what the rules hide. With hidden files showing, a hide rule's items stay, dimmed like any hidden item.
+    /// Drops what the rules hide. Rules name paths of this Mac, so an item on a server is never matched. With hidden files showing, a hide rule's items stay, dimmed like any hidden item.
     static func filter(_ items: [FileItem], includeHidden: Bool) -> [FileItem] {
         guard !ruleSet.isEmpty else { return items }
         return items.compactMap { item in
-            switch ruleSet.verdict(path: item.url.standardizedFileURL.path, isFolder: item.isDirectory && !item.isPackage) {
+            guard let url = item.location.localURL else { return item }
+            switch ruleSet.verdict(path: url.standardizedFileURL.path, isFolder: item.isDirectory && !item.isPackage) {
             case .show: return item
             case .exclude: return nil
             case .hide: return includeHidden ? item.markedHidden : nil
@@ -33,7 +34,7 @@ enum HiddenItems {
 
 private extension FileItem {
     var markedHidden: FileItem {
-        FileItem(url: url, name: name, isDirectory: isDirectory, isPackage: isPackage, isSymlink: isSymlink, isHidden: true,
+        FileItem(location: location, name: name, isDirectory: isDirectory, isPackage: isPackage, isSymlink: isSymlink, isHidden: true,
                  size: size, modified: modified, created: created, added: added, contentTypeID: contentTypeID)
     }
 }
@@ -46,8 +47,8 @@ extension MainWindowController {
     /// Hides the selection, one rule per item, undoably
     @objc func hideSelection(_ sender: Any?) {
         let items = grid.activePane.currentSelectedItems()
-        guard !items.isEmpty else { NSSound.beep(); return }
-        let added = items.map { HiddenRule.exact($0.url, isDirectory: $0.isDirectory && !$0.isPackage) }
+        guard let urls = localToolSelection(for: #selector(hideSelection(_:))) else { return }
+        let added = zip(urls, items).map { HiddenRule.exact($0, isDirectory: $1.isDirectory && !$1.isPackage) }
         do {
             try HiddenItems.save(HiddenItems.store.rules() + added)
         } catch {

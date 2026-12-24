@@ -424,10 +424,13 @@ final class FolderSyncSheetController: NSObject, NSTableViewDataSource, NSTableV
 
 extension MainWindowController {
     @objc func showFolderSync(_ sender: Any?) {
+        guard let left = grid.activePane.contentLocation.localURL else {
+            RemoteGate.say(.localOnly, in: window)
+            return
+        }
         guard let window, let store = (NSApp.delegate as? AppDelegate)?.syncPresetStore else { NSSound.beep(); return }
-        let panes = grid.visiblePanes
-        let left = grid.activePane.activeTab.browser.current
-        let right = panes.count > 1 ? panes[(grid.activePaneIndex + 1) % panes.count].activeTab.browser.current : nil
+        // A server in the other pane is left out: the sheet asks for the second folder
+        let right = grid.nextPane?.activeTab.browser.location.localURL
         FolderSyncSheetController.present(coordinator: coordinator, store: store, left: left, right: right, in: window)
     }
 }

@@ -174,7 +174,7 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
         sidebar.onNavigate = { [weak self] url in self?.grid.activePane.navigate(to: url) }
         detail.source = { [weak self] in
             guard let pane = self?.grid.activePane else { return nil }
-            return DetailSource(directory: pane.activeTab.browser.current, selection: pane.currentSelectedItems(), pane: pane)
+            return DetailSource(folder: pane.activeTab.browser.location, selection: pane.currentSelectedItems(), pane: pane)
         }
         grid.onActiveLocationChange = { [weak self] url in
             self?.updateTitle(for: url)
@@ -187,7 +187,7 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
         }
         grid.onActiveStatusChange = { [weak self] in
             guard let self else { return }
-            self.deck.validateActions(hasSelection: self.grid.activePane.currentSelectionCount > 0)
+            self.validateDeckActions()
             self.detail.noteSelectionChanged()
         }
 
@@ -318,7 +318,12 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
         deck.syncViewMode(pane.activeTab.viewMode.rawValue)
         deck.syncLayout(grid.layout)
         deck.syncNav(canBack: b.canGoBack, canForward: b.canGoForward, canUp: b.canGoUp)
-        deck.validateActions(hasSelection: pane.currentSelectionCount > 0)
+        validateDeckActions()
+    }
+
+    private func validateDeckActions() {
+        let pane = grid.activePane
+        deck.validateActions(hasSelection: pane.currentSelectionCount > 0) { pane.contentActionRefusal($0) }
     }
 
     /// Syncs the view switcher selection when the active pane/tab changes (old call sites kept)
@@ -329,8 +334,12 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
     // MARK: Bookmarks (context menu "Add to Bookmarks" reaches here via the responder chain; each selected directory is added)
 
     @objc func addSelectionToBookmarks(_ sender: Any?) {
+        if let reason = refusal(of: #selector(addSelectionToBookmarks(_:))) {
+            RemoteGate.say(reason, in: window)
+            return
+        }
         let dirs = grid.activePane.activeTab.listVC.selectedItems
-            .filter { $0.isDirectory && !$0.isPackage }
+            .filter { $0.isDirectory && !$0.isPackage }.compactMap(\.location.localURL)
         guard !dirs.isEmpty else { NSSound.beep(); return }
         let store = sidebar.model.bookmarkStore
         Task { [weak self] in
@@ -338,7 +347,7 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
             var failure: (any Error)?
             for dir in dirs {
                 do {
-                    try await store.add(dir.url)
+                    try await store.add(dir)
                     added += 1
                 } catch {
                     failure = error
@@ -511,6 +520,7 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if RemoteGate.disables(item, for: refusal(of: item.action)) { return false }
         if let enabled = BatchToolsMenu.validate(item, in: self) { return enabled }
         if let enabled = TemplateMenu.validate(item, in: self) { return enabled }
         if let enabled = DetailPanelMenu.validate(item, in: self) { return enabled }
@@ -598,7 +608,12 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
     @objc func showSearchGlobal(_ sender: Any?) { showSearch(scopeGlobal: true) }
 
     private func showSearch(scopeGlobal: Bool) {
-        let dir = grid.activePane.activeTab.browser.current
+        // The index and the walk are of this Mac: on a server only the search everywhere is left
+        let dir = grid.activePane.activeTab.browser.location.localURL
+        if !scopeGlobal, dir == nil {
+            RemoteGate.say(.localOnly, in: window)
+            return
+        }
         SearchPanelController.shared.show(scopeGlobal: scopeGlobal, currentDirectory: dir,
                                           attachedTo: window, onReveal: { [weak self] url in
             self?.revealSearchHit(url)
@@ -631,7 +646,7 @@ extension MainWindowController: TopDeckDelegate {
     func deckOpenTrash() { grid.activePane.goTrash(nil) }
     /// Right-clicking the trash button -> Empty Trash (picks the trash by the current pane's volume, same rule as opening/drops)
     func deckEmptyTrash() {
-        coordinator.emptyTrash(at: TrashLocation.trash(for: grid.activePane.uiTestCurrentURL),
+        coordinator.emptyTrash(at: TrashLocation.trash(for: grid.activePane.activeTab.browser.location),
                                in: window)
     }
     /// Dragging onto the trash button = move to Trash (through the kernel; this layer has zero write APIs).
