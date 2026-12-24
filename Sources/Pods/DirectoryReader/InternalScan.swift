@@ -1,52 +1,32 @@
 import Foundation
-import UniformTypeIdentifiers
 import NSpaceContracts
 
-// Private concern: contentsOfDirectory + resource key prefetch (one system call fetches all metadata needed for display)
+// Private concern: every page of a folder from its provider, turned into rows
 
-private let prefetchKeys: [URLResourceKey] = [
-    .nameKey, .isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .isHiddenKey,
-    .fileSizeKey, .contentModificationDateKey, .creationDateKey, .addedToDirectoryDateKey, .contentTypeKey,
-]
-
-func scanDirectory(_ request: ReadRequest) throws -> [FileItem] {
-    let fm = FileManager.default
-    let urls: [URL]
+func scanFolder(_ request: ReadRequest, _ fileSystems: any FileSystemResolving) async throws -> [FileItem] {
+    let folder = request.location
     do {
-        urls = try fm.contentsOfDirectory(
-            at: request.directory,
-            includingPropertiesForKeys: prefetchKeys,
-            options: request.includeHidden ? [] : [.skipsHiddenFiles])
-    } catch let e as NSError {
-        let cls: ErrorClass = (e.domain == NSCocoaErrorDomain &&
-            (e.code == NSFileReadNoPermissionError || e.code == NSFileReadNoSuchFileError))
-            ? .external : .transient
-        throw DirectoryReadError(cls, "\(e.localizedDescription)", underlying: e)
-    }
-
-    var items: [FileItem] = []
-    items.reserveCapacity(urls.count)
-    for url in urls {
-        guard let rv = try? url.resourceValues(forKeys: Set(prefetchKeys)) else {
-            // A single entry's metadata failure does not fail the whole directory: show it with minimal info (fault matrix: decoration failure must not hurt the main path)
-            items.append(FileItem(url: url, name: url.lastPathComponent,
-                                  isDirectory: false, isPackage: false, isSymlink: false,
-                                  isHidden: false, size: nil, modified: nil, created: nil,
-                                  contentTypeID: nil))
-            continue
+        let provider = try await fileSystems.provider(for: folder)
+        let entries = try await provider.listAll(folder)
+        if let url = folder.localURL, case .symlink? = try? await provider.stat(folder).kind { throw linkRefused(url) }
+        var items: [FileItem] = []
+        items.reserveCapacity(entries.count)
+        for entry in entries where request.includeHidden || !entry.isHidden { items.append(FileItem(entry)) }
+        return items
+    } catch let error as FileSystemError {
+        // `detail` holds the system's own sentence, which names the folder and is in the user's language
+        let message = error.detail ?? error.localizedDescription
+        let cls: ErrorClass = switch error.code {
+        case .permissionDenied, .notFound: .external
+        default: folder.remote == nil ? .transient : error.errorClass
         }
-        items.append(FileItem(
-            url: url,
-            name: rv.name ?? url.lastPathComponent,
-            isDirectory: rv.isDirectory ?? false,
-            isPackage: rv.isPackage ?? false,
-            isSymlink: rv.isSymbolicLink ?? false,
-            isHidden: rv.isHidden ?? false,
-            size: (rv.isDirectory ?? false) ? nil : rv.fileSize.map(Int64.init),
-            modified: rv.contentModificationDate,
-            created: rv.creationDate,
-            added: rv.addedToDirectoryDate,
-            contentTypeID: rv.contentType?.identifier))
+        throw DirectoryReadError(cls, "\(message)", underlying: error)
     }
-    return items
+}
+
+/// The provider opens a link to a folder, as the contract asks. A pane on this Mac never did: it shows the system's
+/// refusal, and V2 changes no behaviour. Remove this and the `stat` above to open such links.
+private func linkRefused(_ url: URL) -> DirectoryReadError {
+    let error = CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: url.path])
+    return DirectoryReadError(.transient, "\(error.localizedDescription)", underlying: error)
 }

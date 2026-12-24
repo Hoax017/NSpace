@@ -164,9 +164,12 @@ public struct LocalLocation: Sendable, Hashable {
         self.url = url
     }
 
+    fileprivate init(unchecked url: URL) { self.url = url }
+
     public var path: String { url.standardizedFileURL.path }
 
-    public static func == (lhs: Self, rhs: Self) -> Bool { lhs.path == rhs.path }
+    /// Equal URLs are the common case, and comparing them spares two standardized paths
+    public static func == (lhs: Self, rhs: Self) -> Bool { lhs.url == rhs.url || lhs.path == rhs.path }
     public func hash(into hasher: inout Hasher) { hasher.combine(path) }
 }
 
@@ -206,6 +209,28 @@ public enum FileLocation: Sendable, Hashable {
         case .local(let local): local.path == "/" ? "/" : local.url.lastPathComponent
         case .remote(let remote): remote.name?.display
         }
+    }
+}
+
+/// The bridge for code that still speaks in URLs of this Mac. It goes when the last such caller does (V2f); until then
+/// no remote connection can be opened, so neither side ever meets a remote item.
+extension FileLocation {
+    /// For a URL the caller knows to be a file of this Mac. Use `init(fileURL:)` for one that comes from outside.
+    public init(onThisMac url: URL) {
+        if let location = FileLocation(fileURL: url) {
+            self = location
+            return
+        }
+        precondition(url.isFileURL, "Not a file of this Mac")
+        // A host or a NUL is all that is left to object to. Neither is part of a path here: with U+FFFD it is only a missing item.
+        let path = url.path.replacingOccurrences(of: "\0", with: "\u{FFFD}")
+        self = .local(LocalLocation(unchecked: URL(fileURLWithPath: path.hasPrefix("/") ? path : "/" + path)))
+    }
+
+    /// Stops rather than hand a remote item to a call that would look for its path on this Mac
+    public var urlOnThisMac: URL {
+        guard let localURL else { preconditionFailure("A remote item reached code for local files") }
+        return localURL
     }
 }
 

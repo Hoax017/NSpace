@@ -1,7 +1,7 @@
 import Foundation
 
 // The contract every file system meets: this Mac, SFTP, WebDAV, S3, Google Drive and so on.
-// Design and reasons: docs/design/virtual-file-system.md. Nothing in the app uses it yet (V1); V2 wires it in.
+// Design and reasons: docs/design/virtual-file-system.md. DirectoryReader lists through it (V2).
 
 // MARK: - What an item looks like
 

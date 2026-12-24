@@ -9,8 +9,10 @@ let pods: [String] = ["DirectoryReader", "Transfer", "PathComplete", "DirectoryW
 let podTargets: [Target] = pods.map {
     .target(name: $0, dependencies: ["NSpaceContracts"], path: "Sources/Pods/\($0)")
 }
+/// Pods whose tests need another pod to stand in for the app: DirectoryReader is given a file system, and reads this Mac's
+let podTestExtras: [String: [Target.Dependency]] = ["DirectoryReader": ["LocalFiles"]]
 let podTestTargets: [Target] = pods.map {
-    .testTarget(name: "\($0)Tests", dependencies: [.target(name: $0), "NSpaceContracts", "NSpaceTestSupport"])
+    .testTarget(name: "\($0)Tests", dependencies: [.target(name: $0), "NSpaceContracts", "NSpaceTestSupport"] + (podTestExtras[$0] ?? []))
 }
 let podDeps: [Target.Dependency] = pods.map { .target(name: $0) }
 
