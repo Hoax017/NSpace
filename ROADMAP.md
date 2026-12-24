@@ -241,7 +241,8 @@ Owns `Sources/Pods/ArchiveEngine`. Depends on track B.
 
 - [x] **L50** (L) Browse inside archives without extracting
 - [x] **L51** (M) Quick Look inside archives
-- [ ] **L52** (L) 7z and RAR extraction, after a license and dependency review. Plain 7z and RAR work through the system `tar`; left open for the owner's choice in the review below.
+- [x] **L52** (L) 7z and RAR extraction, after a license and dependency review. Plain 7z and RAR work through the system `tar`.
+  - Known gap, accepted by the owner on 2026-12-24: encrypted and split 7z or RAR archives are not supported. See the review below
 - [x] **L53** (M) Compression settings and password list stored in Keychain
 
 #### Review for L52: 7z and RAR
@@ -261,14 +262,14 @@ Other tools on the system: `xar` and `unzip` read neither format. There is no `7
 
 Limit of the current route: this behaviour is not documented by Apple, so a macOS update could change the formats tar reads. A failure then shows as an error, and tests catch it.
 
-**The owner must choose** how far to go for encrypted and split 7z and RAR. Licence notes are from memory of the projects' terms; read the current text before shipping anything.
+**Decided on 2026-12-24: option 1.** These were the options for encrypted and split 7z and RAR. Licence notes are from memory of the projects' terms; read the current text before shipping anything.
 
 1. **Stay with the system `tar`.** Nothing to ship or maintain. Encrypted and split archives stay unsupported, and L52 closes with that recorded as a known gap.
 2. **Use a tool the user installed** (`7zz` or `unar` from Homebrew), looked up in known locations, and offered only when found. Nothing to ship and no licence impact. The app starts trusting a binary outside `/usr/bin`, and the feature differs between machines.
 3. **Bundle 7-Zip's `7zz`.** Covers everything for reading. LGPL 2.1 with a BSD part, plus the unRAR restriction: its RAR code must not be used to create a RAR compressor. As a separate process in an MIT app this is workable, with notices and source pointers. Costs: signing and notarizing a third-party binary, and security updates become ours. It needs an exception to "no third-party dependencies".
 4. **Bundle `unar`.** LGPL, covers RAR and 7z with passwords, but its release pace is slow, which matters for a parser fed hostile files. Same costs as option 3.
 
-Suggested: option 1 now, and option 3 only if encrypted RAR or 7z turns out to be a real need.
+Reopen with option 3 only if encrypted RAR or 7z turns out to be a real need.
 
 ### Lane 7: System integration
 
@@ -445,7 +446,6 @@ Things only a person can judge in the running app. Use `~/nspace-test` files onl
 
 - [ ] "Always Move" with Option held (H8): macOS may refuse this drop. Decide what the preference should do. It also copies across volumes, despite its name
 - [ ] Grant Full Disk Access to the debug build, rerun `scripts/ui-smoke.sh`, and confirm the five Trash checks pass (H9)
-- [ ] Encrypted and split 7z or RAR archives (L52): pick an option in the review under Lane 6. Suggested: stay with the system `tar` and record the gap
 
 ### Batch tools
 
