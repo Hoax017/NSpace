@@ -194,6 +194,15 @@ private func connect(_ port: Int, _ credentials: any CredentialSource = TestCred
         #expect(server.requests.last?.headers["authorization"] == "Bearer tok")
     }
 
+    /// Without an exception in the Info.plist macOS refuses, and the user must learn that it was not the server
+    @Test func whatMacOSRefusesIsReadable() {
+        let place = FileLocation.remote(RemoteLocation(connection: ConnectionID()))
+        for (failure, text) in [(WireFailure.notAllowed, Message.notAllowed), (.notSecure, Message.notSecure)] {
+            let error = failure.error(at: place, isChange: true)
+            #expect(error.detail == text && text.contains("macOS") && error.effect == FileSystemError.Effect.none)
+        }
+    }
+
     @Test func aRefusedPasswordIsAskedForAgain() async throws {
         let right = "Basic " + Data("me:right".utf8).base64EncodedString()
         let server = try FakeServer { request in

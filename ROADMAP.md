@@ -334,7 +334,7 @@ Each provider is its own pod and can run in parallel. Depends on V7. Dependency 
 - [ ] **P2** (M) FTP and FTPS
 - [ ] **P3** (M) WebDAV
   - [x] Provider: pod `WebDAV` over URLSession. Passes the conformance suite against the Apache of macOS, with and without Digest, and tests against scripted hostile servers. How it writes safely: `docs/design/virtual-file-system.md`, 4.1
-  - [ ] App: open a saved WebDAV connection through the provider, with the certificate question and the consent to an unencrypted password. With V4c
+  - [x] App: open a saved WebDAV connection through the provider, with the certificate question and the consent to an unencrypted password
   - [ ] `Support/Info.plist` has no App Transport Security exception, so macOS will refuse plain http and accepted certificates in the packaged app
   - [ ] Check against real servers: Nextcloud, a NAS, rclone. See the manual checklist
 - [ ] **P4** (M) SMB, mounted by macOS: connect, save and reconnect a share, no SMB client of our own. Decided on 2026-12-24
@@ -715,7 +715,7 @@ On a test server that can be switched off, or with Wi-Fi turned off.
 
 ### WebDAV
 
-Once a connection can be opened in the app. Use an account and a folder made for the test.
+Use an account and a folder made for the test.
 
 - [ ] Nextcloud over https with an app password: browse, upload, replace, rename, delete, and names with accents and emoji
 - [ ] A NAS with its own certificate: the question shows the fingerprint, "no" sends no password, and "yes" is remembered for this connection only

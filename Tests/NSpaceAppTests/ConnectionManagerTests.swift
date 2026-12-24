@@ -190,6 +190,20 @@ private final class RefusingCredentialStore: CredentialStore, @unchecked Sendabl
         #expect(manager.connectButton.isEnabled)
     }
 
+    /// Every kind the app offers can be made from what the sheet saves, without reaching a server
+    @Test func theAppsProvidersTakeASavedConnection() throws {
+        struct Nobody: CredentialSource, ServerTrust {
+            func secret(_ kind: CredentialKind, for connection: ConnectionID, rejected: Bool, prompt: ServerPrompt?) async throws -> Secret? { nil }
+            func store(_ secret: Secret, as kind: CredentialKind, for connection: ConnectionID) async throws {}
+            func isTrusted(_ identity: ServerIdentity, for connection: ConnectionID) async -> Bool { false }
+        }
+        for options: ConnectionOptions in [.webdav(WebDAVOptions()), .webdav(WebDAVOptions(usesTLS: false)), .sftp(SFTPOptions())] {
+            let saved = SavedConnection(name: "x", host: "example.test", user: "me", initialPath: "/dav", options: options)
+            let make = try #require(RemoteProviders.app[saved.kind])
+            _ = try make(saved.profile, Nobody(), Nobody())
+        }
+    }
+
     @Test func theSheetWarnsAboutClearTextAndASecondConnectionToOneAccount() async throws {
         try await select(connection("One"))
         var form = ConnectionForm()

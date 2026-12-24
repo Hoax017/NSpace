@@ -46,8 +46,8 @@ enum WireFailure: Error, Equatable {
         return switch self {
         case .unreachable: FileSystemError(.offline, at: location)
         case .untrusted: FileSystemError(.untrustedServer, at: location)
-        case .notSecure: FileSystemError(.serverFailure, at: location, detail: "TLS")
-        case .notAllowed: FileSystemError(.unsupported, at: location, detail: "NSAppTransportSecurity")
+        case .notSecure: FileSystemError(.serverFailure, at: location, detail: Message.notSecure)
+        case .notAllowed: FileSystemError(.unsupported, at: location, detail: Message.notAllowed)
         case .broken, .closed: FileSystemError(.interrupted, at: location, effect: effect)
         case .silent: FileSystemError(.timedOut, at: location, effect: effect)
         case .tooLong, .malformed: FileSystemError(.serverFailure, at: location, effect: effect, detail: Message.unreadable)

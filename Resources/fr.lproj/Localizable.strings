@@ -1455,3 +1455,5 @@
 "connections.consent.clearText" = "%1$@ peut être utilisé sans chiffrement. Autorisé le %2$@.";
 "connections.consent.clearText.remove" = "Révoquer";
 "connections allowed without encryption" = "connexions autorisées sans chiffrement";
+"macOS does not let NSpace use this connection, because it is not encrypted." = "macOS n’autorise pas NSpace à utiliser cette connexion, car elle n’est pas chiffrée.";
+"macOS and the server could not agree on a secure connection." = "macOS et le serveur n’ont pas pu établir de connexion sécurisée.";
