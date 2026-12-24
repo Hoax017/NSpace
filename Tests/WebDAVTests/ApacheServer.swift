@@ -176,7 +176,7 @@ actor TestCredentials: CredentialSource {
     /// One answer for each question, and the last one for all that follow. nil = the user declines.
     init(_ answers: String?...) { self.answers = answers }
 
-    func secret(_ kind: CredentialKind, for connection: ConnectionID, rejected: Bool) async throws -> Secret? {
+    func secret(_ kind: CredentialKind, for connection: ConnectionID, rejected: Bool, prompt: ServerPrompt?) async throws -> Secret? {
         questions.append(rejected)
         let answer = answers.count > 1 ? answers.removeFirst() : answers.first ?? nil
         return answer.map { Secret($0) }
