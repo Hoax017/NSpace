@@ -1,0 +1,341 @@
+# Virtual file system (V1)
+
+How NSpace reaches files that are not on this Mac. This note fixes the contract that V2 to V7, the protocols (phase 3) and the clouds (phase 4) build on.
+
+- Types: `Sources/NSpaceContracts/FileLocation.swift`, `FileSystemProvider.swift`, `FileSystemError.swift`, `Connections.swift`
+- Test provider: `Tests/NSpaceTestSupport/InMemoryFileSystem.swift`
+
+V1 adds these types and wires nothing in. What this note says about servers comes from knowledge of the protocols, not from a run against a server. Each protocol item re-checks its row before it codes.
+
+## 1. Goals and non-goals
+
+Goals:
+
+1. One contract for this Mac and for every server, so that panes, transfers, undo and tests do not know which one they use.
+2. A remote path can never be taken for a local one. This is the worst bug the phase could bring: `/etc/hosts` on a server opened, or deleted, on this Mac.
+3. A provider says what it lacks. Nothing is faked, and nothing weaker happens in silence.
+4. No loss of data when an answer is lost, a connection drops, or two people edit one file.
+5. Local behaviour and speed do not change.
+
+Non-goals:
+
+- Mounting servers so that other apps see them (FUSE, Apple's File Provider extension).
+- Replacing the local copy engine. See 3.6.
+- Offline copies of whole folders, or sync. FolderSync stays local.
+- Permissions, owners and extended attributes on servers. They can be added as features later.
+- Resuming an upload after the app quits. `WriteOptions` can grow a resume token when P5 needs it.
+
+## 2. How the app reaches files today
+
+Everything is a `URL`, and most code goes on to `.path`. The lists below come from a search of the sources at `df1e0cb` for `FileManager`, `NSWorkspace`, resource values, `.path` and `deletingLastPathComponent`.
+
+### 2.1 Shared vocabulary (`NSpaceContracts/Contracts.swift`)
+
+`FileItem.url`, `DirectorySnapshot.directory`, `OperationSpec.sources` and `.destination`, `ArchiveOptions.extractInto`, `FileConflict.source` and `.existing`, `TrashedItem`, `OperationFailure.url`, `OperationReceipt.createdURLs`, and the `[URL: ConflictDecision]` dictionaries of `NodeContext` and `ConflictArbiter`. `NSpaceKernel` passes them on and never opens one.
+
+### 2.2 Pods
+
+| Pod | Assumes |
+|---|---|
+| DirectoryReader | `contentsOfDirectory` and resource values; one call returns the whole folder |
+| DirectoryWatch | FSEvents on a path |
+| Transfer | `copyfile`, `rename`, `lstat`, `realpath`, inode identity, volume identity, staging name next to the target. `keepBothName` and `uniqueName` test the disk synchronously by default |
+| LocalOps | `moveItem`, `createFile`, `trashItem`; the parent comes from `deletingLastPathComponent` |
+| Eraser | a fence made of paths, then `removeItem` |
+| Scheduler | `LockPath.key` calls `realpath` and folds case; `ancestors` splits on `/` |
+| TrashLedger | paths, a volume UUID, `lstat` |
+| OperationHistory | steps are path strings, checked with `lstat`, and turned back into `URL(fileURLWithPath:)` for undo |
+| SessionStore | `SessionTab.path` is a string |
+| BookmarkStore, StashStore | bookmark data, which exists for local files only |
+| Frecency, ViewStyles, HiddenRules, SidebarColors, QuickLocations | dictionaries or rules keyed by a path string |
+| SearchEngine | Spotlight, then a walk with `FileManager` |
+| FolderSize | a walk with `FileManager`, a cache keyed by location |
+| ArchiveEngine | runs `tar`, `zip` and others on paths |
+| BatchRename, FolderSync, FileHash, ImageConvert, FileInspector, FileMetadata, FileTemplates, IconThumb, PhotoLibrary | direct file access |
+| PathComplete | lists folders by path string, synchronously |
+| VolumeInfo | mounted volumes |
+| ExtensionBridge, ScriptSupport, ServiceRequests, WindowRules | already check `isFileURL`; they stay local |
+
+QuickLauncher, PreferencesTransfer and the other stores read only their own files on this Mac, which does not change. So do the FinderSync and Share extensions, whose input is always local.
+
+### 2.3 App (`Sources/NSpaceApp`)
+
+| Files | Assumes |
+|---|---|
+| `DirectoryViewModel` | reader and watcher by URL; `currentMTime` reads the folder's date on the main thread; `itemIndex` compares paths |
+| `BrowserState` | history of URLs; "up" removes a path component; the root is `/` |
+| `BreadcrumbBar`, `PathEditorField`, `QuickLocationsPanel` | build URLs from typed or split paths, test the disk, list subfolders |
+| `PaneViewController`, `PaneViewController+Style`, `WorkspaceManager`, `MainWindowController`, `AppDelegate`, `TabSwitcher` | save and restore `tab.path`; a path that does not exist falls back to home; view rules by path |
+| `FileListViewController`, `FileIconGridViewController`, `FileColumnViewController` | `NSWorkspace.open`, terminal, AirDrop, Quick Look by URL, file URLs on the drag pasteboard, selection compared by path, `volumeIsLocal` |
+| `FileOpsCoordinator`, `+History`, `+Metadata`, `+DefaultApps` | pasteboard of file URLs, `isSameVolume`, `isSelfOrDescendant` by path prefix, Trash checks, undo by path |
+| `DropFeedback`, `TopDeckView`, `StashShelfView`, `StashShelfViewController` | same-folder check by path, icons by path |
+| `ConflictSheet` | reads size and date of both sides itself, with resource values |
+| `TrashLocation`, `SidebarModel`, `SidebarViewController` | home folders, volumes, a synchronous "does it exist" |
+| `Formatters`, `FileCellViews`, `InfoPanel`, `InspectorSectionView`, `PreviewSectionView`, `StatusBarView` | icon, kind, preview and free space by path |
+| `HiddenItems` | hidden rules on the local path |
+| `SearchPanelController`, `ArchiveBrowserWindow`, `ArchiveBrowserModel`, `FolderSyncSheet`, `BatchRenameSheet`, `QuickRenameSheet`, `FileHashSheet`, `ImageConvertSheet`, `MetadataMenu`, `TagPicker`, `CommentSheet`, `FolderIconSheet`, `TemplateMenu`, `PhotosBrowser`, `FileContextMenuBuilder` | local tools on local files |
+| `ExternalOpen`, `ExtensionBridgeHub`, `Scripting`, `ServicesProvider`, `FinderIntegration`, `WindowManagementWiring`, `TerminalResolver`, `ActiveSpace`, `GlobalHotkey` | input from macOS, always local |
+
+`NSpaceProbe` and `UISelfTest` build local paths on purpose and stay as they are.
+
+### 2.4 What follows from it
+
+- A remote URL in `FileItem.url` would compile everywhere and be wrong at every `.path`. The location must be another type.
+- Path strings used as keys (`Frecency`, `ViewStyles`, `OperationHistory`, `Scheduler`) are the hidden half of the problem: no compiler finds them.
+- Several checks are synchronous and run on the main thread. They are cheap on a disk and a frozen window on a server.
+
+## 3. Decisions
+
+### 3.1 The location is its own type, not a URL
+
+`FileLocation` is an enum: `.local(LocalLocation)` or `.remote(RemoteLocation)`. Only `localURL` leads to a path, and it is nil for a remote item, so the compiler asks every caller what to do then.
+
+| Rejected | Why |
+|---|---|
+| `URL` with a private scheme | `.path` still returns `/etc/hosts`, and `.path` is read all over the app |
+| `URL` with `sftp://user@host/path` | the same, and it puts accounts, and one day passwords, into sessions and logs |
+| A path string plus a provider id | the string goes to `FileManager` as easily as the URL |
+| Ids only | cannot be shown, typed, or found again after an item was made anew |
+
+**Identity.** A remote location is a connection id (a random UUID) and a list of components. A component is a name and, where the provider needs one, an `ItemID`: a Drive file id, an S3 key with an empty segment, or the raw bytes of an SFTP name that is not UTF-8. Every location a provider returns has its ids. A typed one may lack them, and `stat` returns the canonical one or `.ambiguousName`.
+
+**Comparison.** Strict: same connection, same names byte by byte, same ids. `String` treats the two spellings of "é" as equal, and a Linux server can hold both, so names do not use `String` equality. "May be the same item" is another question, answered by `overlapKey`, which folds case and accents and errs on yes. Locks and "a folder into itself" use it.
+
+**Display.** `displayName` and `displayPath` make control and direction characters visible. A remote path is always shown with the connection's name and icon. "Copy path" on a remote item copies an address without the account (V4 builds it).
+
+**Saved form.** `{"local": "/path"}` or `{"remote": {connection, components}}`. No host, account or secret, so a session file tells nothing about the server but the names in the path. Names are checked again when decoded. `SessionTab.path` stays; a remote tab writes `path: ""` and a new optional `location`. An older version then opens the home folder, which is what it does today for a missing path. Bookmarks do the same with empty `bookmarkData`. A location whose connection was removed shows an error page in the pane, and is not dropped.
+
+### 3.2 Names from a server
+
+`RemoteName` cannot hold `/`, NUL, `.`, `..` or nothing, so appending one never leaves the folder. It has three forms: `value` addresses the item, `display` is for the screen, `local` is for a file on this Mac.
+
+- A provider that addresses by name leaves such an item out, and `ListPage.unsafeNames` counts it. The pane says so. Deleting that folder then fails with `.folderNotEmpty` instead of taking unseen items along.
+- A provider that addresses by id lists it under `RemoteName(sanitizing:)`. Google Drive allows "a/b" as a title.
+
+Rejected: escaping, as in "a%2Fb". It needs decoding in the right place every time, and one place that forgets is a path traversal.
+
+### 3.3 The provider contract
+
+| Need | Contract |
+|---|---|
+| List | `list(folder, after: cursor)` returns a page. The caller pulls, so it can stop, show the first page early, and repeat one page. `listAll` fails rather than return a part |
+| Stat | `stat`, about the link and not its target |
+| Read | `read(range:expecting:)` gives a `FileReader`, pulled in chunks. Fails with `.changed` rather than mix two versions |
+| Write | `write(options:)` gives a `FileWriter`: `write`, then `commit` or `abort`. Nothing shows under the final name before `commit` |
+| Replace | `WriteDisposition`: `.createNew` by default, or `.replace(expecting: version)`. A folder is never replaced |
+| Folder, link | `createFolder`, `createSymlink` |
+| Move, copy | `move` and `copy` inside one provider, without the content passing through this Mac |
+| Delete | `delete(recursively:expecting:)`. Without `recursively` a folder that is not empty is refused, even where the server would empty it |
+| Trash | `trash` and `restore` |
+| Changes | `watch` for `.push`; otherwise `capabilities.changes` says how often listing again is fair |
+| Limits | `ProviderCapabilities`: features, `NameRules`, largest file, useful number of parallel requests |
+
+Reasons for the less obvious choices:
+
+- **Pulled readers and writers, not `AsyncThrowingStream`.** Such a stream buffers without limit by default: a fast server in front of a slow disk would fill the memory.
+- **Staging belongs to the provider.** S3 has multipart uploads, Drive has upload sessions, SFTP needs a temporary name and a rename. Only the provider knows which one leaves nothing half-written. Staged names begin with `.nspace-partial-`.
+- **Never write in place.** Where the server has no atomic replace (FTP), the provider uploads to a temporary name, then deletes, then renames. The name is missing for a moment, which the absence of `.atomicReplace` announces. If the last step fails, the new content stays under its temporary name and the error gives that location.
+- **`capabilities(at:)` takes a location and is async.** An SFTP server tells its extensions after connecting, and two shares or two local volumes can differ. Menus use the value cached with the listing.
+- **An option set for features, not a protocol per feature.** Features depend on the server and are known at run time, so casting to a protocol cannot tell them.
+- **Polling is not in the provider.** Listing again and comparing is the same for everyone, so V5 does it once.
+- **`FileEntry` has `isPackage` and `added`,** which only local items use, so that DirectoryReader can read this Mac through the same contract in V2.
+- **Connections are not opened by the caller.** A provider connects when first used. `disconnect` lets go.
+
+### 3.4 Errors and retries
+
+A provider throws `FileSystemError` or `CancellationError`, nothing else. The code says what happened and `effect` says whether the server may have made the change.
+
+| Codes | Class | What to do |
+|---|---|---|
+| `offline`, `timedOut`, `interrupted`, `throttled`, `serverFailure` | transient | `effect == .none`: repeat, not before `retryAfter`. `effect == .unknown`: look first |
+| `authenticationRequired`, `authenticationFailed`, `untrustedServer`, `permissionDenied` | external | the user acts, then repeat |
+| `alreadyExists`, `changed`, `folderNotEmpty`, `ambiguousName`, `invalidName`, `quotaExceeded` | external | the user decides, never an automatic retry |
+| `notFound`, `wrongKind`, `fileTooLarge`, `unsupported` | external | report |
+| `cursorExpired` | transient | list again from the first page, once |
+| `invalidRequest` | logic | a bug in the caller |
+
+`effect == .unknown` is the point of the model. When the answer to a delete or a commit is lost, repeating it blindly can remove or overwrite what someone else put there since. `retryAdvice` says `.checkFirst`: `stat` the item, compare its version, then decide.
+
+**One place retries.** A provider never does. The V5 wrapper repeats reads and listings, at most three times, with growing and slightly random delays. Transfers (V3) do not repeat calls, or the two would multiply. They check a lost commit and offer Retry for each file.
+
+Errors carry English text as a fallback. The app translates by `code`, which also avoids the untranslated pod messages of today. `detail` is what the server said: cleaned, cut to 300 characters, shown as a quote.
+
+### 3.5 Concurrency
+
+- Everything in the contract is `Sendable`. A provider is an actor, or a lock around small state. It never blocks a thread of the Swift pool: blocking system calls go to a queue of their own, as Transfer does.
+- Calls on a provider may overlap, and it queues those above `maxConcurrentRequests`. A reader or a writer has one caller at a time.
+- Cancelling ends a call within about a second, even when the server is silent, if need be by closing the socket.
+- `FileReader.close` and `FileWriter.abort` run in tasks that are already cancelled, so they must not check for cancellation. An abort has its own time limit, and an abort that fails is reported: "leaves no partial output" cannot be promised on a dead connection, only told.
+- Pausing: `Scheduler.waitWhilePaused` blocks a thread. V3 adds an async form beside it.
+
+### 3.6 The local engine stays
+
+The LocalFiles provider (V2) serves listing, stat, watch, and the local side of a streamed transfer. Copy, move, trash and rename between two local places keep going to TransferNode, LocalOpsNode and EraserNode, chosen by a routing node: if every location is local, the present node runs, unchanged.
+
+A stream of bytes loses clones, extended attributes, Finder tags, ACLs and resource forks, which `copyfile` keeps. Rejected: rebuilding Transfer on the contract, which would undo track A to gain uniformity nobody sees.
+
+### 3.7 When a provider lacks something
+
+| Subject | Behaviour |
+|---|---|
+| No trash | The command becomes "Delete…" and asks first, saying that it cannot be undone. Rejected: a hidden trash folder on the server, which uses the quota and shows up for others; and a silent download to the local Trash |
+| Trash | The `TrashedEntry` goes to the ledger. Put Back calls `restore`. The provider's trash is not a folder the app browses for now |
+| Undo of a copy | Trash the new items. Without a trash, undo asks, and deletes only items that still have the version the copy left |
+| Undo of a move | A move back, by `move` or by a transfer. Refused when the item changed since or the old place is taken |
+| Undo of a replace or a delete | Not offered, as today |
+| Undo while offline | Refused with the reason. The history line stays undoable |
+| History | Steps hold locations and versions. Checks are async `stat` calls, never `lstat` on a remote path |
+| Conflict panel | The planner passes both `FileEntry` values, so the panel reads no disk. An unknown size or date is shown as unknown, never as zero |
+| Keep Both | The free name comes from a listing and `NameRules`. A name found free can be taken by the time it is used, so the write is `.createNew` and picks the next name on `.alreadyExists` |
+| Case unknown | "Report" and "report" are treated as a conflict |
+| Names the target refuses | Found before anything is sent. The user can rename or skip |
+| No `move` | Copy, check, then delete the source. On S3 renaming a folder is that for each object, so it shows progress and can be cancelled. The source is deleted with `expecting` |
+| No `realFolders` | A pane whose folder disappeared shows an empty folder, not an error |
+| No `conditionalWrite` | Looked at just before the commit. A small window stays open, and this note is where that is admitted |
+| No `modificationDate` | The date is the upload time. The transfer says so once |
+| Links | Copied as links only if the target supports them, the link is relative, and it stays inside the copied folder. Anything else is reported as not copied, and a move then keeps the source |
+
+**Locks.** `PathClaims` uses `overlapKey` for remote items: `remote:<connection>/a/b`. It never starts with `/`, so it cannot meet a local key, and the present `ancestors` works on it. Two limits:
+
+- Links on the server can lead two paths to one item. Asking the server for every claim is too slow, so locks do not see it. The versions and `.createNew` still protect the data.
+- Two connections to one account are two providers. V4 warns when the same host and user are saved twice.
+
+`LockPath.ancestors` searches for the character `/`. A name that begins with a combining accent joins with it into another character and would be missed (found by reading, not reproduced). V2 changes the search to bytes, with a test.
+
+### 3.8 Cache and staleness
+
+- The cache holds listings and capabilities, in memory, with a limit on entries. Rejected: a cache on disk. It leaves the names on a private server behind on this Mac, and is mostly stale on the next launch.
+- Every listing shows its age once it is not fresh. Offline, the last one stays visible, marked, and commands that need the server are disabled.
+- **The cache is for the eyes only.** Before replace, delete or move, the operation calls `stat` or passes `expecting`.
+- Our own change drops the listings of the folders it touched. `.mayHaveMissed` and a reconnect drop everything below that folder.
+- Polling runs only for visible panes, and stops when they are hidden. Idle CPU must stay at 0.0%.
+
+### 3.9 Security
+
+- **Secrets.** `ConnectionProfile` has no field for one. `Secret` cannot be encoded and prints as `<secret>`. V4 keeps secrets in the Keychain, one item per connection and kind, and refuses a typed address that contains a password after offering to move it there.
+- **Trust before secrets.** A provider asks `ServerTrust` before it sends a credential. A new SSH key is shown with its fingerprint and accepted once. A key that changed is a stop without a "continue" button: the old key has to be removed in the connection's settings. For TLS macOS decides, and an exception is for one certificate on one connection.
+- **Unencrypted protocols.** FTP and plain HTTP work, after a warning when the connection is made, and with a mark in the pane. Nothing falls back from TLS to clear text by itself.
+- **Redirects.** Credentials never follow to another host, and `https` never becomes `http`.
+- **Hostile content.** Names as in 3.2. Listings have limits on size, on nesting and on a cursor that does not advance. XML is read without external entities. Server text is data to show.
+- **Links.** A link target from a server is never followed on this Mac. While a downloaded folder is written, a path through a link that the same download created is refused.
+- **Downloads** get the quarantine attribute, like those of a browser, so Gatekeeper checks an app that came from a server.
+- **Logs** may hold a connection id, an operation and an error code. No name, host, account, URL or header.
+
+## 4. Check on paper
+
+| | SFTP | FTP, FTPS | WebDAV | SMB | S3 | Google Drive |
+|---|---|---|---|---|---|---|
+| Address | path | path | path | path | key | id |
+| List | handle, in batches | `MLSD`, else `LIST` to parse | `PROPFIND` depth 1, one answer | in batches | 1000 keys a page, with a delimiter | pages with a token |
+| Read a range | yes | `REST` | `Range`, usually | yes | yes | yes, except Google documents |
+| Staged write | temporary name, rename | temporary name, rename | temporary name, `MOVE` | temporary name, rename | multipart, or one `PUT` | upload session |
+| Atomic replace | with OpenSSH `posix-rename` | no | `MOVE` with overwrite, up to the server | yes | yes | yes, a new revision |
+| "Only if free" by the server | rename without overwrite | no | `Overwrite: F`, `If-None-Match` | yes | `If-None-Match`, not on all compatible servers | no |
+| Version | size and date, weak | size and date, weak | ETag | size and date, weak | ETag | revision id |
+| Move | yes | `RNFR`, `RNTO` | yes | yes | **no** | yes, by changing the parent |
+| Copy | few servers | no | yes | yes | yes, in parts above 5 GB | files only |
+| Folder delete | item by item | item by item | always recursive | item by item | by prefix, in batches | always recursive |
+| Trash | no | no | no | no | no | yes |
+| Changes | poll | on demand | poll | push | poll, slowly | poll a change list |
+| Date kept | yes | with `MFMT` | no | yes | no | yes |
+| Names | bytes, maybe not UTF-8 | unknown encoding | URL-encoded | Windows rules, any case | 1024 bytes for the whole key | any title, repeated, with `/` |
+
+What the check changed in the contract:
+
+- **S3 has no folders.** Hence no `realFolders`, parents that appear with a write, and an emptied folder that may vanish. `createFolder` writes a marker object that listings hide. The limit of 1024 bytes is for the key, so the provider also checks the full length and answers `.invalidName`.
+- **S3 has no rename**, so `move` is a feature and not a given.
+- **Drive repeats names.** Hence `ItemID` and `.ambiguousName`. "Only if free" is a look before the commit, so two clients can still create two items of one name. Nothing is lost by it.
+- **Drive has documents without bytes.** Hence `FileEntry.Kind.other`. Exporting them is a later feature.
+- **WebDAV and Drive delete folders recursively**, always. Hence the duty to look first when `recursively` is false. An item added between the look and the delete is lost, which such a server cannot prevent.
+- **FTP and SFTP versions are weak.** Equal weak versions prove nothing. V6 therefore keeps the downloaded original and says "possibly changed" when only a weak check is available.
+- **SFTP names can be any bytes.** Hence an `ItemID` with the raw bytes next to a readable name.
+- **SMB** is mounted by macOS already, and a mounted share is a `.local` location. P4 should first ask whether mounting is enough. The contract allows both.
+
+## 5. The in-memory provider
+
+`InMemoryFileSystem` follows the contract in memory, with a profile for each column above (`.sftp`, `.ftp`, `.webDAV`, `.smb`, `.s3`, `.googleDrive`) and one with everything (`.full`). A test can:
+
+- fail a chosen call, the nth time, with any code, before the change or after it (a lost answer);
+- set a latency, which ends when the task is cancelled, or `hold` a call and act while it waits, without sleeping;
+- go offline and come back;
+- change files as another client would, and send unsafe names;
+- limit space, file size and page size;
+- count unfinished uploads, and read the log of calls.
+
+It does not follow links, and treats them all as dangling. It does not queue calls above `maxConcurrentRequests`.
+
+## 6. Plan for V2 to V7
+
+Rules: each step is a commit that leaves the app working and all tests green. Only V2 edits `NSpaceContracts`; a later item that needs a change there asks for it as a commit of its own, merged first. No remote connection can be opened in the app before V2f, so a half-converted caller is never reached by a remote item.
+
+### V2: local access behind the contract
+
+| Step | Content | Owns |
+|---|---|---|
+| V2a | New pod `LocalFiles`: the provider for this Mac. Tests for no permission, full and ejected volume | `Sources/Pods/LocalFiles` |
+| V2b | `FileItem` and `DirectorySnapshot` gain `location`, next to `url`. DirectoryReader reads through `FileSystemResolving`, keeps sorting and generations. Compare the time for a folder of 50,000 items with today | `Contracts.swift`, `DirectoryReader`, `DirectoryViewModel`, `AppDelegate` |
+| V2c | Navigation and saved state use locations: history, breadcrumb, path field, sessions, bookmarks, stash. Old files still load, and older versions still read new ones | `BrowserState`, `BreadcrumbBar`, `PathEditorField`, `PaneViewController`, `WorkspaceManager`, `SidebarModel`, pods `SessionStore`, `BookmarkStore`, `StashStore` |
+| V2d | `OperationSpec`, receipts, conflicts, trash and history steps use locations, with initializers from URLs. `FileConflict` carries both entries. Scheduler claims use `overlapKey`. A routing node sends all-local work to today's nodes | `Contracts.swift`, `OperationKernel`, `Scheduler`, `OperationHistory`, `TrashLedger`, `FileOpsCoordinator*`, `ConflictSheet` |
+| V2e | Local-only features ask for `localURL` and are disabled, with a reason, when it is nil: open, Quick Look, terminal, AirDrop, tags, comments, hash, archives, sync, folder size, search, batch rename. Path-keyed stores ignore remote items | the three file views, `FileContextMenuBuilder`, `Formatters`, `InfoPanel`, `HiddenItems`, tool sheets |
+| V2f | Remove `FileItem.url` and `DirectorySnapshot.directory` as URLs, so the compiler finds what is left. Add a lint rule against building a file URL from a display path. The gate for connections opens | all callers, `scripts/pod-lint-swift.sh` |
+
+V2a runs alone. V2b, V2c, V2d are in order, because they share `Contracts.swift` and the view model. V2e can run next to V2d, except in files V2d owns.
+
+### V3: transfers between two providers
+
+| Step | Content | Owns |
+|---|---|---|
+| V3a | New pod `RemoteTransfer`: plan (walk, totals, name rules, conflicts), then one file at a time through reader and writer, two chunks in memory at most. Move is copy, check, delete with `expecting`. Tests between every pair of profiles | `Sources/Pods/RemoteTransfer` |
+| V3b | Shortcuts: `move` and `copy` inside one provider; several small files at once within `maxConcurrentRequests` | the same pod |
+| V3c | Wiring: routing node, async pause, new folder, rename, delete and trash on servers, undo rules, quarantine | `FileOpsCoordinator*`, `Scheduler`, `AppDelegate` |
+
+### V4: connections
+
+| Step | Content | Owns |
+|---|---|---|
+| V4a | New pod `CredentialStore`: Keychain behind `CredentialSource`, with an injected store so tests never touch the login Keychain | `Sources/Pods/CredentialStore` |
+| V4b | New pod `ConnectionStore`: profiles, accepted keys and certificates, address parsing that refuses secrets | `Sources/Pods/ConnectionStore` |
+| V4c | Connection manager window, password and trust dialogs, sidebar section, "copy address" | new `ConnectionManager*.swift`, `SidebarModel` |
+
+### V5: cache, offline, reconnect
+
+| Step | Content | Owns |
+|---|---|---|
+| V5a | New pod `RemoteSession`: a provider that wraps another. It caches listings, repeats reads, polls, and publishes online, offline and reconnecting | `Sources/Pods/RemoteSession` |
+| V5b | Wiring: age and offline mark in the pane, disabled commands, Reconnect | `DirectoryViewModel`, `PaneViewController`, `StatusBarView` |
+
+### V6: edit remote files
+
+| Step | Content | Owns |
+|---|---|---|
+| V6a | New pod `RemoteEdits`: a private folder per edit, a manifest that survives a crash, states clean, dirty, uploading, conflict and failed. Upload with `.replace(expecting:)`. A dirty copy is never removed without asking. The app passes the change signal in, because pods do not import DirectoryWatch | `Sources/Pods/RemoteEdits` |
+| V6b | Wiring: open a remote file, the panel of unsaved uploads, a question at quit | new `RemoteEditsPanel.swift`, the open action, `AppDelegate` |
+
+### V7: conformance suite
+
+| Step | Content | Owns |
+|---|---|---|
+| V7a | One function per rule of the contract, taking a provider factory and its capabilities. Starts from `InMemoryContractTests`. Runs on every in-memory profile, then on `LocalFiles` | `Tests/NSpaceTestSupport/ProviderConformance.swift` |
+| V7b | What needs a real server: a silent server and cancellation, lost answers, a broken upload. A small scripted server on the loopback address, for phase 3 | `Tests/NSpaceTestSupport/ScriptedServer.swift` |
+
+The suite must not import Testing in `NSpaceTestSupport`, because `swift build` compiles that target without it. Each check throws a description, and the test target reports it.
+
+### Order
+
+```text
+V1 --+-- V2a -- V2b -- V2c -- V2d + V2e -- V2f -- V4c -- V5b -- V3c -- V6b
+     +-- V7a (then on LocalFiles) -- V7b
+     +-- V3a -- V3b
+     +-- V4a, V4b
+     +-- V5a
+     +-- V6a
+```
+
+Right after V1, six lanes can start: V2a, V3a, V4a with V4b, V5a, V6a and V7a. They only add new pods or files, plus the pod names in `Package.swift`, and are tested against the in-memory provider. All wiring waits for V2f and is merged in the order shown, because its steps meet in the pane and the coordinator.
+
+## 7. For the owner
+
+Nothing here blocks V2 to V7. Two questions come before phase 3:
+
+1. **SSH (P1, P6).** macOS offers apps no public SSH library. Either NSpace speaks SFTP through the system's `/usr/bin/ssh`, with no dependency, or it takes a library after a review. The first is recommended.
+2. **SMB (P4).** Is mounting through macOS enough? The recommendation is yes: our own SMB client is a large amount of security-sensitive code for little gain.

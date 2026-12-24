@@ -36,8 +36,9 @@ let package = Package(
         ),
         .executableTarget(name: "NSpaceFinderSync", dependencies: ["ExtensionBridge"]),
         .executableTarget(name: "NSpaceShare", dependencies: ["ExtensionBridge"]),
-        .target(name: "NSpaceTestSupport", path: "Tests/NSpaceTestSupport"),
-        .testTarget(name: "NSpaceTestSupportTests", dependencies: ["NSpaceTestSupport"]),
+        .target(name: "NSpaceTestSupport", dependencies: ["NSpaceContracts"], path: "Tests/NSpaceTestSupport"),
+        .testTarget(name: "NSpaceTestSupportTests", dependencies: ["NSpaceTestSupport", "NSpaceContracts"]),
+        .testTarget(name: "NSpaceContractsTests", dependencies: ["NSpaceContracts"]),
         .testTarget(name: "NSpaceKernelTests", dependencies: ["NSpaceKernel", "NSpaceContracts"]),
         .testTarget(name: "NSpaceAppTests", dependencies: ["NSpaceApp", "NSpaceContracts", "NSpaceTestSupport"] + podDeps),
     ] + podTargets + podTestTargets
