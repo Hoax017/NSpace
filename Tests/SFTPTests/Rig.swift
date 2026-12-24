@@ -16,7 +16,7 @@ actor Credentials: CredentialSource {
 
     init(_ answers: Secret?...) { self.answers = answers }
 
-    func secret(_ kind: CredentialKind, for connection: ConnectionID, rejected: Bool) async throws -> Secret? {
+    func secret(_ kind: CredentialKind, for connection: ConnectionID, rejected: Bool, prompt: ServerPrompt?) async throws -> Secret? {
         asked.append((kind, rejected))
         return answers.isEmpty ? nil : answers.removeFirst()
     }

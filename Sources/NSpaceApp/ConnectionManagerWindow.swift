@@ -422,7 +422,7 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
             do { saved = try await library.savedSecrets(of: connection.id) } catch { failure = error }
             var trusted: [TrustedServer] = []
             var lost: (any Error)?
-            do { trusted = try await center.trust.servers(of: connection) } catch { lost = error }
+            do { trusted = try await center.trustedServers(of: connection) } catch { lost = error }
             isWorking = false
             updateButtons()
             // Without knowing which secrets are saved, the sheet would claim there are none

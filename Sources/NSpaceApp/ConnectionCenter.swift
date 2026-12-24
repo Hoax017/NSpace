@@ -64,7 +64,9 @@ final class ConnectionCenter {
     var onNew: ((SavedConnection, Secret?) -> Void)?
 
     private(set) var connections: [SavedConnection] = []
-    private var live: [ConnectionID: (saved: SavedConnection, provider: any FileSystemProvider)] = [:]
+    private var live: [ConnectionID: (saved: SavedConnection, provider: any FileSystemProvider, credentials: SavedCredentialSource)] = [:]
+    /// The servers refused because their key changed, by connection: a jump host is found by this only
+    private var changed: [ConnectionID: Set<ServerEndpoint>] = [:]
     /// Connections without encryption the user agreed to, until the app quits or they are edited
     private var agreedToClearText: [ConnectionID: SavedConnection] = [:]
     private var openings: [ConnectionID: [UUID: Task<FileEntry, any Error>]] = [:]
@@ -127,8 +129,9 @@ final class ConnectionCenter {
             }
             // Another caller, or an edit, was faster
             guard live[id] == nil, edition == self.edition, let make = providers[saved.kind] else { continue }
-            let provider = try make(saved.profile, credentials(), serverTrust())
-            live[id] = (saved, provider)
+            let credentials = credentials()
+            let provider = try make(saved.profile, credentials, serverTrust())
+            live[id] = (saved, provider, credentials)
             return provider
         }
     }
@@ -172,8 +175,9 @@ final class ConnectionCenter {
     /// it is asked to read.
     func disconnect(_ id: ConnectionID) async {
         openings[id]?.values.forEach { $0.cancel() }
-        let provider = live.removeValue(forKey: id)?.provider
-        await provider?.disconnect()
+        let open = live.removeValue(forKey: id)
+        open?.credentials.forget()
+        await open?.provider.disconnect()
         noteChange()
     }
 
@@ -185,11 +189,11 @@ final class ConnectionCenter {
     }
 
     private func credentials() -> SavedCredentialSource {
-        SavedCredentialSource(library: library) { [weak self, library, desk] kind, saved, rejected in
+        SavedCredentialSource(library: library) { [weak self, library, desk] kind, saved, rejected, prompt in
             guard self != nil else { return nil }
             // A saved secret that was refused is replaced unless the user objects. Not knowing only leaves the box unticked.
             let isSaved = rejected ? (try? await library.savedSecrets(of: saved.id).contains(kind)) ?? false : false
-            guard case .secret(let secret, let isKept) = await desk.ask(.secret(kind, saved, rejected: rejected, isSaved: isSaved)) else { return nil }
+            guard case .secret(let secret, let isKept) = await desk.ask(.secret(kind, saved, rejected: rejected, isSaved: isSaved, prompt: prompt)) else { return nil }
             return .init(secret, isKept: isKept)
         }
     }
@@ -202,13 +206,28 @@ final class ConnectionCenter {
         }, report: { [weak self] error, identity, id in
             // Not waited for: the answer is no already, and the provider can let go of the server
             Task { await self?.explain(error, identity, id) }
+        }, conflict: { [weak self] conflict, id in
+            Task {
+                guard let self, let saved = await self.saved(id) else { return }
+                _ = await self.desk.ask(.hostKeyConflict(conflict, saved))
+            }
         })
+    }
+
+    /// What the settings of a connection list: its own server, and any other on the way whose key changed
+    func trustedServers(of connection: SavedConnection) async throws -> [TrustedServer] {
+        let own = try await trust.servers(of: connection)
+        guard let others = changed[connection.id] else { return own }
+        return own + (try await trust.all()).filter {
+            $0.identity.kind == .sshHostKey && others.contains($0.identity.endpoint) && !own.contains($0)
+        }
     }
 
     /// Why a server was refused. No answer here makes the server trusted: the way on is through the settings.
     private func explain(_ error: ConnectionError, _ identity: ServerIdentity, _ id: ConnectionID) async {
         guard let saved = await saved(id) else { return }
         if error.reason == .identityChanged, case .changed(let known)? = try? await trust.check(identity, for: id) {
+            if identity.kind == .sshHostKey { changed[id, default: []].insert(identity.endpoint) }
             if case .yes = await desk.ask(.changedIdentity(identity, trusted: known, saved)) { onEdit?(id) }
             return
         }

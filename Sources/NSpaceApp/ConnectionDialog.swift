@@ -5,11 +5,14 @@ import NSpaceContracts
 /// What NSpace asks while it opens a connection. No text of one holds a secret.
 enum ConnectionQuestion: Hashable, Sendable {
     /// `rejected`: the server refused the last answer. `isSaved`: that answer came from the Keychain.
-    case secret(CredentialKind, SavedConnection, rejected: Bool, isSaved: Bool)
+    /// `prompt`: the server's own words.
+    case secret(CredentialKind, SavedConnection, rejected: Bool, isSaved: Bool, prompt: ServerPrompt?)
     /// A server never seen, or a certificate macOS does not trust
     case newIdentity(ServerIdentity, SavedConnection)
     /// Only informs. "Yes" opens the settings, and nothing here can accept the new identity.
     case changedIdentity(ServerIdentity, trusted: [ServerIdentity], SavedConnection)
+    /// Only informs: the user's own known_hosts has another key, and NSpace does not touch that file
+    case hostKeyConflict(HostKeyConflict, SavedConnection)
     case trustFailed(String, SavedConnection)
     case clearText(SavedConnection)
     /// An address was typed with a password in it
@@ -104,7 +107,8 @@ final class ConnectionDialog: NSObject, NSTextFieldDelegate {
         var facts: [(label: String, value: String)] = []
         /// Label of the field for a secret
         var secretLabel: String?
-        var keepsSecret = false
+        /// nil = it cannot be saved
+        var keepsSecret: Bool?
         var no: String
         /// nil = there is only one way out
         var yes: String?
@@ -158,8 +162,11 @@ final class ConnectionDialog: NSObject, NSTextFieldDelegate {
             field.placeholderString = label
             field.setAccessibilityLabel(label)
             field.delegate = self
-            keep.state = content.keepsSecret ? .on : .off
-            views += [field, keep]
+            views.append(field)
+            if let keepsSecret = content.keepsSecret {
+                keep.state = keepsSecret ? .on : .off
+                views.append(keep)
+            }
             yesButton.isEnabled = false
         }
         // Return is for the answer that cannot hurt
@@ -234,7 +241,7 @@ final class ConnectionDialog: NSObject, NSTextFieldDelegate {
     @objc private func yesTapped() {
         guard content.secretLabel != nil else { return finish(.yes) }
         guard !field.stringValue.isEmpty else { return }
-        finish(.secret(Secret(field.stringValue), isKept: keep.state == .on))
+        finish(.secret(Secret(field.stringValue), isKept: content.keepsSecret != nil && keep.state == .on))
     }
 
     private func finish(_ result: ConnectionAnswer) {
@@ -260,12 +267,13 @@ final class ConnectionDialog: NSObject, NSTextFieldDelegate {
 
     static func content(of question: ConnectionQuestion) -> Content {
         switch question {
-        case .secret(let kind, let connection, let rejected, let isSaved):
+        case .secret(let kind, let connection, let rejected, let isSaved, let prompt):
             let label = L10n.t(ConnectionText.secretKey(kind, for: connection.kind))
             return Content(title: L10n.f("connections.ask.secret.title", label, connection.name),
                            message: L10n.f("connections.ask.secret.message", ConnectionText.kind(connection.kind), ConnectionText.address(connection)),
                            warning: rejected ? L10n.t(isSaved ? "connections.ask.secret.savedRejected" : "connections.ask.secret.rejected") : nil,
-                           secretLabel: label, keepsSecret: isSaved,
+                           facts: prompt.map { [(L10n.t("connections.ask.prompt"), $0.text)] } ?? [],
+                           secretLabel: label, keepsSecret: CredentialKind.savable.contains(kind) ? isSaved : nil,
                            no: L10n.t("common.cancel"), yes: L10n.t("connections.connect"), returnMeansYes: true)
         case .newIdentity(let identity, let connection):
             let kind = identity.kind.rawValue
@@ -277,9 +285,20 @@ final class ConnectionDialog: NSObject, NSTextFieldDelegate {
             return Content(title: L10n.f("connections.ask.changed.title", connection.name),
                            message: L10n.t("connections.ask.changed.message"),
                            warning: L10n.t("connections.ask.changed.warning"),
-                           facts: facts(identity) + trusted.map { (L10n.t("connections.ask.fingerprint.trusted"), $0.fingerprint) }
+                           facts: facts(identity) + trusted.map { (L10n.t("connections.ask.fingerprint.trusted"), trustedText($0, now: identity)) }
                                + [(L10n.t("connections.ask.fingerprint.now"), identity.fingerprint)],
                            no: L10n.t("common.close"), yes: L10n.t("connections.ask.changed.settings"))
+        case .hostKeyConflict(let conflict, let connection):
+            let records = conflict.records.map { record in
+                (L10n.t("connections.ask.conflict.record"),
+                 UntrustedText.display([record.type, record.line.map { "\(record.file):\($0)" } ?? record.file].compactMap { $0 }.joined(separator: ", ")))
+            }
+            return Content(title: L10n.f("connections.ask.changed.title", connection.name),
+                           message: L10n.t("connections.ask.conflict.message"),
+                           warning: L10n.t("connections.ask.changed.warning"),
+                           facts: facts(conflict.identity) + [(L10n.t("connections.ask.fingerprint.now"), conflict.identity.fingerprint)]
+                               + records + [(L10n.t("connections.ask.conflict.host"), UntrustedText.display(String(conflict.recordedHost.prefix(300))))],
+                           no: L10n.t("common.close"), yes: nil)
         case .trustFailed(let reason, let connection):
             return Content(title: L10n.f("connections.ask.trustFailed.title", connection.name),
                            message: reason, no: L10n.t("common.close"), yes: nil)
@@ -293,6 +312,12 @@ final class ConnectionDialog: NSObject, NSTextFieldDelegate {
                            message: L10n.f("connections.ask.movePassword.message", connection.name),
                            no: L10n.t("common.cancel"), yes: L10n.t("connections.ask.movePassword.yes"), returnMeansYes: true)
         }
+    }
+
+    /// With the key type when that is what changed
+    private static func trustedText(_ trusted: ServerIdentity, now: ServerIdentity) -> String {
+        guard trusted.label != now.label else { return trusted.fingerprint }
+        return UntrustedText.display(String(trusted.label.prefix(200))) + "\n" + trusted.fingerprint
     }
 
     /// The label comes from the server

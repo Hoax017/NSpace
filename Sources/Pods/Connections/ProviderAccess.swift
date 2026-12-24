@@ -3,7 +3,8 @@ import NSpaceContracts
 
 // What a provider is handed: the stores of this pod, with the user's answer where they have none. The app supplies the questions.
 
-/// Secrets from the Keychain, or from the user when none is saved or the server refused the saved one
+/// Secrets from the Keychain, or from the user when none is saved or the server refused the saved one. Made for one connection
+/// while it is open: what the user typed without saving it stays in memory until `forget`, so a reconnect does not ask again.
 public struct SavedCredentialSource: CredentialSource {
     public struct Answer: Sendable {
         public let secret: Secret
@@ -15,28 +16,63 @@ public struct SavedCredentialSource: CredentialSource {
         }
     }
 
-    /// The last argument is true when the server refused the last answer. nil = the user declined.
-    public typealias Ask = @Sendable (CredentialKind, SavedConnection, Bool) async -> Answer?
+    /// The Bool is true when the server refused the last answer. The prompt is the server's own text. nil = the user declined.
+    public typealias Ask = @Sendable (CredentialKind, SavedConnection, Bool, ServerPrompt?) async -> Answer?
 
     private let library: ConnectionLibrary
     private let ask: Ask
+    private let typed = TypedSecrets()
 
     public init(library: ConnectionLibrary, ask: @escaping Ask) {
         self.library = library
         self.ask = ask
     }
 
-    public func secret(_ kind: CredentialKind, for connection: ConnectionID, rejected: Bool) async throws -> Secret? {
+    public func secret(_ kind: CredentialKind, for connection: ConnectionID, rejected: Bool, prompt: ServerPrompt?) async throws -> Secret? {
         let saved = try await library.connection(connection)
-        if !rejected, let secret = try await library.secret(kind, of: connection) { return secret }
-        guard let answer = await ask(kind, saved, rejected) else { return nil }
+        let isSavable = CredentialKind.savable.contains(kind)
+        if rejected { typed[kind, connection] = nil }
+        if isSavable, !rejected {
+            // What was typed last is newer than what is saved
+            if let secret = typed[kind, connection] { return secret }
+            if let secret = try await library.secret(kind, of: connection) { return secret }
+        }
+        guard let answer = await ask(kind, saved, rejected, prompt) else { return nil }
         try Task.checkCancellation()
-        if answer.isKept { try await library.keep(answer.secret, as: kind, for: connection) }
+        guard isSavable else { return answer.secret }
+        if answer.isKept {
+            try await library.keep(answer.secret, as: kind, for: connection)
+        } else {
+            typed[kind, connection] = answer.secret
+        }
         return answer.secret
     }
 
+    /// Drops what the user typed, for good: an answer that comes later is not remembered either
+    public func forget() { typed.close() }
+
     public func store(_ secret: Secret, as kind: CredentialKind, for connection: ConnectionID) async throws {
         try await library.keep(secret, as: kind, for: connection)
+    }
+}
+
+/// In memory only
+private final class TypedSecrets: @unchecked Sendable {
+    private struct Key: Hashable { let kind: CredentialKind, connection: ConnectionID }
+    private let lock = NSLock()
+    private var secrets: [Key: Secret] = [:]
+    private var isClosed = false
+
+    subscript(kind: CredentialKind, connection: ConnectionID) -> Secret? {
+        get { lock.withLock { secrets[Key(kind: kind, connection: connection)] } }
+        set { lock.withLock { if !isClosed { secrets[Key(kind: kind, connection: connection)] = newValue } } }
+    }
+
+    func close() {
+        lock.withLock {
+            isClosed = true
+            secrets = [:]
+        }
     }
 }
 
@@ -47,16 +83,27 @@ public struct SavedServerTrust: ServerTrust {
     public typealias Confirm = @Sendable (ServerIdentity, ConnectionID) async -> Bool
     /// Says why a server was refused without a question: `.identityChanged`, or a store that failed
     public typealias Report = @Sendable (ConnectionError, ServerIdentity, ConnectionID) async -> Void
+    /// Shows that a file of the user has another key for this server
+    public typealias Conflict = @Sendable (HostKeyConflict, ConnectionID) async -> Void
 
     private let store: TrustStore
     private let confirm: Confirm
     private let report: Report
+    private let conflict: Conflict
 
-    public init(store: TrustStore, confirm: @escaping Confirm, report: @escaping Report) {
+    public init(store: TrustStore, confirm: @escaping Confirm, report: @escaping Report, conflict: @escaping Conflict = { _, _ in }) {
         self.store = store
         self.confirm = confirm
         self.report = report
+        self.conflict = conflict
     }
+
+    /// A list that cannot be read gives no types here, and a refusal in `isTrusted`
+    public func hostKeyTypes(host: String, port: Int) async -> [String] {
+        (try? await store.algorithms(for: ServerEndpoint(host: host, port: port))) ?? []
+    }
+
+    public func report(_ conflict: HostKeyConflict, for connection: ConnectionID) async { await self.conflict(conflict, connection) }
 
     public func isTrusted(_ identity: ServerIdentity, for connection: ConnectionID) async -> Bool {
         do {

@@ -68,7 +68,7 @@ public actor ConnectionLibrary {
         if secrets[.accessToken] != nil { secrets[.refreshToken] = .remove }
         do {
             let usable = connection.options.keptSecretKinds
-            for kind in CredentialKind.allCases {
+            for kind in CredentialKind.savable {
                 let account = Self.account(kind, connection.id)
                 switch secrets[kind] {
                 case .set(let secret) where usable.contains(kind) && !secret.reveal().isEmpty:
@@ -132,7 +132,7 @@ public actor ConnectionLibrary {
         var list = try list()
         guard list.connections.contains(where: { $0.id == id }) else { throw Self.gone }
         do {
-            for kind in CredentialKind.allCases { try credentials.delete(account: Self.account(kind, id)) }
+            for kind in CredentialKind.savable { try credentials.delete(account: Self.account(kind, id)) }
         } catch {
             throw Self.keychainError(error, "The connection was not deleted, because its secrets could not be.")
         }
@@ -195,7 +195,7 @@ public actor ConnectionLibrary {
     /// Which secrets are saved, without reading any
     public func savedSecrets(of id: ConnectionID) throws -> Set<CredentialKind> {
         do {
-            return Set(try CredentialKind.allCases.filter { try credentials.contains(account: Self.account($0, id)) })
+            return Set(try CredentialKind.savable.filter { try credentials.contains(account: Self.account($0, id)) })
         } catch {
             throw Self.keychainError(error, "The Keychain could not be searched.")
         }
@@ -214,6 +214,7 @@ public actor ConnectionLibrary {
     /// not listed, where nobody would find it to delete it.
     public func keep(_ secret: Secret, as kind: CredentialKind, for id: ConnectionID) throws {
         _ = try connection(id)
+        guard CredentialKind.savable.contains(kind) else { return }     // Nothing to keep: it works only once
         do {
             try credentials.write(secret.reveal(), account: Self.account(kind, id))
         } catch {

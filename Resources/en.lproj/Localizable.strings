@@ -1240,6 +1240,9 @@
 "connections.ask.clearText.message" = "Anyone on the same network can read your password, the names of your files and what is in them, and can change them on the way.";
 "connections.ask.clearText.title" = "Connect to “%@” without encryption?";
 "connections.ask.clearText.yes" = "Connect Without Encryption";
+"connections.ask.conflict.host" = "Listed as";
+"connections.ask.conflict.message" = "Your own list of known servers has another key for it. NSpace does not change that file. Ask the administrator of the server. If the new fingerprint is right, remove the old entry from the file yourself, then connect again.";
+"connections.ask.conflict.record" = "Old key";
 "connections.ask.fingerprint" = "Fingerprint";
 "connections.ask.fingerprint.now" = "Shown now";
 "connections.ask.fingerprint.trusted" = "Trusted until now";
@@ -1254,6 +1257,7 @@
 "connections.ask.movePassword.message" = "NSpace does not use an address that has a password in it. It can save the password in your Keychain for “%@” and connect with it.";
 "connections.ask.movePassword.title" = "Move the password to your Keychain?";
 "connections.ask.movePassword.yes" = "Move to Keychain";
+"connections.ask.prompt" = "The server asks";
 "connections.ask.secret.message" = "%@ connection to %@.";
 "connections.ask.secret.rejected" = "The server refused the last answer. Try again.";
 "connections.ask.secret.savedRejected" = "The server refused what is saved in your Keychain.";
@@ -1359,11 +1363,13 @@
 "connections.secret.accessToken" = "Token";
 "connections.secret.forget" = "Forget";
 "connections.secret.keyPassphrase" = "Key passphrase";
+"connections.secret.oneTimeCode" = "One-time code";
 "connections.secret.password" = "Password";
 "connections.secret.privateKey" = "Private key";
 "connections.secret.refreshToken" = "Token";
 "connections.secret.s3.accessToken" = "Session token";
 "connections.secret.s3.keyPassphrase" = "Key passphrase";
+"connections.secret.s3.oneTimeCode" = "One-time code";
 "connections.secret.s3.password" = "Secret access key";
 "connections.secret.s3.privateKey" = "Private key";
 "connections.secret.s3.refreshToken" = "Token";

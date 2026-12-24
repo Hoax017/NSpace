@@ -216,7 +216,7 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
             let saved = try await b.add()
             b.person.answer = { if case .secret = $0 { .secret(Secret("hunter2"), isKept: false) } else { .yes } }
             _ = try await b.center.open(saved.id)
-            #expect(b.person.asked == [.newIdentity(Bench.key(1), saved), .secret(.password, saved, rejected: false, isSaved: false)])
+            #expect(b.person.asked == [.newIdentity(Bench.key(1), saved), .secret(.password, saved, rejected: false, isSaved: false, prompt: nil)])
             #expect(b.secrets.accounts.isEmpty, "not kept unless asked")
             await b.center.disconnect(saved.id)
             b.person.asked = []
@@ -276,10 +276,25 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
             b.person.answer = { _ in .secret(Secret(answers.removeFirst()), isKept: true) }
             _ = try await b.center.open(saved.id)
             #expect(b.person.asked.count == 2)
-            #expect(b.person.asked.first == .secret(.password, saved, rejected: true, isSaved: true))
+            #expect(b.person.asked.first == .secret(.password, saved, rejected: true, isSaved: true, prompt: nil))
             await b.center.disconnect(saved.id)
             _ = try await b.center.open(saved.id)
             #expect(b.person.asked.count == 2, "the new one was saved")
+        }
+    }
+
+    @Test func whatIsTypedIsForgottenOnDisconnect() async throws {
+        try await with { b in
+            b.password.value = "right"
+            let saved = try await b.add()
+            b.person.answer = { _ in .secret(Secret("right"), isKept: false) }
+            _ = try await b.center.open(saved.id)
+            await b.made.value[0].disconnect()       // The line breaks, and the provider signs in again by itself
+            _ = try await b.center.open(saved.id)
+            #expect(b.person.asked.count == 1)
+            await b.center.disconnect(saved.id)
+            _ = try await b.center.open(saved.id)
+            #expect(b.person.asked.count == 2)
         }
     }
 
@@ -474,13 +489,39 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         #expect(texts(self.dialog(.newIdentity(key, saved)).testView).contains(key.fingerprint))
     }
 
+    @Test func aOneTimeCodeShowsTheServersWordsAndCannotBeSaved() async {
+        let dialog = dialog(.secret(.oneTimeCode, saved, rejected: false, isSaved: false, prompt: ServerPrompt("Code from\nyour phone:")))
+        #expect(texts(dialog.testView).contains("Code from your phone:"))
+        #expect(dialog.keep.superview == nil)
+        dialog.keep.state = .on
+        let answer = Task { await dialog.run(in: nil, isShown: false) }
+        await Task.yield()
+        dialog.testType("123456")
+        dialog.yesButton.performClick(nil)
+        guard case .secret(_, isKept: false) = await answer.value else { Issue.record("must not be kept"); return }
+    }
+
+    @Test func aConflictWithKnownHostsSaysWhereAndOffersNothing() {
+        let conflict = HostKeyConflict(identity: other, recordedHost: "[example.test]:22",
+                                       records: [.init(type: "ED25519", file: "/Users/me/.ssh/known_hosts", line: 5)])
+        let dialog = dialog(.hostKeyConflict(conflict, saved))
+        let shown = texts(dialog.testView)
+        #expect(shown.contains("ED25519, /Users/me/.ssh/known_hosts:5") && shown.contains("[example.test]:22") && shown.contains(other.fingerprint))
+        #expect(dialog.content.yes == nil && dialog.yesButton.superview == nil)
+    }
+
+    @Test func aChangedKeyTypeIsShown() {
+        let rsa = ServerIdentity(kind: .sshHostKey, host: "example.test", port: 22, label: "ssh-rsa", sha256: Data([1]))
+        #expect(texts(dialog(.changedIdentity(key, trusted: [rsa], saved)).testView).contains("ssh-rsa\n" + rsa.fingerprint))
+    }
+
     @Test func aServerCannotWriteDeceptiveTextIntoTheDialog() {
         let tricky = ServerIdentity(kind: .tlsCertificate, host: "h", port: 443, label: "CN=a\u{202E}b\nTrusted", sha256: Data([1]))
         #expect(texts(dialog(.newIdentity(tricky, saved)).testView).allSatisfy { !$0.contains("\u{202E}") && !$0.contains("b\nTrusted") })
     }
 
     @Test func aPasswordIsHandedOverAndLeavesNothingBehind() async {
-        let dialog = dialog(.secret(.password, saved, rejected: false, isSaved: false))
+        let dialog = dialog(.secret(.password, saved, rejected: false, isSaved: false, prompt: nil))
         #expect(!dialog.yesButton.isEnabled)
         #expect(dialog.keep.state == .off)
         let answer = Task { await dialog.run(in: nil, isShown: false) }
@@ -494,7 +535,7 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
     }
 
     @Test func escapeIsNoAndClearsWhatWasTyped() async {
-        let dialog = dialog(.secret(.password, saved, rejected: true, isSaved: true))
+        let dialog = dialog(.secret(.password, saved, rejected: true, isSaved: true, prompt: nil))
         #expect(dialog.keep.state == .on)
         #expect(texts(dialog.testView).contains(L10n.t("connections.ask.secret.savedRejected")))
         dialog.testType("hunter2")
@@ -506,7 +547,7 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
     @Test func everyFieldHasANameForVoiceOver() {
         func fields(_ view: NSView) -> [NSSecureTextField] { ((view as? NSSecureTextField).map { [$0] } ?? []) + view.subviews.flatMap(fields) }
         for kind in CredentialKind.allCases {
-            let found = dialog(.secret(kind, saved, rejected: false, isSaved: false)).testView.map(fields) ?? []
+            let found = dialog(.secret(kind, saved, rejected: false, isSaved: false, prompt: nil)).testView.map(fields) ?? []
             #expect(found.count == 1 && found[0].accessibilityLabel()?.isEmpty == false, "\(kind)")
         }
     }

@@ -1240,6 +1240,9 @@
 "connections.ask.clearText.message" = "Toute personne sur le même réseau peut lire votre mot de passe, le nom de vos fichiers et leur contenu, et les modifier en chemin.";
 "connections.ask.clearText.title" = "Se connecter à « %@ » sans chiffrement ?";
 "connections.ask.clearText.yes" = "Se connecter sans chiffrement";
+"connections.ask.conflict.host" = "Inscrit sous";
+"connections.ask.conflict.message" = "Votre propre liste de serveurs connus contient une autre clé. NSpace ne modifie pas ce fichier. Demandez à l’administrateur du serveur. Si la nouvelle empreinte est la bonne, supprimez vous-même l’ancienne entrée du fichier, puis reconnectez-vous.";
+"connections.ask.conflict.record" = "Ancienne clé";
 "connections.ask.fingerprint" = "Empreinte";
 "connections.ask.fingerprint.now" = "Présentée maintenant";
 "connections.ask.fingerprint.trusted" = "Approuvée jusqu’ici";
@@ -1254,6 +1257,7 @@
 "connections.ask.movePassword.message" = "NSpace n’utilise pas une adresse qui contient un mot de passe. Il peut enregistrer ce mot de passe dans votre trousseau pour « %@ » et s’en servir pour se connecter.";
 "connections.ask.movePassword.title" = "Déplacer le mot de passe dans votre trousseau ?";
 "connections.ask.movePassword.yes" = "Déplacer dans le trousseau";
+"connections.ask.prompt" = "Le serveur demande";
 "connections.ask.secret.message" = "Connexion %@ à %@.";
 "connections.ask.secret.rejected" = "Le serveur a refusé la dernière réponse. Réessayez.";
 "connections.ask.secret.savedRejected" = "Le serveur a refusé ce qui est enregistré dans votre trousseau.";
@@ -1359,11 +1363,13 @@
 "connections.secret.accessToken" = "Jeton";
 "connections.secret.forget" = "Oublier";
 "connections.secret.keyPassphrase" = "Phrase secrète de la clé";
+"connections.secret.oneTimeCode" = "Code à usage unique";
 "connections.secret.password" = "Mot de passe";
 "connections.secret.privateKey" = "Clé privée";
 "connections.secret.refreshToken" = "Jeton";
 "connections.secret.s3.accessToken" = "Jeton de session";
 "connections.secret.s3.keyPassphrase" = "Phrase secrète de la clé";
+"connections.secret.s3.oneTimeCode" = "Code à usage unique";
 "connections.secret.s3.password" = "Clé d’accès secrète";
 "connections.secret.s3.privateKey" = "Clé privée";
 "connections.secret.s3.refreshToken" = "Jeton";

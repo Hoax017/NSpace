@@ -169,7 +169,7 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
         guard !trusted.isEmpty else { return }
         trustHolder.addArrangedSubview(ToolUI.label(L10n.t("connections.trusted")))
         for (index, server) in trusted.enumerated() {
-            let name = ToolUI.label(UntrustedText.display(String(server.identity.label.prefix(80))), color: .labelColor)
+            let name = ToolUI.label(UntrustedText.display("\(server.identity.label.prefix(80)), \(server.identity.host):\(server.identity.port)"), color: .labelColor)
             let fingerprint = NSTextField(wrappingLabelWithString: server.identity.fingerprint)
             fingerprint.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
             fingerprint.lineBreakMode = .byCharWrapping
