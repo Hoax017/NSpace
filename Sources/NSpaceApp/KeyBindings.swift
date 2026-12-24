@@ -57,6 +57,7 @@ enum KeyBindings {
         Entry(id: "quickLocations", titleKey: "menu.quickLocations", defaultKey: "g", defaultMods: [.command, .shift]),
         Entry(id: "goToBookmark", titleKey: "menu.goToBookmark", defaultKey: "b", defaultMods: [.command, .option]),
         Entry(id: "quickLauncher", titleKey: "menu.quickLauncher", defaultKey: "p", defaultMods: [.command, .shift]),
+        Entry(id: "connections", titleKey: "menu.connections", defaultKey: "", defaultMods: []),
         Entry(id: "goTrash", titleKey: "menu.goTrash", defaultKey: "", defaultMods: []),
         // User-requested defaults: ⌘F current folder, ⇧⌘F global
         Entry(id: "searchHere", titleKey: "menu.searchHere", defaultKey: "f", defaultMods: [.command]),

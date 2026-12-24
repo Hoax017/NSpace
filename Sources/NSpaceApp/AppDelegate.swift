@@ -46,6 +46,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let renameStore = RenameStore(directory: AppDelegate.supportDirectory)
     /// What the app extensions may read, and the check on what they ask for (L60, L61)
     let extensionBridge = ExtensionBridgeHub(supportDirectory: AppDelegate.supportDirectory)
+    /// Saved connections (V4). Nothing is read from disk or the Keychain before the window opens.
+    private(set) lazy var connectionManager = AppDelegate.makeConnectionManager()
     /// Stash links from the extensions that arrive before session restore finishes (same reason as pendingExternalOpens)
     private var pendingStashLinks: [URL] = []
     /// Services menu requests (L63) that arrive before session restore finishes

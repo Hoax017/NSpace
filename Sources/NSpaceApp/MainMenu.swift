@@ -198,6 +198,8 @@ enum MainMenu {
         let quickLauncher = goMenu.addItem(withTitle: L10n.t("menu.quickLauncher"),
                                            action: #selector(MainWindowController.showQuickLauncher(_:)), keyEquivalent: "")
         KeyBindings.apply("quickLauncher", to: quickLauncher)
+        KeyBindings.apply("connections", to: goMenu.addItem(withTitle: L10n.t("menu.connections"),
+                                                            action: #selector(AppDelegate.showConnections(_:)), keyEquivalent: ""))
         goMenu.addItem(.separator())
         // Focused search: default ⌘F current folder / ⇧⌘F global (rebindable in settings)
         let hereSearch = goMenu.addItem(withTitle: L10n.t("menu.searchHere"),
