@@ -1427,3 +1427,14 @@
 "The server wants the password to be changed first." = "The server wants the password to be changed first.";
 "This folder holds too many items to be listed." = "This folder holds too many items to be listed.";
 "This server does not offer SFTP." = "This server does not offer SFTP.";
+
+/* WebDAV (P3) */
+"The password was not sent, because this connection is not encrypted." = "The password was not sent, because this connection is not encrypted.";
+"The server offers no way to sign in that NSpace knows." = "The server offers no way to sign in that NSpace knows.";
+"The server sends this address to another one. Check the address of the connection." = "The server sends this address to another one. Check the address of the connection.";
+"This address does not answer like a WebDAV server." = "This address does not answer like a WebDAV server.";
+"The server changes this file while sending it, so an exact copy is not possible." = "The server changes this file while sending it, so an exact copy is not possible.";
+"This server cannot rename, so an upload could not be kept hidden until it is complete." = "This server cannot rename, so an upload could not be kept hidden until it is complete.";
+"The answer of the server cannot be read, or is too long." = "The answer of the server cannot be read, or is too long.";
+"The server answered about another address." = "The server answered about another address.";
+"The server did not store the whole file." = "The server did not store the whole file.";

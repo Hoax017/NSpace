@@ -333,6 +333,10 @@ Each provider is its own pod and can run in parallel. Depends on V7. Dependency 
   - [ ] Security keys (their PIN and touch), which need a question the contract does not have
 - [ ] **P2** (M) FTP and FTPS
 - [ ] **P3** (M) WebDAV
+  - [x] Provider: pod `WebDAV` over URLSession. Passes the conformance suite against the Apache of macOS, with and without Digest, and tests against scripted hostile servers. How it writes safely: `docs/design/virtual-file-system.md`, 4.1
+  - [ ] App: open a saved WebDAV connection through the provider, with the certificate question and the consent to an unencrypted password. With V4c
+  - [ ] `Support/Info.plist` has no App Transport Security exception, so macOS will refuse plain http and accepted certificates in the packaged app
+  - [ ] Check against real servers: Nextcloud, a NAS, rclone. See the manual checklist
 - [ ] **P4** (M) SMB, mounted by macOS: connect, save and reconnect a share, no SMB client of our own. Decided on 2026-12-24
 - [ ] **P5** (L) S3 and S3-compatible, with multipart upload
 - [ ] **P6** (M) Remote commands over SSH, and a process console. Through the system's `ssh`, like P1
@@ -695,6 +699,16 @@ With SFTP, and the other protocols once they are there:
 - [ ] Type a password without saving it, turn Wi-Fi off and on, and reload the folder: it is not asked again. After Disconnect it is
 - [ ] Turn off Wi-Fi during a copy: it ends with an error within a minute, and Activity Monitor shows no `ssh` of NSpace left
 - [ ] List a folder of 10,000 files on a distant server: the list comes in seconds
+
+### WebDAV
+
+Once a connection can be opened in the app. Use an account and a folder made for the test.
+
+- [ ] Nextcloud over https with an app password: browse, upload, replace, rename, delete, and names with accents and emoji
+- [ ] A NAS with its own certificate: the question shows the fingerprint, "no" sends no password, and "yes" is remembered for this connection only
+- [ ] Plain http: the password is not sent before the user agrees
+- [ ] Copy a file of several GB each way: memory stays flat, and cancelling leaves no `.nspace-partial-` file on the server
+- [ ] Turn off the network during an upload: the error says so, and the old file is intact
 
 ### Overall feel
 

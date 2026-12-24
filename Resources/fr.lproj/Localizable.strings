@@ -1427,3 +1427,14 @@
 "The server wants the password to be changed first." = "Le serveur demande d’abord de changer le mot de passe.";
 "This folder holds too many items to be listed." = "Ce dossier contient trop d’éléments pour être affiché.";
 "This server does not offer SFTP." = "Ce serveur ne propose pas SFTP.";
+
+/* WebDAV (P3) */
+"The password was not sent, because this connection is not encrypted." = "Le mot de passe n’a pas été envoyé, car cette connexion n’est pas chiffrée.";
+"The server offers no way to sign in that NSpace knows." = "Le serveur ne propose aucune méthode d’identification que NSpace connaît.";
+"The server sends this address to another one. Check the address of the connection." = "Le serveur renvoie cette adresse vers une autre. Vérifiez l’adresse de la connexion.";
+"This address does not answer like a WebDAV server." = "Cette adresse ne répond pas comme un serveur WebDAV.";
+"The server changes this file while sending it, so an exact copy is not possible." = "Le serveur modifie ce fichier en l’envoyant, une copie exacte est donc impossible.";
+"This server cannot rename, so an upload could not be kept hidden until it is complete." = "Ce serveur ne sait pas renommer, un envoi ne pourrait donc pas rester masqué jusqu’à la fin.";
+"The answer of the server cannot be read, or is too long." = "La réponse du serveur est illisible ou trop longue.";
+"The server answered about another address." = "Le serveur a répondu au sujet d’une autre adresse.";
+"The server did not store the whole file." = "Le serveur n’a pas enregistré tout le fichier.";
