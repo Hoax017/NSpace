@@ -464,9 +464,7 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget, Loca
         rebuildSections()              // M26 v2: rebuild the section ↔ model mapping when grouped (before reloadData)
         collectionView.reloadData()
         select(kept.map(\.location), scroll: false)   // An empty set goes through too → deselectAll clears explicitly (deleted items don't "drift" onto new ones)
-        if model.items.isEmpty, !model.isLoading {
-            showEmptyState(L10n.t("empty.folder"))
-        }
+        if model.items.isEmpty, let text = model.emptyText { showEmptyState(text) }
         revealPendingIfPossible()
         refreshVisibleDecorations()
         onContentChange?()

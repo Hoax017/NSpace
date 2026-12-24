@@ -209,23 +209,21 @@ private struct MacAndServer: FileSystemResolving {
         }
     }
 
-    @Test func aFolderThatCannotBeReadSaysWhyInEveryView() async throws {
+    /// The server answers, and there is no such folder: what was in it is not shown any more
+    @Test func aFolderThatIsGoneSaysWhyInEveryView() async throws {
         try await with { f in
             await f.listed(["same.txt", "docs"])
-            await f.server.setOnline(false)
-            var messages: [String] = []
-            f.pane.activeTab.model.addOnError { messages.append($0) }
-            f.pane.refresh(nil)
-            await eventually("the error is shown") { !messages.isEmpty }
+            f.pane.navigate(to: f.server.location("/gone"))
+            await eventually("the error is shown") { f.pane.activeTab.model.emptyText == RemoteErrorText.message(for: FileSystemError(.notFound)) }
             #expect(f.pane.toolItems.isEmpty)
             f.pane.setViewMode(.columns)
             await eventually("the column says why") {
-                f.pane.activeTab.columnVC?.columns.last?.problemLabel.stringValue.isEmpty == false
+                f.pane.activeTab.columnVC?.columns.last?.problemLabel.stringValue == RemoteErrorText.message(for: FileSystemError(.notFound))
             }
-            await f.server.setOnline(true)
+            _ = try await f.server.seedFolder("/gone")
             f.pane.refresh(nil)
-            await f.listed(["same.txt", "docs"])
-            #expect(f.pane.activeTab.columnVC?.columns.last?.problemLabel.stringValue == "")
+            await eventually("the column is empty and says nothing") { f.pane.activeTab.columnVC?.columns.last?.problemLabel.stringValue == "" }
+            try await f.server.removeExternally("/gone")
         }
     }
 

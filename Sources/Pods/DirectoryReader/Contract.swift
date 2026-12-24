@@ -42,4 +42,6 @@ public struct DirectoryReadError: ClassifiedError, LocalizedError {
 /// callers compare generations to discard stale results (spec 3.2 generation guard)
 public protocol DirectoryReading: Sendable {
     func load(_ request: ReadRequest) async throws -> DirectorySnapshot
+    /// The same from entries at hand, such as a listing kept in memory. Asks no file system.
+    func arrange(_ listing: FolderListing, for request: ReadRequest) async throws -> DirectorySnapshot
 }

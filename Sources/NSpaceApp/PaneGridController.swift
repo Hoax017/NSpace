@@ -219,6 +219,9 @@ final class PaneGridController: NSViewController {
         for sub in split.arrangedSubviews { equalizeSplits(in: sub) }
     }
 
+    /// The window closes
+    func letGo() { pool.forEach { $0.letGo() } }
+
     // MARK: Focus coordination
 
     func setActivePane(_ index: Int) {

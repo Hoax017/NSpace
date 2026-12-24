@@ -11,9 +11,32 @@ enum RemoteGate {
         case localOnly = "remote.reason.localOnly"
         /// Can work on a server, and is not wired yet. V3c and V6b take their commands out of here.
         case notYet = "remote.reason.notYet"
+        /// Works on a server, once it can be reached again
+        case offline = "remote.reason.offline"
 
         var text: String { L10n.t(rawValue) }
     }
+
+    /// What cannot be done from the list in memory, so not while the server is away. A command that is in `reasons` too gives
+    /// that reason, which holds online as well: V3c takes it out there, and this one then applies. Opening a folder and
+    /// reloading are not here: they work from memory, or are how the server is tried again.
+    static let needsServer: Set<Selector> = [
+        #selector(FileListViewController.copyItems(_:)),
+        #selector(FileListViewController.cutItems(_:)),
+        #selector(FileListViewController.pasteItems(_:)),
+        #selector(FileListViewController.copy(_:)),
+        #selector(FileListViewController.cut(_:)),
+        #selector(FileListViewController.paste(_:)),
+        #selector(FileListViewController.duplicateItems(_:)),
+        #selector(FileListViewController.moveToTrash(_:)),
+        #selector(FileListViewController.putBackItems(_:)),
+        #selector(FileListViewController.renameSelected(_:)),
+        #selector(FileListViewController.newFolderHere(_:)),
+        #selector(FileListViewController.newFileHere(_:)),
+        #selector(FileListViewController.copyToOtherPane(_:)),
+        #selector(FileListViewController.moveToOtherPane(_:)),
+        #selector(MainWindowController.newFromTemplate(_:)),
+    ]
 
     /// The three content views share their selectors, so naming one of them covers all
     static let reasons: [Selector: Reason] = {
@@ -67,7 +90,8 @@ enum RemoteGate {
 
     /// Why the command cannot run in this folder, or nil when it can. A folder and its items are always in the same place,
     /// so on this Mac the answer comes without looking at the selection.
-    static func reason(for action: Selector?, folder: FileLocation, selection: @autoclosure () -> [FileItem]) -> Reason? {
+    static func reason(for action: Selector?, folder: FileLocation, isReachable: Bool, reasons: [Selector: Reason] = reasons,
+                       selection: @autoclosure () -> [FileItem]) -> Reason? {
         guard folder.remote != nil, let action else { return nil }
         switch action {
         case #selector(FileListViewController.openSelected(_:)):
@@ -76,7 +100,7 @@ enum RemoteGate {
         case #selector(FileListViewController.toggleQuickLook(_:)) where SpaceKey.togglesSelection:
             return nil
         default:
-            return reasons[action]
+            return reasons[action] ?? (!isReachable && needsServer.contains(action) ? .offline : nil)
         }
     }
 
@@ -126,6 +150,7 @@ protocol LocationAwareView: NSViewController {
     var selectedItems: [FileItem] { get }
     var currentLocation: FileLocation { get }
     var coordinator: FileOpsCoordinator? { get }
+    var model: DirectoryViewModel { get }
 }
 
 extension LocationAwareView {
@@ -134,7 +159,7 @@ extension LocationAwareView {
 
     /// Why this view cannot run the command now, or nil when it can
     func refusal(of action: Selector?) -> RemoteGate.Reason? {
-        if let reason = RemoteGate.reason(for: action, folder: currentLocation, selection: selectedItems) { return reason }
+        if let reason = RemoteGate.reason(for: action, folder: currentLocation, isReachable: model.isServerReachable, selection: selectedItems) { return reason }
         guard action == #selector(FileListViewController.copyToOtherPane(_:))
                 || action == #selector(FileListViewController.moveToOtherPane(_:)) else { return nil }
         return coordinator?.grid?.nextPane?.activeTab.browser.location.remote == nil ? nil : .notYet

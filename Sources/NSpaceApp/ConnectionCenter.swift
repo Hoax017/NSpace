@@ -1,6 +1,7 @@
 import Connections
 import Foundation
 import NSpaceContracts
+import RemoteSession
 
 extension Notification.Name {
     /// Saved connections changed, or one began or ended opening
@@ -47,7 +48,7 @@ enum ConnectionDirectory {
     }
 }
 
-/// Opens connections: one provider for each, made when a place on it is first asked for, with the user's answers behind it.
+/// Opens connections: one session for each, with its provider inside, made when a place on it is first asked for, with the user's answers behind it.
 /// One per process. Nothing is read from the Keychain before a provider asks.
 @MainActor
 final class ConnectionCenter {
@@ -64,20 +65,23 @@ final class ConnectionCenter {
     var onNew: ((SavedConnection, Secret?) -> Void)?
 
     private(set) var connections: [SavedConnection] = []
-    private var live: [ConnectionID: (saved: SavedConnection, provider: any FileSystemProvider, credentials: SavedCredentialSource)] = [:]
+    private var live: [ConnectionID: (saved: SavedConnection, session: RemoteSession, credentials: SavedCredentialSource)] = [:]
     /// The servers refused because their key changed, by connection: a jump host is found by this only
     private var changed: [ConnectionID: Set<ServerEndpoint>] = [:]
     /// Connections without encryption the user agreed to, until the app quits or they are edited
     private var agreedToClearText: [ConnectionID: SavedConnection] = [:]
+    private let sessionClock: SessionClock
     private var openings: [ConnectionID: [UUID: Task<FileEntry, any Error>]] = [:]
     /// Grows with every change to the saved connections
     private var edition = 0
 
-    init(library: ConnectionLibrary, trust: TrustStore, providers: RemoteProviders = .app, desk: QuestionDesk = QuestionDesk()) {
+    init(library: ConnectionLibrary, trust: TrustStore, providers: RemoteProviders = .app, desk: QuestionDesk = QuestionDesk(),
+         sessionClock: SessionClock = .system) {
         self.library = library
         self.trust = trust
         self.providers = providers
         self.desk = desk
+        self.sessionClock = sessionClock
     }
 
     // MARK: Saved connections
@@ -106,11 +110,11 @@ final class ConnectionCenter {
     // MARK: Providers
 
     /// The file system of a place on a server. Asks first when the connection would not be encrypted.
-    func provider(for location: FileLocation) async throws -> any FileSystemProvider {
+    func provider(for location: FileLocation) async throws -> RemoteSession {
         guard let id = location.remote?.connection else { throw FileSystemError(.invalidRequest, at: location) }
         while true {
             try Task.checkCancellation()
-            if let open = live[id] { return open.provider }
+            if let open = live[id] { return open.session }
             let edition = edition
             let saved: SavedConnection
             do {
@@ -131,10 +135,15 @@ final class ConnectionCenter {
             guard live[id] == nil, edition == self.edition, let make = providers[saved.kind] else { continue }
             let credentials = credentials()
             let provider = try make(saved.profile, credentials, serverTrust())
-            live[id] = (saved, provider, credentials)
-            return provider
+            let session = RemoteSession(provider, root: .remote(RemoteLocation(connection: id)), clock: sessionClock)
+            live[id] = (saved, session, credentials)
+            noteChange()        // Panes that show a folder of it go on with this session
+            return session
         }
     }
+
+    /// The session, if there is one. Asks nobody.
+    func openSession(_ id: ConnectionID) -> RemoteSession? { live[id]?.session }
 
     /// Goes to the place a path names on the connection, or to where it starts, and tells what is there
     func open(_ id: ConnectionID, at path: String? = nil) async throws -> FileEntry {
@@ -177,7 +186,7 @@ final class ConnectionCenter {
         openings[id]?.values.forEach { $0.cancel() }
         let open = live.removeValue(forKey: id)
         open?.credentials.forget()
-        await open?.provider.disconnect()
+        await open?.session.close()
         noteChange()
     }
 

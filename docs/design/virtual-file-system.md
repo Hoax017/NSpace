@@ -388,6 +388,16 @@ V2a runs alone. V2b, V2c, V2d are in order, because they share `Contracts.swift`
 | V5a | New pod `RemoteSession`: a provider that wraps another. It caches listings, repeats reads, polls, and publishes online, offline and reconnecting | `Sources/Pods/RemoteSession` |
 | V5b | Wiring: age and offline mark in the pane, disabled commands, Reconnect | `DirectoryViewModel`, `PaneViewController`, `StatusBarView` |
 
+**V5b as built.** `ConnectionCenter` makes one `RemoteSession` per connection. Each folder on screen, a column included, has a `ServerFolder` in the app: it follows the session, keeps the last list, and says how old it is and what is wrong.
+
+- A list is called current only while the session is online and the list is younger than twice the polling interval. Anything else shows an age. A folder without a list never borrows the one of the folder before.
+- When the server is gone the list stays. When the server *answers* that the folder is gone or forbidden, the list goes: keeping it would be a lie, not a cache.
+- Sorting, hidden files and tag filters work on the last list and ask nobody.
+- A pane follows its server only while it can be seen. A layout that hides it, a covered or minimized window, or another Space ends the streams, the polling, the reconnection and the timer of the age. A test moves the clock by an hour and counts requests and sleepers: none.
+- After a refused sign-in, a refused identity, or Disconnect, only the user asks again. A window that comes back does not.
+- Disconnect, and an edit of the connection, close the session for good, so that nothing on its way uses the old settings. When one pane connects again, the others go on with its session.
+- A command that needs the server says "offline" only where it would work otherwise: a command that waits for V3c, or that is for files on this Mac, keeps that reason.
+
 ### V6: edit remote files
 
 | Step | Content | Owns |

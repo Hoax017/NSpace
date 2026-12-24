@@ -534,4 +534,93 @@ private actor Pane {
         #expect(await bench.session.reconnect() == .online)
         #expect(await eventually { await pane.names == ["a"] })
     }
+
+    /// The very first contact fails, and nothing was ever cached
+    @Test func aFolderThatNeverLoadedLoadsOnceTheServerIsThere() async throws {
+        let bench = Bench { $0.maxRepeats = 0 }
+        try await bench.system.seed("a")
+        await bench.system.setOnline(false)
+        let pane = await Pane(bench.session, bench.root)
+        #expect(await eventually { await pane.status?.failure == .offline })
+        await bench.system.setOnline(true)
+        await bench.pass(.seconds(2))
+        #expect(await eventually { await pane.names == ["a"] })
+    }
+
+    @Test func aServerThatNeverAnsweredIsNotWaitedForAgainAndAgain() async throws {
+        let bench = Bench()
+        await bench.system.inject(.init(.stat, .timedOut, times: 5))
+        await expect(.timedOut) { _ = try await bench.session.stat(bench.root) }
+        #expect(await bench.count(.stat) == 1)
+    }
+
+    @Test func theDetailOfAFailureReachesThePane() async throws {
+        let bench = Bench { $0.maxRepeats = 0 }
+        let pane = await Pane(RemoteSession(Refusing(), root: bench.root), bench.root)
+        #expect(await eventually { await pane.status?.detail == "said the server" })
+    }
+
+    @Test func panesThatReconnectTogetherShareOneAttempt() async throws {
+        let (bench, _) = try await offlineBench()
+        let before = await bench.count(.stat)
+        await bench.system.setOnline(true)
+        await bench.system.hold(.stat)
+        async let one = bench.session.reconnect()
+        await bench.system.waitUntilHeld(.stat)
+        async let two = bench.session.reconnect()
+        async let three = bench.session.reconnect()
+        await bench.system.release(.stat)
+        #expect(await [one, two, three] == [.online, .online, .online])
+        #expect(await bench.count(.stat) - before <= 3)
+    }
+
+    @Test func aClosedSessionNeverAsksTheServerAgain() async throws {
+        let bench = Bench()
+        try await bench.system.seed("a")
+        let pane = await Pane(bench.session, bench.root)
+        #expect(await eventually { await pane.names == ["a"] })
+        await bench.system.hold(.stat)
+        let pending = Task { try await bench.session.stat(bench.root) }
+        await bench.system.waitUntilHeld(.stat)
+        await bench.session.close()
+        #expect(bench.time.sleeping.isEmpty)
+        #expect(await pane.names == ["a"], "what is on screen stays")
+        await bench.system.setOnline(false)
+        await bench.system.release(.stat)
+        _ = try? await pending.value
+        let asked = await bench.system.log.count
+        #expect(await bench.session.reconnect() == .idle)
+        await expect(.offline) { _ = try await bench.session.list(bench.root, after: nil) }
+        await expect(.offline) { _ = try await bench.session.createFolder(bench.system.location("x")) }
+        for await _ in await bench.session.updates(of: bench.root) { Issue.record("closed") }
+        var states: [SessionState] = []
+        for await state in await bench.session.states() { states.append(state) }
+        #expect(states == [.idle])
+        #expect(await bench.system.log.count == asked)
+        #expect(await eventually { bench.time.sleeping.isEmpty })
+    }
+
+    /// Nobody polls such a server, so a pane that opens the folder again must not be left with an old list
+    @Test func anotherPaneOnAManualFolderGetsANewList() async throws {
+        let bench = Bench(.ftp)
+        let first = await Pane(bench.session, bench.root)
+        #expect(await eventually { await first.names == [] })
+        try await bench.system.seed("a")
+        bench.time.advance(by: .seconds(60))
+        let second = await Pane(bench.session, bench.root)
+        #expect(await eventually { await second.names == ["a"] })
+        #expect(await eventually { await first.names == ["a"] })
+    }
+}
+
+/// Refuses everything in its own words
+private struct Refusing: FileSystemProvider {
+    private let error = FileSystemError(.untrustedServer, detail: "said the server")
+    func capabilities(at location: FileLocation) async throws -> ProviderCapabilities { throw error }
+    func list(_ folder: FileLocation, after cursor: ListCursor?) async throws -> ListPage { throw error }
+    func stat(_ location: FileLocation) async throws -> FileEntry { throw error }
+    func read(_ file: FileLocation, range: ByteRange, expecting version: ContentVersion?) async throws -> any FileReader { throw error }
+    func write(_ file: FileLocation, options: WriteOptions) async throws -> any FileWriter { throw error }
+    func createFolder(_ folder: FileLocation) async throws -> FileEntry { throw error }
+    func delete(_ item: FileLocation, recursively: Bool, expecting version: ContentVersion?) async throws { throw error }
 }

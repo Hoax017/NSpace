@@ -137,6 +137,12 @@ final class PaneViewController: NSViewController {
         NotificationCenter.default.addObserver(
             self, selector: #selector(windowDidResignKey(_:)),
             name: NSWindow.didResignKeyNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(occlusionChanged(_:)),
+                                               name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        statusBar.onServerAction = { [weak self] in
+            self?.onRequestFocus?()
+            self?.reconnect(nil)
+        }
 
         pathHint.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
         pathHint.textColor = .systemRed
@@ -253,6 +259,11 @@ final class PaneViewController: NSViewController {
             guard let self, self.tab?.model === model else { return }
             self.syncTagFilterPill()
         }
+        model.addOnServerStatus { [weak self, weak model] in
+            guard let self, self.tab?.model === model, self.isViewLoaded else { return }
+            self.updateStatusCounts()
+        }
+        model.setOnScreen(isOnScreen)
         model.onViewOptionsChange = { [weak self, weak model] in
             guard let self, self.tab?.model === model else { return }
             self.rememberViewChange()
@@ -309,6 +320,7 @@ final class PaneViewController: NSViewController {
             guard let self, let tab, self.tab === tab else { return }
             self.updateStatusCounts()
         }
+        vc.setOnScreen(isOnScreen)
         tab.columnVC = vc
         return vc
     }
@@ -382,6 +394,34 @@ final class PaneViewController: NSViewController {
         wakeActiveContent()
     }
 
+    /// Whether the window can be seen at all. In the Dock, on another Space or behind other windows, a folder on a server is
+    /// neither asked for nor aged, and no attempt to reconnect runs for it.
+    private(set) var isOnScreen = true
+
+    func setOnScreen(_ visible: Bool) {
+        guard visible != isOnScreen else { return }
+        isOnScreen = visible
+        tab?.model.setOnScreen(visible)
+        tab?.columnVC?.setOnScreen(visible)
+    }
+
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        // A window can open where nobody sees it, and no change is announced then
+        if let window = view.window { setOnScreen(window.occlusionState.contains(.visible)) }
+    }
+
+    @objc private func occlusionChanged(_ note: Notification) {
+        guard isViewLoaded, let window = note.object as? NSWindow, window === view.window else { return }
+        setOnScreen(window.occlusionState.contains(.visible))
+    }
+
+    /// The window closes: nothing runs on for it, whoever still holds it
+    func letGo() {
+        activeTab.model.stopWatching()
+        activeTab.columnVC?.suspend()
+    }
+
     private func refreshChrome() {
         // Any navigation/tab switch exits address bar editing, so the breadcrumbs show the current directory again.
         // Fixes the user-reported "refreshing/going up and back doesn't restore the address bar, it stays blank after clearing": these paths involve no focus loss,
@@ -411,6 +451,11 @@ final class PaneViewController: NSViewController {
         activeTab.model.setTagFilter([])
     }
 
+    /// Of the folder whose items the status bar counts
+    var serverStatus: ServerStatus? {
+        activeTab.viewMode == .columns ? activeTab.columnVC?.serverStatus : activeTab.model.serverStatus
+    }
+
     private func updateStatusCounts() {
         var items = activeTab.model.items.count
         var selected = 0
@@ -435,6 +480,7 @@ final class PaneViewController: NSViewController {
                 bytes = vc.selectedItems.reduce(0) { $0 + ($1.size ?? 0) }
             }
         }
+        statusBar.updateServer(serverStatus)
         statusBar.update(itemCount: items, selectedCount: selected, selectedBytes: bytes, leftOut: leftOut)
         onStatusChange?()
     }
@@ -935,6 +981,9 @@ final class PaneViewController: NSViewController {
         reloadActiveList()
     }
 
+    /// Asks the server again, which signs in and connects as needed. What is on screen stays until it answers.
+    @objc func reconnect(_ sender: Any?) { reloadActiveList() }
+
     /// Visibility of the "Empty" button: shown only at a **Trash root** and while not editing the address.
     /// Width goes to zero rather than just isHidden: hidden views still take Auto Layout space,
     /// and hiding alone would needlessly cost the breadcrumbs some width.
@@ -1020,6 +1069,7 @@ extension PaneViewController: @preconcurrency NSMenuItemValidation {
         case #selector(goForward(_:)): return activeTab.browser.canGoForward
         case #selector(goUpFolder(_:)): return activeTab.browser.canGoUp
         case #selector(goDownFolder(_:)): return currentSelectionCount > 0 || canDescendIntoHistory
+        case #selector(reconnect(_:)): return serverStatus?.action != nil
         case #selector(viewAsIcons(_:)):
             menuItem.state = activeTab.viewMode == .icons ? .on : .off
             return true

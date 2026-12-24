@@ -198,8 +198,30 @@ private enum Kind: CaseIterable { case list, icons, columns }
         // What needs no file stays
         for action in [#selector(MainWindowController.copySelectedNames(_:)), #selector(MainWindowController.showSelectByPattern(_:)),
                        #selector(MainWindowController.showRenameLog(_:)), #selector(MainWindowController.showSearchGlobal(_:))] {
-            #expect(RemoteGate.reason(for: action, folder: server.root, selection: []) == nil)
+            #expect(RemoteGate.reason(for: action, folder: server.root, isReachable: true, selection: []) == nil)
         }
+    }
+
+    /// What V3c brings to servers waits for the server, and what will never work there keeps saying so
+    @Test func aCommandThatNeedsTheServerSaysThatItIsAway() {
+        let place = InMemoryFileSystem().root, mac = FileLocation(onThisMac: URL(fileURLWithPath: "/usr"))
+        for action in RemoteGate.needsServer {
+            #expect(RemoteGate.reason(for: action, folder: place, isReachable: false, reasons: [:], selection: []) == .offline, "\(action)")
+            #expect(RemoteGate.reason(for: action, folder: place, isReachable: true, reasons: [:], selection: []) == nil, "\(action)")
+            #expect(RemoteGate.reason(for: action, folder: mac, isReachable: false, reasons: [:], selection: []) == nil, "\(action)")
+            #expect(RemoteGate.reason(for: action, folder: place, isReachable: false, selection: []) == .notYet, "until V3c: \(action)")
+        }
+        let look = #selector(FileListViewController.toggleQuickLook(_:))
+        #expect(RemoteGate.reason(for: look, folder: place, isReachable: false, selection: []) != .offline)
+        // The ways back stay open
+        for action in [#selector(PaneViewController.refresh(_:)), #selector(PaneViewController.reconnect(_:)), #selector(PaneViewController.goBack(_:))] {
+            #expect(RemoteGate.reason(for: action, folder: place, isReachable: false, selection: []) == nil, "\(action)")
+        }
+        let item = entry(#selector(FileListViewController.newFolderHere(_:)))
+        #expect(RemoteGate.disables(item, for: .offline))
+        #expect(item.toolTip == Reason.offline.text)
+        #expect(!RemoteGate.disables(item, for: nil))
+        #expect(item.toolTip == nil)
     }
 
     @Test func anotherPaneOnAServerCannotTakeACopyYet() throws {
