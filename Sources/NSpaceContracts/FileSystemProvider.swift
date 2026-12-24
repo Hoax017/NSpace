@@ -268,7 +268,8 @@ public protocol FileReader: Sendable {
     /// The next bytes, at most `count` and at least one, or nil at the end of the range.
     /// Throws `.changed` rather than mix two versions of the file, when the server can tell.
     func read(upTo count: Int) async throws -> Data?
-    /// Can be called at any time, more than once, and from a cancelled task
+    /// Can be called at any time, more than once, and from a cancelled task. After it, `read` fails with `.invalidRequest`,
+    /// and never returns nil, which would look like the end of the file.
     func close() async
 }
 
@@ -328,6 +329,7 @@ public protocol FileSystemProvider: Sendable {
     func setModificationDate(_ date: Date, of item: FileLocation) async throws -> FileEntry
 
     /// Moves or renames within this provider. A change of letter case only is a rename, not a conflict.
+    /// Moving a folder into itself or below itself fails with `.invalidRequest`, whatever the disposition, and changes nothing.
     func move(_ item: FileLocation, to target: FileLocation, disposition: WriteDisposition) async throws -> FileEntry
 
     /// Copies one file within this provider

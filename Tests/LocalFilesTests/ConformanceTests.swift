@@ -51,17 +51,7 @@ private struct WithoutTrash: FileSystemProvider {
     /// Every rule but one, in a temporary folder of its own
     @Test(arguments: ProviderConformance.rules.filter { $0.name != usesTheRealTrash })
     func conforms(_ rule: ConformanceRule) async throws {
-        guard rule.name == "unusual names survive" else {
-            return try await rule.verify { try Self.subject(WithoutTrash(), Self.features) }
-        }
-        // The rule compares names with `displayName`, and expects it to make control characters visible. NSpaceContracts
-        // does so for a remote name only. No provider can change that, so it waits for a decision there.
-        // `unusualNamesSurvive` below checks here what the rule is about.
-        try await withKnownIssue {
-            try await rule.verify { try Self.subject(WithoutTrash(), Self.features) }
-        } matching: { issue in
-            (issue.error as? ConformanceFailure)?.description.hasPrefix("unusual names survive: the listing: expected") == true
-        }
+        try await rule.verify { try Self.subject(WithoutTrash(), Self.features) }
     }
 
     @Test func unusualNamesSurvive() async throws {

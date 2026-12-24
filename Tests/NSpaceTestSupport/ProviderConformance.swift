@@ -737,7 +737,8 @@ extension ProviderConformance {
             try await s.requireText("content of \(name)", in: s.at(name), "the typed location")
             try await s.requireText("content of \(name)", in: entry.location, "the returned location")
         }
-        try await s.requireNames(names.map(UntrustedText.display), "the listing")
+        // What `displayName` makes of a name depends on where it lives: only a server's name is cleaned for the screen
+        try await s.requireNames(names.compactMap { s.at($0).displayName }, "the listing")
         for entry in try await s.provider.listAll(s.folder) {
             try requireSame(entry, try await s.provider.stat(entry.location), "list and stat")
             try await s.provider.delete(entry.location, recursively: false, expecting: nil)
