@@ -64,6 +64,8 @@ public struct ServerIdentity: Sendable, Hashable, Codable {
     }
 
     public let kind: Kind
+    /// As the connection's profile has it, not what a configuration file, DNS or a redirect made of it: the user finds the
+    /// identity again by it, in the settings of the connection. The port is the one connected to.
     public let host: String
     public let port: Int
     /// SSH key type, or the certificate's subject

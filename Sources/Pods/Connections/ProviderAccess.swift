@@ -46,7 +46,7 @@ public struct SavedServerTrust: ServerTrust {
     /// Shows the fingerprint of a server never seen, and returns whether the user accepts it
     public typealias Confirm = @Sendable (ServerIdentity, ConnectionID) async -> Bool
     /// Says why a server was refused without a question: `.identityChanged`, or a store that failed
-    public typealias Report = @Sendable (ConnectionError, ServerIdentity) async -> Void
+    public typealias Report = @Sendable (ConnectionError, ServerIdentity, ConnectionID) async -> Void
 
     private let store: TrustStore
     private let confirm: Confirm
@@ -67,9 +67,9 @@ public struct SavedServerTrust: ServerTrust {
             try await store.trust(identity, for: connection)
             return true
         } catch let error as ConnectionError {
-            await report(error, identity)
+            await report(error, identity, connection)
         } catch {
-            await report(ConnectionError(.unreadableFile, "\(error.localizedDescription)"), identity)
+            await report(ConnectionError(.unreadableFile, "\(error.localizedDescription)"), identity, connection)
         }
         return false
     }

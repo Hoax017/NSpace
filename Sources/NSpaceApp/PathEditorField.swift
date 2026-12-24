@@ -164,29 +164,12 @@ final class PathEditorField: NSTextField, NSTextFieldDelegate {
         case failed(String)
     }
 
-    /// The place a typed path names on the connection of `folder`. nil when a part of it cannot be a name.
-    nonisolated static func remotePlace(_ text: String, from folder: RemoteLocation) -> RemoteLocation? {
-        // Split as bytes: "/" followed by a combining accent is one character
-        let bytes = text.utf8
-        var place = bytes.first == UInt8(ascii: "/") ? RemoteLocation(connection: folder.connection) : folder
-        for part in bytes.split(separator: UInt8(ascii: "/")) {
-            switch String(decoding: part, as: UTF8.self) {
-            case ".": continue
-            case "..": place = place.parent ?? place
-            case let text:
-                guard let name = RemoteName(text) else { return nil }
-                place = place.appending(name)
-            }
-        }
-        return place
-    }
-
     /// Asks the server what the path is, which also gives the location its ids
     nonisolated static func resolve(_ raw: String, from folder: RemoteLocation,
                                     _ fileSystems: any FileSystemResolving) async -> RemoteResolution {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return .empty }
-        guard let place = remotePlace(text, from: folder) else { return .failed(L10n.t("addressbar.error.notFound")) }
+        guard let place = folder.following(text) else { return .failed(L10n.t("addressbar.error.notFound")) }
         do {
             let entry = try await fileSystems.provider(for: .remote(place)).stat(.remote(place))
             return entry.kind == .folder ? .folder(entry.location) : .item(entry.location)

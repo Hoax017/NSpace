@@ -119,6 +119,7 @@ Rejected: escaping, as in "a%2Fb". It needs decoding in the right place every ti
 | Need | Contract |
 |---|---|
 | List | `list(folder, after: cursor)` returns a page. The caller pulls, so it can stop, show the first page early, and repeat one page. `listing(of:)` reads every page, counts the names left out, and fails rather than return some of the pages. `listAll` is its entries alone |
+| Start | `locate(path, from: root)` turns a path the user wrote into a location: the initial path of a connection, or an address. "" is where the server puts the user, and "~" the home folder, which only the provider knows. Added by V4c |
 | Stat | `stat`, about the link and not its target |
 | Read | `read(range:expecting:)` gives a `FileReader`, pulled in chunks. Fails with `.changed` rather than mix two versions |
 | Write | `write(options:)` gives a `FileWriter`: `write`, then `commit` or `abort`. Nothing shows under the final name before `commit` |

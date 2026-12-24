@@ -130,6 +130,7 @@ public actor InMemoryFileSystem: FileSystemProvider {
     private var faults: [Fault] = []
     private var latency: [Operation: Duration] = [:]
     private var isOnline = true
+    private var home: RemoteLocation?
     private var heldOperations: Set<Operation> = []
     private var blocked: [UUID: (operation: Operation, wake: CheckedContinuation<Void, Never>)] = [:]
     private var arrivals: [(operation: Operation, wake: CheckedContinuation<Void, Never>)] = []
@@ -184,6 +185,9 @@ public actor InMemoryFileSystem: FileSystemProvider {
         isOnline = online
         if online { for watcher in watchers.values { watcher.stream.yield(.mayHaveMissed) } }
     }
+
+    /// Where the server puts a user who signs in, as SFTP does. Without it the root stands in, as on WebDAV.
+    public func setHome(_ path: String) { home = location(path).remote }
 
     /// Uploads neither committed nor aborted: what a real server would keep as leftovers
     public var unfinishedUploads: Int { openUploads.count }
@@ -536,6 +540,17 @@ public actor InMemoryFileSystem: FileSystemProvider {
             return ListPage(entries: page.map(entry),
                             next: rest.count > page.count ? ListCursor(token: "\(node):\(page.last!)") : nil,
                             unsafeNames: cursor == nil ? unsafeNames[node] ?? 0 : 0)
+        }
+    }
+
+    public func locate(_ path: String, from root: FileLocation) async throws -> FileLocation {
+        try await perform(.stat, at: root) {
+            let start = home ?? RemoteLocation(connection: connection)
+            guard root == self.root else { throw FileSystemError(.invalidRequest, at: root) }
+            let isInHome = path == "~" || path.hasPrefix("~/")
+            guard !isInHome || home != nil else { throw FileSystemError(.unsupported, at: root) }
+            guard let place = start.following(isInHome ? String(path.dropFirst(2)) : path) else { throw FileSystemError(.invalidName, at: root) }
+            return .remote(place)
         }
     }
 

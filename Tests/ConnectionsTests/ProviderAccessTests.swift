@@ -75,7 +75,7 @@ private actor Reports {
     @Test func anUnknownServerIsAskedAboutOnce() async throws {
         let reports = Reports()
         func trust(_ person: Person<Bool>) -> any ServerTrust {
-            SavedServerTrust(store: TrustStore(directory: dir), confirm: { _, _ in await person.ask() }, report: { error, _ in await reports.add(error) })
+            SavedServerTrust(store: TrustStore(directory: dir), confirm: { _, _ in await person.ask() }, report: { error, _, _ in await reports.add(error) })
         }
         #expect(await trust(Person(false)).isTrusted(key, for: one.id) == false)
         #expect(await trust(Person(true)).isTrusted(key, for: one.id))
@@ -87,7 +87,7 @@ private actor Reports {
 
     @Test func aChangedServerAndAFailedSaveAreRefusedAndReported() async throws {
         let reports = Reports(), person = Person(true)
-        let trust = SavedServerTrust(store: TrustStore(directory: dir), confirm: { _, _ in await person.ask() }, report: { error, _ in await reports.add(error) })
+        let trust = SavedServerTrust(store: TrustStore(directory: dir), confirm: { _, _ in await person.ask() }, report: { error, _, _ in await reports.add(error) })
         try await FaultFixture.withReadOnly(dir) { #expect(await trust.isTrusted(self.key, for: self.one.id) == false) }
         #expect(await trust.isTrusted(key, for: one.id))
         #expect(await person.questions == 2)

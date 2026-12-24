@@ -133,6 +133,24 @@ public struct RemoteLocation: Sendable, Hashable, Codable {
         RemoteLocation(connection: connection, components: components + [Component(name: name, id: id)])
     }
 
+    /// The place a typed path names, seen from here: "docs/a", "..", or from the root of the connection with a leading "/".
+    /// nil when a part of it cannot be a name.
+    public func following(_ path: String) -> RemoteLocation? {
+        // Split as bytes: "/" followed by a combining accent is one character
+        let bytes = path.utf8
+        var place = bytes.first == UInt8(ascii: "/") ? RemoteLocation(connection: connection) : self
+        for part in bytes.split(separator: UInt8(ascii: "/")) {
+            switch String(decoding: part, as: UTF8.self) {
+            case ".": continue
+            case "..": place = place.parent ?? place
+            case let text:
+                guard let name = RemoteName(text) else { return nil }
+                place = place.appending(name)
+            }
+        }
+        return place
+    }
+
     /// For the screen only. The connection's name is shown next to it, so this is never taken for a local path.
     public var displayPath: String { "/" + components.map(\.name.display).joined(separator: "/") }
 

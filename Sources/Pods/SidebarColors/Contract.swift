@@ -46,6 +46,7 @@ public enum SidebarPalette: String, Sendable, Codable, CaseIterable {
 public enum SidebarItemKey {
     /// A bookmark keeps its colour when its folder moves
     public static func bookmark(_ id: UUID) -> String { "bookmark:\(id.uuidString)" }
+    public static func connection(_ id: UUID) -> String { "connection:\(id.uuidString)" }
     /// Volumes and fixed places have nothing steadier than their path
     public static func place(path: String) -> String { "place:\(path)" }
 }
