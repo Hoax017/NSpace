@@ -301,6 +301,9 @@ Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L
 - [ ] **V5** (M) Remote listing cache, offline state and reconnect
 - [ ] **V6** (M) Edit remote files: download, watch, upload, with a dirty files panel
 - [ ] **V7** (M) Conformance test suite every provider must pass
+  - [x] V7a: one function per rule (`Tests/NSpaceTestSupport/ProviderConformance.swift`), passed by every in-memory profile. A provider with one planted mistake fails each time
+  - [ ] V7a on `LocalFiles`: when V2a is merged
+  - [ ] V7b: a silent server, lost answers and a broken upload, against a scripted server on the loopback address
 
 ## Phase 3: Protocols
 

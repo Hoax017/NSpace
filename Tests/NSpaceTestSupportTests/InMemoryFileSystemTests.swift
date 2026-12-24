@@ -3,11 +3,6 @@ import NSpaceContracts
 import NSpaceTestSupport
 import Testing
 
-/// The kinds of server the later phases bring. What holds here has to hold for each of them.
-private let profiles: [(String, InMemoryFileSystem.Profile)] = [
-    ("full", .full), ("sftp", .sftp), ("ftp", .ftp), ("webDAV", .webDAV), ("smb", .smb), ("s3", .s3), ("drive", .googleDrive),
-]
-
 private func expect(_ code: FileSystemError.Code, sourceLocation: SourceLocation = #_sourceLocation,
                     _ body: () async throws -> Void) async {
     do {
@@ -40,115 +35,7 @@ private func save(_ system: any FileSystemProvider, _ text: String, to file: Fil
     return try await writer.commit()
 }
 
-@Suite(.timeLimit(.minutes(5))) struct InMemoryContractTests {
-    @Test(arguments: profiles) func aFileCanBeWrittenListedAndRead(_ name: String, _ profile: InMemoryFileSystem.Profile) async throws {
-        let system = InMemoryFileSystem(profile)
-        let folder = try await system.createFolder(system.location("docs"))
-        let target = try #require(folder.location.remote).appending(try #require(RemoteName("a.txt")))
-        let written = try await save(system, "hello world", to: .remote(target))
-        #expect(written.size == 11)
-        #expect(try await system.listAll(folder.location) == [written])
-        #expect(try await system.stat(written.location) == written)
-        #expect(try await readAll(system, written.location) == "hello world")
-        #expect(try await readAll(system, written.location, range: ByteRange(offset: 0, length: 5)) == "hello")
-        #expect(await system.unfinishedUploads == 0)
-    }
-
-    @Test(arguments: profiles) func nothingShowsBeforeCommitOrAfterAbort(_ name: String, _ profile: InMemoryFileSystem.Profile) async throws {
-        let system = InMemoryFileSystem(profile)
-        let old = try await system.seed("a", "old")
-        let writer = try await system.write(old, options: WriteOptions(disposition: .replace(expecting: nil)))
-        try await writer.write(Data("new".utf8))
-        #expect(await system.text("a") == "old")
-        try await writer.abort()
-        try await writer.abort()
-        #expect(await system.text("a") == "old")
-        #expect(await system.unfinishedUploads == 0)
-        await expect(.invalidRequest) { try await writer.write(Data()) }
-        await expect(.invalidRequest) { _ = try await writer.commit() }
-    }
-
-    @Test(arguments: profiles) func aTakenNameIsNeverOverwrittenByDefault(_ name: String, _ profile: InMemoryFileSystem.Profile) async throws {
-        let system = InMemoryFileSystem(profile)
-        let taken = try await system.seed("a", "old")
-        await expect(.alreadyExists) { try await save(system, "new", to: taken) }
-        // The name is taken while the upload runs
-        let writer = try await system.write(system.location("b"), options: WriteOptions())
-        try await system.seed("b", "theirs")
-        await expect(.alreadyExists) { _ = try await writer.commit() }
-        try await writer.abort()
-        #expect(await system.text("a") == "old")
-        #expect(await system.text("b") == "theirs")
-    }
-
-    @Test(arguments: profiles) func replacingNoticesAnotherEdit(_ name: String, _ profile: InMemoryFileSystem.Profile) async throws {
-        let system = InMemoryFileSystem(profile)
-        let file = try await system.seed("a", "one")
-        let seen = try await system.stat(file).version
-        try await system.seed("a", "their longer edit")
-        await expect(.changed) { try await save(system, "mine", to: file, .replace(expecting: seen)) }
-        await expect(.changed) { try await system.delete(file, recursively: false, expecting: seen) }
-        #expect(await system.text("a") == "their longer edit")
-        try await save(system, "mine", to: file, .replace(expecting: try await system.stat(file).version))
-        #expect(await system.text("a") == "mine")
-    }
-
-    @Test(arguments: profiles) func aFolderIsNeverReplacedNorEmptiedUnasked(_ name: String, _ profile: InMemoryFileSystem.Profile) async throws {
-        let system = InMemoryFileSystem(profile)
-        let folder = try await system.seedFolder("docs")
-        try await system.seed("docs/a", "kept")
-        await expect(.wrongKind) { try await save(system, "x", to: folder, .replace(expecting: nil)) }
-        await expect(.folderNotEmpty) { try await system.delete(folder, recursively: false, expecting: nil) }
-        await expect(.wrongKind) { _ = try await system.read(folder, range: .all, expecting: nil) }
-        #expect(await system.text("docs/a") == "kept")
-    }
-
-    @Test(arguments: profiles) func whatIsMissingIsRefused(_ name: String, _ profile: InMemoryFileSystem.Profile) async throws {
-        let system = InMemoryFileSystem(profile), features = profile.capabilities.features
-        let file = try await system.seed("a"), other = system.location("b")
-        if !features.contains(.serverMove) {
-            await expect(.unsupported) { _ = try await system.move(file, to: other, disposition: .createNew) }
-        }
-        if !features.contains(.serverCopy) {
-            await expect(.unsupported) { _ = try await system.copy(file, to: other, disposition: .createNew) }
-        }
-        if !features.contains(.trash) { await expect(.unsupported) { _ = try await system.trash(file) } }
-        if !features.contains(.symlinks) {
-            await expect(.unsupported) { _ = try await system.createSymlink(other, target: "a") }
-        }
-        if !features.contains(.recursiveDelete) {
-            await expect(.unsupported) { try await system.delete(file, recursively: true, expecting: nil) }
-        }
-        if profile.capabilities.changes != .push { await expect(.unsupported) { _ = try await system.watch(system.root) } }
-        #expect(await system.tree() == ["a"])
-    }
-
-    @Test(arguments: profiles) func missingItemsAndForeignLocationsAreErrors(_ name: String, _ profile: InMemoryFileSystem.Profile) async throws {
-        let system = InMemoryFileSystem(profile), missing = system.location("nowhere")
-        await expect(.notFound) { _ = try await system.list(missing, after: nil) }
-        await expect(.notFound) { _ = try await system.stat(missing) }
-        await expect(.notFound) { _ = try await system.read(missing, range: .all, expecting: nil) }
-        await expect(.notFound) { try await system.delete(missing, recursively: false, expecting: nil) }
-        await expect(.invalidRequest) { _ = try await system.stat(InMemoryFileSystem().root) }
-        let local = try #require(FileLocation(fileURL: URL(fileURLWithPath: "/etc")))
-        await expect(.invalidRequest) { _ = try await system.stat(local) }
-    }
-
-    @Test(arguments: profiles) func pagesAddUpToTheWholeFolder(_ name: String, _ profile: InMemoryFileSystem.Profile) async throws {
-        var small = profile
-        small.pageSize = 2
-        let system = InMemoryFileSystem(small)
-        for index in 0..<5 { try await system.seed("f\(index)") }
-        let first = try await system.list(system.root, after: nil)
-        #expect(first.entries.count == 2)
-        // An item removed between two pages does not make another one go missing
-        try await system.removeExternally("f0")
-        let second = try await system.list(system.root, after: try #require(first.next))
-        #expect(second.entries.compactMap(\.location.displayName) == ["f2", "f3"])
-        #expect(try await system.listAll(system.root).count == 4)
-        await expect(.cursorExpired) { _ = try await system.list(system.root, after: ListCursor(token: "old")) }
-    }
-}
+// The rules every provider follows are checked by ProviderConformanceTests. Here: what is special to one kind of server.
 
 @Suite(.timeLimit(.minutes(5))) struct InMemoryProviderShapeTests {
     @Test func moveRenamesAndRefusesAFolderInsideItself() async throws {
