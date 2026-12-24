@@ -38,6 +38,11 @@ final class StashShelfView: NSView {
         emptyIcon.contentTintColor = .tertiaryLabelColor
         emptyLabel.font = .systemFont(ofSize: 11)
         emptyLabel.textColor = .tertiaryLabelColor
+        // Languages longer than English need a second line at the sidebar's normal width
+        emptyLabel.lineBreakMode = .byWordWrapping
+        emptyLabel.maximumNumberOfLines = 3
+        emptyLabel.cell?.wraps = true
+        emptyLabel.preferredMaxLayoutWidth = 144
 
         // Count pill: "N ⌄" / "name ⌄" (10% accent tint, tabular-nums); click = per-item management menu
         countButton.bezelStyle = .accessoryBarAction
@@ -98,6 +103,7 @@ final class StashShelfView: NSView {
             // Empty state: icon + text centered as a whole (visually stable in the constant-height area)
             emptyLabel.centerXAnchor.constraint(equalTo: centerXAnchor, constant: 12),
             emptyLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
+            emptyLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
             emptyIcon.trailingAnchor.constraint(equalTo: emptyLabel.leadingAnchor, constant: -8),
             emptyIcon.centerYAnchor.constraint(equalTo: emptyLabel.centerYAnchor),
             // Pile group centered as a whole (adapts to sidebar width, no hard-coded offset; pile can enlarge to 112×100)

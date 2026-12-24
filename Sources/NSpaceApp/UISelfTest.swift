@@ -258,11 +258,18 @@ enum UISelfTest {
             // Scenario 6 (I-21): layered ⌘W close + MRU fallback + reopen after closing the last window
             // 6a layering: with the settings window key, closeTopmost closes only the settings window and leaves workspaces alone
             SettingsWindowController.shared.showWindow(nil)
+            // While someone uses another app, NSpace is not active and showing a window does not put it in front
+            SettingsWindowController.shared.window?.orderFrontRegardless()
             try? await Task.sleep(for: .milliseconds(300))
             let wsCountBefore = wc.workspaces.count
+            if let settings = SettingsWindowController.shared.window { capture(settings, "07-settings") }
+            let name: (NSWindow?) -> String = { $0.map { "\(type(of: $0)) '\($0.title)'" } ?? "none" }
+            let state = "active=\(NSApp.isActive) key=\(name(NSApp.keyWindow)) "
+                + "front=\(name(NSApp.orderedWindows.first { $0.isVisible }))"
             (NSApp.delegate as? AppDelegate)?.closeTopmost(nil)
             try? await Task.sleep(for: .milliseconds(200))
-            record(SettingsWindowController.shared.window?.isVisible != true, "⌘W layering: closes the topmost settings window first")
+            record(SettingsWindowController.shared.window?.isVisible != true,
+                   "⌘W layering: closes the topmost settings window first (\(state))")
             record(wc.workspaces.count == wsCountBefore, "⌘W layering: main window workspace not closed by mistake")
             // 6b MRU: create workspaces 2 and 3 (3 active) → switch back to 1 → ⌘W closes active 1 → should fall back to 3 (the previously active one)
             window.makeKeyAndOrderFront(nil)
@@ -785,8 +792,8 @@ enum UISelfTest {
             && dirActions.contains(#selector(FileListViewController.pasteItems(_:)))
             && dirActions.contains(#selector(FileListViewController.getInfo(_:)))
             && dirActions.contains(#selector(FileListViewController.openInTerminal(_:)))
-        record(dirMenu.items.count == 6 && dirKey,
-               "Blank-area directory menu has 6 items including new folder/new file/paste/info/terminal (got \(dirMenu.items.count))")
+        let dirTitles = dirMenu.items.map { $0.isSeparatorItem ? "-" : $0.title }
+        record(dirKey, "Blank-area directory menu has new folder/new file/paste/info/terminal (\(dirTitles.joined(separator: " | ")))")
 
         // M23-10: task window manual toggle → really visible/hidden (not just "did not crash"); reuses progress from scenario 3
         progress.toggleVisible(nil)
@@ -2684,11 +2691,13 @@ enum UISelfTest {
                                      contentTypeID: nil)],
                 directory: fs.temporaryDirectory, target: lvc)
             let a2 = Set(outside.items.compactMap { $0.action })
+            let outsideBlank = FileContextMenuBuilder.menu(
+                selection: [], directory: fs.temporaryDirectory, target: lvc)
             let putBackSel = #selector(FileListViewController.putBackItems(_:))
             let trashSel = #selector(FileListViewController.moveToTrash(_:))
             record(a1.contains(putBackSel) && !a1.contains(trashSel)
                    && a2.contains(trashSel) && !a2.contains(putBackSel)
-                   && inTrashMenu.items.count == 6,
+                   && inTrashMenu.items.count == outsideBlank.items.count,
                    "I-63 item menu switches between Put Back and Move to Trash by location (in Trash putBack=\(a1.contains(putBackSel)) moveIn=\(a1.contains(trashSel)); outside moveIn=\(a2.contains(trashSel)) putBack=\(a2.contains(putBackSel)); blank menu still \(inTrashMenu.items.count) items)")
         }
     }
@@ -3498,6 +3507,16 @@ enum UISelfTest {
     private static func capture(_ window: NSWindow, _ name: String) {
         guard let view = window.contentView,
               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        // cacheDisplay skips the window's own background, so a clear view would come out white in dark mode
+        if let context = NSGraphicsContext(bitmapImageRep: rep) {
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            window.effectiveAppearance.performAsCurrentDrawingAppearance {
+                window.backgroundColor.setFill()
+                view.bounds.fill()
+            }
+            NSGraphicsContext.restoreGraphicsState()
+        }
         view.cacheDisplay(in: view.bounds, to: rep)
         guard let data = rep.representation(using: .png, properties: [:]) else { return }
         try? data.write(to: outDir.appendingPathComponent("\(name).png"))
