@@ -98,8 +98,11 @@ private final class RefusingCredentialStore: CredentialStore, @unchecked Sendabl
             + secrets
             + SFTPOptions.Authentication.allCases.map { "connections.auth.\($0.rawValue)" }
             + WebDAVOptions.Authentication.allCases.map { "connections.auth.\($0.rawValue)" }
+            + CredentialKind.allCases.flatMap { kind in ConnectionKind.allCases.map { ConnectionText.secretKey(kind, for: $0) } }
+            + FileSystemError.Code.allCases.map { "remote.error.\($0.rawValue)" }
         for key in keys { #expect(table[key] != nil, "\(key)") }
-        for name in ["ConnectionForm", "ConnectionEditSheet", "ConnectionManagerWindow"] {
+        for name in ["ConnectionForm", "ConnectionEditSheet", "ConnectionManagerWindow", "ConnectionDialog", "ConnectionCenter",
+                     "RemoteProviders", "SidebarModel", "SidebarViewController", "BreadcrumbBar"] {
             let source = try String(contentsOf: root.appendingPathComponent("Sources/NSpaceApp/\(name).swift"), encoding: .utf8)
             for match in source.matches(of: #/"(connections\.[A-Za-z0-9.]+)"/#) { #expect(table[String(match.1)] != nil, "\(match.1)") }
         }
@@ -114,12 +117,18 @@ private final class RefusingCredentialStore: CredentialStore, @unchecked Sendabl
     private let dir: URL
     private let store = RefusingCredentialStore()
     private let library: ConnectionLibrary
+    private let server = InMemoryFileSystem()
+    private let center: ConnectionCenter
     private let manager: ConnectionManagerWindowController
 
     init() throws {
         dir = try FaultFixture.tempDir("nspace-connection-manager")
         library = ConnectionLibrary(directory: dir, credentials: store)
-        manager = ConnectionManagerWindowController(library: library, sshConfig: dir.appendingPathComponent("config"))
+        let server = server
+        center = ConnectionCenter(library: library, trust: TrustStore(directory: dir),
+                                  providers: RemoteProviders([(.sftp, { _, _, _ in server }), (.ftp, { _, _, _ in server })]),
+                                  desk: QuestionDesk { _ in .no })
+        manager = ConnectionManagerWindowController(center: center, sshConfig: dir.appendingPathComponent("config"))
     }
 
     deinit { FaultFixture.remove(dir) }
@@ -128,11 +137,83 @@ private final class RefusingCredentialStore: CredentialStore, @unchecked Sendabl
         SavedConnection(name: name, folderID: folder, host: "example.test", user: "me", options: .sftp(SFTPOptions()))
     }
 
-    @Test func connectIsOffAndSaysWhy() throws {
+    private func select(_ connection: SavedConnection) async throws {
+        try await library.save(connection)
+        await manager.reload(selecting: connection.id.value)
+    }
+
+    private var web: SavedConnection { SavedConnection(name: "Web", host: "example.test", options: .webdav(WebDAVOptions())) }
+
+    @Test func connectIsOffWithItsReasonForAKindNothingCanOpen() async throws {
         #expect(!manager.connectButton.isEnabled)
-        #expect(manager.connectButton.accessibilityHelp() == L10n.t("connections.connect.unavailable"))
-        let labels = descendants(try #require(manager.window?.contentView)).compactMap { ($0 as? NSTextField)?.stringValue }
-        #expect(labels.contains(L10n.t("connections.connect.unavailable")))
+        #expect(manager.connectButton.accessibilityHelp() == L10n.t("connections.connect.selectFirst"))
+        try await select(web)
+        let reason = L10n.f("connections.connect.unavailable", ConnectionText.kind(.webdav))
+        #expect(!manager.connectButton.isEnabled)
+        #expect(manager.connectButton.accessibilityHelp() == reason)
+        #expect(manager.statusText == reason)
+        let entry = NSMenuItem(title: "x", action: #selector(ConnectionManagerWindowController.connectSelected(_:)), keyEquivalent: "")
+        #expect(!manager.validateMenuItem(entry))
+        #expect(entry.toolTip == reason)
+
+        try await select(connection("One"))
+        #expect(manager.connectButton.isEnabled)
+        #expect(manager.statusText == " ")
+        #expect(manager.validateMenuItem(entry))
+        #expect(entry.toolTip == nil)
+    }
+
+    @Test func theAppHasAReasonForEveryKindWithoutAProvider() {
+        for kind in ConnectionKind.allCases {
+            #expect((RemoteProviders.app.refusal(of: kind) == nil) == (RemoteProviders.app[kind] != nil))
+        }
+    }
+
+    @Test func connectOpensWhereTheConnectionStarts() async throws {
+        await server.setHome("home/me")
+        _ = try await server.seedFolder("home/me")
+        var opened: [FileLocation] = []
+        manager.onOpen = { opened.append($0) }
+        let one = SavedConnection(id: server.connection, name: "One", host: "example.test", user: "me", options: .sftp(SFTPOptions()))
+        try await select(one)
+        await manager.connect(one)
+        #expect(opened == [await server.location("home/me")])
+        #expect(manager.statusText == " ")
+    }
+
+    @Test func aFailedConnectionSaysWhyInTheWindow() async throws {
+        let one = connection("One")
+        try await select(one)
+        await server.setOnline(false)
+        await manager.connect(one)
+        #expect(manager.statusText.contains(L10n.t("remote.error.offline")))
+        #expect(manager.connectButton.isEnabled)
+    }
+
+    @Test func theSheetWarnsAboutClearTextAndASecondConnectionToOneAccount() async throws {
+        try await select(connection("One"))
+        var form = ConnectionForm()
+        form.host = "EXAMPLE.test"
+        form.user = "me"
+        #expect(manager.makeSheet(form, isNew: true, savedSecrets: []).cautionText == L10n.f("connections.caution.twin", "One"))
+        form.user = "you"
+        #expect(manager.makeSheet(form, isNew: true, savedSecrets: []).cautionText.isEmpty)
+        form.kind = .ftp
+        #expect(manager.makeSheet(form, isNew: true, savedSecrets: []).cautionText == L10n.t("connections.caution.clearText"))
+        #expect(await manager.makeSheet(form, isNew: true, savedSecrets: []).submit(), "a warning does not stop anyone")
+    }
+
+    @Test func aTrustedIdentityIsShownInTheSheetAndCanBeRemoved() async throws {
+        let one = connection("One")
+        try await select(one)
+        let key = ServerIdentity(kind: .sshHostKey, host: one.host, port: 22, label: "ssh-ed25519", sha256: Data(repeating: 7, count: 32))
+        try await center.trust.trust(key, for: one.id)
+        let sheet = manager.makeSheet(ConnectionForm(one), isNew: false, savedSecrets: [], trusted: try await center.trust.servers(of: one))
+        func texts() throws -> [String] { descendants(try #require(sheet.panel.contentView)).compactMap { ($0 as? NSTextField)?.stringValue } }
+        #expect(try texts().contains(key.fingerprint))
+        await sheet.removeTrust(in: try #require(sheet.trusted.first))
+        #expect(try !texts().contains(key.fingerprint))
+        #expect(try await center.trust.all().isEmpty)
     }
 
     @Test func foldersComeFirstWithTheirConnections() async throws {

@@ -9,7 +9,7 @@ enum RemoteGate {
     enum Reason: String, CaseIterable {
         /// Needs a file on this Mac, by its nature
         case localOnly = "remote.reason.localOnly"
-        /// Can work on a server, and is not wired yet. V3c, V4c and V6b take their commands out of here.
+        /// Can work on a server, and is not wired yet. V3c and V6b take their commands out of here.
         case notYet = "remote.reason.notYet"
 
         var text: String { L10n.t(rawValue) }
@@ -51,7 +51,6 @@ enum RemoteGate {
             #selector(FileListViewController.copy(_:)),
             #selector(FileListViewController.cut(_:)),
             #selector(FileListViewController.paste(_:)),
-            #selector(FileListViewController.copyPath(_:)),
             #selector(FileListViewController.duplicateItems(_:)),
             #selector(FileListViewController.moveToTrash(_:)),
             #selector(FileListViewController.putBackItems(_:)),
@@ -62,7 +61,6 @@ enum RemoteGate {
             #selector(FileListViewController.moveToOtherPane(_:)),
             #selector(MainWindowController.newFromTemplate(_:)),
             #selector(MainWindowController.saveAsTemplate(_:)),
-            #selector(MainWindowController.addSelectionToBookmarks(_:)),
         ]
         return Dictionary(uniqueKeysWithValues: localOnly.map { ($0, Reason.localOnly) } + notYet.map { ($0, Reason.notYet) })
     }()
@@ -162,6 +160,25 @@ extension LocationAwareView {
             return
         }
         body(urls)
+    }
+
+    /// Copy Path, which is Copy Address on a server. Without a selection it means the folder shown.
+    func copyPathOrAddress(to pasteboard: NSPasteboard) {
+        let items = selectedItems.map(\.location)
+        let locations = items.isEmpty ? [currentLocation] : items
+        if currentLocation.remote != nil {
+            FileOpsCoordinator.copyAddresses(locations, to: pasteboard, in: view.window)
+        } else {
+            coordinator?.copyPaths(locations.compactMap(\.localURL), to: pasteboard)
+        }
+    }
+
+    /// The entry says which of the two it copies
+    func validateCopyPath(_ item: NSMenuItem) -> Bool {
+        let isRemote = currentLocation.remote != nil
+        let title = L10n.t(isRemote ? "menu.copyAddress" : "menu.copyPath")
+        if item.title != title { item.title = title }
+        return !isRemote || ConnectionDirectory.address(of: selectedItems.first?.location ?? currentLocation) != nil
     }
 
     func withLocalFolder(_ action: Selector, _ body: (URL) -> Void) {

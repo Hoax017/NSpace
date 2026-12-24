@@ -46,6 +46,24 @@ public actor TrustStore {
         try file.save(try file.load().filter { $0 != server })
     }
 
+    /// What was accepted for this connection, for its settings: the host keys of its server, and its own exceptions for certificates
+    public func servers(of connection: SavedConnection) throws -> [TrustedServer] {
+        let endpoint = ServerEndpoint(host: connection.host, port: connection.effectivePort)
+        return try file.load().filter {
+            switch $0.identity.kind {
+            case .sshHostKey: connection.kind == .sftp && $0.identity.endpoint == endpoint
+            case .tlsCertificate: $0.connection == connection.id
+            }
+        }
+    }
+
+    /// The exceptions of a connection that was deleted. Nothing else could remove them, and they name its server.
+    public func forgetExceptions(of connection: ConnectionID) throws {
+        let all = try file.load()
+        let kept = all.filter { $0.connection != connection }
+        if kept.count != all.count { try file.save(kept) }
+    }
+
     public func all() throws -> [TrustedServer] { try file.load() }
 
     /// The host key types on record, to ask the server for

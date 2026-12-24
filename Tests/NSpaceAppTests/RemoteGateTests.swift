@@ -95,7 +95,7 @@ private enum Kind: CaseIterable { case list, icons, columns }
             #expect(view.selectedURLs.isEmpty)
             let commands = RemoteGate.reasons.filter { view.responds(to: $0.key) }
             // The list has all of them, the others lack rename, AirDrop and Extract To
-            #expect(commands.count >= 20, "\(kind)")
+            #expect(commands.count >= 19, "\(kind)")
             for (action, reason) in commands {
                 let item = entry(action)
                 #expect((view as? NSMenuItemValidation)?.validateMenuItem(item) == false, "\(kind) \(action)")
@@ -181,7 +181,7 @@ private enum Kind: CaseIterable { case list, icons, columns }
         let tools = RemoteGate.reasons.filter {
             MainWindowController.instancesRespond(to: $0.key) && !FileListViewController.instancesRespond(to: $0.key)
         }
-        #expect(tools.count == 17)
+        #expect(tools.count == 16)
         for (action, reason) in tools {
             let item = entry(action)
             #expect(!RemoteGate.disables(item, for: pane.toolRefusal(of: action)), "\(action) on this Mac")

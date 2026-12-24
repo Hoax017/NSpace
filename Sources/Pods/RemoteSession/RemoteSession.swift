@@ -451,6 +451,11 @@ public actor RemoteSession: FileSystemProvider {
         return try await repeating { try await base.stat(location) }
     }
 
+    public func locate(_ path: String, from root: FileLocation) async throws -> FileLocation {
+        let base = base
+        return try await repeating { try await base.locate(path, from: root) }
+    }
+
     public func read(_ file: FileLocation, range: ByteRange, expecting version: ContentVersion?) async throws -> any FileReader {
         let base = base
         let reader = try await repeating { try await base.read(file, range: range, expecting: version) }

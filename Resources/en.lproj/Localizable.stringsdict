@@ -281,6 +281,22 @@
 			<string>%d items stashed</string>
 		</dict>
 	</dict>
+	<key>toast.copiedAddresses</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d address copied</string>
+			<key>other</key>
+			<string>%d addresses copied</string>
+		</dict>
+	</dict>
 	<key>toast.copiedPaths</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

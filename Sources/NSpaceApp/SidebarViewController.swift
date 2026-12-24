@@ -3,13 +3,18 @@ import NSpaceContracts
 import VolumeInfo
 import BookmarkStore
 import SidebarColors
+import Connections
 
 /// Left sidebar: source list groups (bookmarks/iCloud/locations, reorderable by dragging header rows).
 /// Read-only plus navigation intents (BG-1); bookmark add/remove/change is committed through the BookmarkStore pod.
 @MainActor
 final class SidebarViewController: NSViewController {
     let model: SidebarModel
-    var onNavigate: ((URL) -> Void)?
+    var onNavigate: ((FileLocation) -> Void)?
+    /// A click on a saved connection
+    var onConnect: ((ConnectionID) -> Void)?
+    /// What the pane shows, to mark its row again after the rows are rebuilt
+    private var shownLocation: FileLocation?
 
     /// No navigation during programmatic highlight sync (otherwise selectRowIndexes -> selectionDidChange -> navigate -> sync again, a cycle)
     private var suppressSelectionNavigation = false
@@ -99,8 +104,11 @@ final class SidebarViewController: NSViewController {
 
         // Colours and palettes change from any window or from Settings
         NotificationCenter.default.addObserver(self, selector: #selector(colorsChanged(_:)), name: .nspaceThemeChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(connectionsChanged(_:)), name: .nspaceConnectionsChanged, object: nil)
         model.start()
     }
+
+    @objc private func connectionsChanged(_ note: Notification) { model.rebuild() }
 
     private func reload() {
         // Stash area injection (idempotent; stash is injected later than loadView) + in-place error banner
@@ -110,10 +118,14 @@ final class SidebarViewController: NSViewController {
         }
         outline.reloadData()
         outline.expandItem(nil, expandChildren: true)
+        if let shownLocation { syncSelection(to: shownLocation) }
     }
 
-    private func showBanner(_ message: String) {
+    func showBanner(_ message: String) {
         banner.stringValue = message
+        banner.toolTip = message
+        NSAccessibility.post(element: banner, notification: .announcementRequested,
+                             userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue])
         banner.isHidden = false
         bannerTimer?.invalidate()
         bannerTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
@@ -151,6 +163,55 @@ final class SidebarViewController: NSViewController {
         } catch {
             showBanner(String(format: L10n.t("sidebar.ejectFailed"), vol.name, error.localizedDescription))
         }
+    }
+
+    // MARK: Connections
+
+    /// The connection of a menu entry
+    private func connection(of sender: NSMenuItem) -> SavedConnection? {
+        guard let leaf = sender.representedObject as? SidebarLeafNode, case .connection(let connection) = leaf.payload else { return nil }
+        return connection
+    }
+
+    @objc private func connect(_ sender: NSMenuItem) {
+        if let connection = connection(of: sender) { onConnect?(connection.id) }
+    }
+
+    @objc private func disconnect(_ sender: NSMenuItem) {
+        guard let connection = connection(of: sender), let center = model.connections else { return }
+        Task { await center.disconnect(connection.id) }
+    }
+
+    @objc private func copyConnectionAddress(_ sender: NSMenuItem) {
+        guard let connection = connection(of: sender) else { return }
+        FileOpsCoordinator.copyAddresses([.remote(RemoteLocation(connection: connection.id))], to: .general, in: view.window)
+    }
+
+    @objc private func editConnection(_ sender: NSMenuItem) {
+        if let connection = connection(of: sender) { model.connections?.onEdit?(connection.id) }
+    }
+
+    /// Entries that cannot run are gray, and Connect says why
+    func connectionItems(for leaf: SidebarLeafNode, _ connection: SavedConnection) -> [NSMenuItem] {
+        let center = model.connections
+        func item(_ key: String, _ action: Selector, _ isEnabled: Bool) -> NSMenuItem {
+            let item = NSMenuItem(title: L10n.t(key), action: isEnabled ? action : nil, keyEquivalent: "")
+            item.target = self
+            item.representedObject = leaf
+            item.isEnabled = isEnabled
+            return item
+        }
+        let isOpening = center?.isOpening(connection.id) ?? false
+        let connect = item("connections.connect", #selector(connect(_:)), leaf.location != nil && !isOpening)
+        if leaf.location == nil {
+            connect.toolTip = leaf.toolTip
+            connect.setAccessibilityHelp(leaf.toolTip)
+        }
+        let hasAddress = ConnectionDirectory.address(of: .remote(RemoteLocation(connection: connection.id))) != nil
+        return [connect,
+                item(isOpening ? "common.cancel" : "connections.disconnect", #selector(disconnect(_:)), center?.isInUse(connection.id) ?? false),
+                item("menu.copyAddress", #selector(copyConnectionAddress(_:)), hasAddress),
+                item("connections.edit", #selector(editConnection(_:)), center?.onEdit != nil)]
     }
 
     // MARK: Bookmark actions
@@ -287,11 +348,9 @@ extension SidebarViewController: NSOutlineViewDataSource {
         let moved = newVisible.remove(at: from)
         let dest = from < index ? index - 1 : index
         newVisible.insert(moved, at: min(max(dest, 0), newVisible.count))
-        // Merge into the persisted full order: fill in all three keys -> hidden keys (not in the visible list) go last, visible keys come first in the new order
+        // Merge into the persisted full order: fill in all keys -> hidden keys (not in the visible list) go last, visible keys come first in the new order
         var full = Preferences.sidebarGroupOrder
-        for key in [SidebarGroupNode.Kind.bookmarks.rawValue,
-                    SidebarGroupNode.Kind.icloud.rawValue,
-                    SidebarGroupNode.Kind.volumes.rawValue] where !full.contains(key) {
+        for key in SidebarGroupNode.Kind.allCases.map(\.rawValue) where !full.contains(key) {
             full.append(key)
         }
         let hidden = full.filter { !newVisible.contains($0) }
@@ -308,7 +367,7 @@ extension SidebarViewController: NSOutlineViewDelegate {
     }
 
     func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
-        (item as? SidebarLeafNode)?.url != nil
+        (item as? SidebarLeafNode)?.location != nil
     }
 
     func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
@@ -358,17 +417,36 @@ extension SidebarViewController: NSOutlineViewDelegate {
     private func navigate(row: Int) {
         guard row >= 0,
               let leaf = outline.item(atRow: row) as? SidebarLeafNode,
-              let url = leaf.url else { return }
-        onNavigate?(url)
+              let location = leaf.location else { return }
+        if case .connection(let connection) = leaf.payload { onConnect?(connection.id) } else { onNavigate?(location) }
     }
 
     /// Syncs the highlight to the pane's current directory (clears the highlight when no bookmark matches).
     /// The old version **had no such sync at all**: the highlight meant only "what you clicked last", and after changing directory through the breadcrumb/double-click it
     /// kept pointing at the old location: a lie, which also made "click it again" a no-op.
-    func syncSelection(to url: URL?) {
+    func syncSelection(to location: FileLocation) {
+        shownLocation = location
+        if let url = location.localURL { return syncSelection(to: url) }
+        guard let place = location.remote else { return }
         suppressSelectionNavigation = true
         defer { suppressSelectionNavigation = false }
-        guard let url else { outline.deselectAll(nil); return }
+        // A bookmark of this very folder says more than the connection it is on
+        var row: Int?
+        for index in 0..<outline.numberOfRows {
+            guard let leaf = outline.item(atRow: index) as? SidebarLeafNode else { continue }
+            if case .connection(let connection) = leaf.payload {
+                if connection.id == place.connection, leaf.location != nil { row = row ?? index }
+            } else if leaf.location == location {
+                row = index
+                break
+            }
+        }
+        if let row { outline.selectRowIndexes([row], byExtendingSelection: false) } else { outline.deselectAll(nil) }
+    }
+
+    func syncSelection(to url: URL) {
+        suppressSelectionNavigation = true
+        defer { suppressSelectionNavigation = false }
         let want = url.standardizedFileURL.path
         for row in 0..<outline.numberOfRows {
             if let leaf = outline.item(atRow: row) as? SidebarLeafNode,
@@ -443,6 +521,10 @@ extension SidebarViewController: NSMenuDelegate {
             entry.representedObject = SidebarColorChoice(key: leaf.colorKey, color: SidebarColor(rawValue: raw))
         }
         menu.addItem(colorItem)
+        if case .connection(let connection) = leaf.payload {
+            for (index, item) in connectionItems(for: leaf, connection).enumerated() { menu.insertItem(item, at: index) }
+            menu.insertItem(.separator(), at: 4)
+        }
         guard case .bookmark = leaf.payload else { return }
         menu.addItem(.separator())
         let rename = menu.addItem(withTitle: L10n.t("sidebar.rename"),
@@ -543,7 +625,10 @@ final class SidebarLeafCell: NSTableCellView {
         icon.contentTintColor = leaf.tint  // Finder-style blue favorites (nil = original color)
         title.stringValue = leaf.title
         // Title color: explicit override first (stash action rows/lost items); otherwise gray for a lost target
-        title.textColor = leaf.titleColor ?? (leaf.url == nil ? .tertiaryLabelColor : .labelColor)
+        title.textColor = leaf.titleColor ?? (leaf.location == nil ? .tertiaryLabelColor : .labelColor)
+        toolTip = leaf.toolTip
+        // Of the text, which is what VoiceOver stops at
+        title.setAccessibilityHelp(leaf.toolTip)
         subtitle.stringValue = leaf.subtitle ?? ""
         subtitle.isHidden = leaf.subtitle == nil
         eject.isHidden = !ejectable

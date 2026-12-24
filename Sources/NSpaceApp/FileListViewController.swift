@@ -745,9 +745,7 @@ final class FileListViewController: NSViewController, FileRevealTarget, Location
 
     /// For self-tests to inject a private pasteboard (the product path always uses .general)
     func copyPath(to pasteboard: NSPasteboard) {
-        withLocalFolder(#selector(copyPath(_:))) { folder in
-            coordinator?.copyPaths(selectedURLs.isEmpty ? [folder] : selectedURLs, to: pasteboard)
-        }
+        copyPathOrAddress(to: pasteboard)
     }
     // NSText standard selector forwarding (⌘C/⌘X/⌘V work when the table view is first responder)
     @objc func copy(_ sender: Any?) { copyItems(sender) }
@@ -906,7 +904,7 @@ extension FileListViewController: @preconcurrency NSMenuItemValidation {
         // Copy Path is always available: with no selection it falls back to the current directory (in the hasSelection group the item would be disabled,
         // killing ⌘⇧C on empty space too, which is exactly what users reported)
         case #selector(copyPath(_:)):
-            return true
+            return validateCopyPath(menuItem)
         case #selector(putBackItems(_:)):
             return TrashLocation.isInsideTrash(currentLocation) && !selectedURLs.isEmpty
         // A duplicate in the Trash = one more file that can only be emptied, so disable it

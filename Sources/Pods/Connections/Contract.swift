@@ -202,6 +202,36 @@ public struct SavedConnection: Sendable, Hashable, Identifiable {
     public var kind: ConnectionKind { options.kind }
     public var effectivePort: Int { port ?? options.defaultPort }
 
+    /// False when names, contents and in most cases the password travel as clear text. SMB negotiates its own protection.
+    public var isEncrypted: Bool {
+        switch options {
+        case .ftp: false
+        case .webdav(let webdav): webdav.usesTLS
+        case .s3(let s3): s3.usesTLS
+        case .sftp, .ftps, .smb: true
+        }
+    }
+
+    /// Whether both lead one user to the same files, even by another protocol. Two connections to one account are two file
+    /// systems for the app: a lock on one does not hold the other.
+    public func sharesAccount(with other: SavedConnection) -> Bool {
+        guard ServerEndpoint(host: host, port: 0) == ServerEndpoint(host: other.host, port: 0), user == other.user else { return false }
+        return switch (options, other.options) {
+        case (.smb(let one), .smb(let two)): one.share.lowercased() == two.share.lowercased()
+        case (.s3(let one), .s3(let two)): one.bucket == two.bucket && one.region == two.region
+        case (.s3, _), (_, .s3): false
+        default: true
+        }
+    }
+
+    /// Whether a provider made for one would still be right for the other: everything but the name and the folder it is listed in
+    public func opensLike(_ other: SavedConnection) -> Bool {
+        var other = other
+        other.name = name
+        other.folderID = folderID
+        return self == other
+    }
+
     /// What a provider gets. The keys of `options` are part of the contract with the provider pods; a flag is "true" or "false".
     public var profile: ConnectionProfile {
         var settings: [String: String] = switch options {

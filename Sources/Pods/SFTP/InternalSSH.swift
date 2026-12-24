@@ -31,9 +31,11 @@ struct HostKey: Sendable, Hashable {
 
     var line: String { "\(host) \(type) \(base64)" }
 
-    var identity: ServerIdentity {
-        var name = host, port = 22
-        if host.hasPrefix("["), let end = host.range(of: "]:", options: .backwards), let number = Int(host[end.upperBound...]) {
+    /// The connection's own server goes by the name the connection has for it, which may be a short one of ~/.ssh/config.
+    /// A jump host has only the name ssh gives.
+    func identity(of server: (host: String, port: Int)?) -> ServerIdentity {
+        var name = server?.host ?? host, port = server?.port ?? 22
+        if server == nil, host.hasPrefix("["), let end = host.range(of: "]:", options: .backwards), let number = Int(host[end.upperBound...]) {
             name = String(host[host.index(after: host.startIndex)..<end.lowerBound])
             port = number
         }
@@ -42,9 +44,23 @@ struct HostKey: Sendable, Hashable {
     }
 }
 
+/// A key that ssh was shown
+struct SeenKey: Sendable, Hashable {
+    let key: HostKey
+    /// By the ssh of this connection, not by the one for a jump host
+    let isOwn: Bool
+}
+
 /// ssh stopped because neither known_hosts nor NSpace knows the server
 struct UnknownHostKey: Error {
-    let key: HostKey
+    let seen: SeenKey
+}
+
+/// ssh stopped because known_hosts has another key
+struct ChangedHostKey: Error {
+    let seen: SeenKey
+    let host: String
+    let records: [HostKeyConflict.Record]
 }
 
 /// What one start of ssh needs besides its arguments
@@ -58,7 +74,7 @@ struct SSHContext: Sendable {
     let authentication: Authentication?
     /// Expanded
     let identityPath: String?
-    let secret: @Sendable (CredentialKind, _ rejected: Bool) async throws -> Secret?
+    let secret: @Sendable (CredentialKind, _ rejected: Bool, ServerPrompt?) async throws -> Secret?
 }
 
 struct Launch: Sendable {
@@ -71,11 +87,11 @@ struct Launch: Sendable {
 // MARK: - Arguments and files
 
 enum SSHCommand {
-    static func launch(_ profile: ConnectionProfile, tool: SSHTool, approved: [String: HostKey],
-                       secret: @escaping @Sendable (CredentialKind, Bool) async throws -> Secret?) throws -> Launch {
+    static func launch(_ profile: ConnectionProfile, tool: SSHTool, approved: [String: HostKey], knownTypes: [String] = [],
+                       secret: @escaping @Sendable (CredentialKind, Bool, ServerPrompt?) async throws -> Secret?) throws -> Launch {
         let authentication = profile.options["authentication"].flatMap(SSHContext.Authentication.init)
         let identity = authentication == .key ? profile.options["identityPath"].map { ($0 as NSString).expandingTildeInPath } : nil
-        var arguments = try connectionArguments(profile, authentication, identity)
+        var arguments = preferredKeys(knownTypes) + (try connectionArguments(profile, authentication, identity))
 
         let mark = (0..<4).map { _ in String(UInt32.random(in: .min ... .max), radix: 36) }.joined()
         let folder = try privateFolder()
@@ -94,6 +110,21 @@ enum SSHCommand {
             try? FileManager.default.removeItem(at: folder)     // Our own, and without a secret in it
             throw error
         }
+    }
+
+    /// Asks the server for the type of key that NSpace has on record. A server that gained another type would look changed.
+    /// The others stay possible, behind it. ssh then no longer puts the types in known_hosts first, which is harmless: a key
+    /// that known_hosts lacks goes to `ServerTrust`, which knows this server.
+    static func preferredKeys(_ types: [String]) -> [String] {
+        let algorithms = types.flatMap { type -> [String] in
+            switch type {
+            case "ssh-rsa": ["rsa-sha2-512", "rsa-sha2-256"]
+            case "ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521",
+                 "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com": [type]
+            default: []     // ssh refuses to start with a name it does not know
+            }
+        }
+        return algorithms.isEmpty ? [] : ["-o", "HostKeyAlgorithms=^" + algorithms.joined(separator: ",")]
     }
 
     /// Only what belongs to this server. The rest is in the file, which ssh passes on to the jump hosts it starts ssh for.
@@ -247,17 +278,18 @@ final class SSHDialog {
     private let pid: pid_t
     private let reply: (String) -> Void
     /// Asks for a secret, and ends the connection when there is none
-    private let ask: (CredentialKind, _ rejected: Bool) -> Void
+    private let ask: (CredentialKind, _ rejected: Bool, ServerPrompt?) -> Void
     private let refuse: (FileSystemError) -> Void
 
     private var line = Data()
     private var said = ""
-    private var lastKey: HostKey?
+    private var lastKey: SeenKey?
     private var asked: [CredentialKind: Int] = [:]
+    private var prompts: Set<String> = []
     private static let mostQuestions = 3, longestLine = 1 << 16, longestText = 1 << 14
 
     init(_ context: SSHContext?, pid: pid_t, reply: @escaping (String) -> Void,
-         ask: @escaping (CredentialKind, Bool) -> Void, refuse: @escaping (FileSystemError) -> Void) {
+         ask: @escaping (CredentialKind, Bool, ServerPrompt?) -> Void, refuse: @escaping (FileSystemError) -> Void) {
         self.context = context
         self.pid = pid
         self.reply = reply
@@ -297,7 +329,9 @@ final class SSHDialog {
         switch words.first {
         case "key" where words.count == 6:
             // ssh also asks which types to prefer, before it has a key: the type is then "NONE"
-            if let key = HostKey(host: words[3], type: words[4], base64: words[5]) { lastKey = key }
+            if let key = HostKey(host: words[3], type: words[4], base64: words[5]) {
+                lastKey = SeenKey(key: key, isOwn: words[1] == String(pid))
+            }
             reply("+" + (context.approved[words[3]]?.line ?? ""))
         case "ask" where words.count == 3:
             // Another ssh of the same group is on its way to a jump host. This connection's secret is not for that server.
@@ -312,6 +346,8 @@ final class SSHDialog {
 
     enum Request: Equatable {
         case secret(CredentialKind)
+        /// Something else the server wants to know
+        case code(ServerPrompt)
         /// ssh goes on without, for example with the next key
         case skip
         case refuse(detail: String)
@@ -334,8 +370,9 @@ final class SSHDialog {
             return .secret(.password)
         }
         guard prompt.hasPrefix("(") else { return .skip }     // From ssh itself: a security key's PIN, for example
-        let shown = UntrustedText.display(String(prompt.trimmingCharacters(in: .whitespacesAndNewlines).prefix(150)))
-        return .refuse(detail: String(localized: "The server also asks for “\(shown)”, which NSpace cannot answer yet."))
+        // What ssh put in front names the user and host, which the dialog shows by itself
+        let words = prompt.range(of: ") ").map { String(prompt[$0.upperBound...]) } ?? prompt
+        return ServerPrompt(words).map(Request.code) ?? .skip
     }
 
     private func answer(_ request: Request) {
@@ -348,7 +385,13 @@ final class SSHDialog {
             let before = asked[kind, default: 0]
             guard before < Self.mostQuestions else { return refuse(FileSystemError(.authenticationFailed)) }
             asked[kind] = before + 1
-            ask(kind, before > 0)
+            ask(kind, before > 0, nil)
+        case .code(let prompt):
+            let before = asked[.oneTimeCode, default: 0]
+            guard before < Self.mostQuestions else { return refuse(FileSystemError(.authenticationFailed)) }
+            asked[.oneTimeCode] = before + 1
+            // The same question again means that the answer was wrong. Another one is the next step.
+            ask(.oneTimeCode, !prompts.insert(prompt.text).inserted, prompt)
         }
     }
 
@@ -358,7 +401,7 @@ final class SSHDialog {
         return Self.reason(said, lastKey: lastKey)
     }
 
-    static func reason(_ said: String, lastKey: HostKey?) -> any Error {
+    static func reason(_ said: String, lastKey: SeenKey?) -> any Error {
         let last = said.split(separator: "\n").last.map(String.init)
         func says(_ texts: String...) -> Bool { texts.contains { said.range(of: $0, options: .caseInsensitive) != nil } }
 
@@ -367,9 +410,10 @@ final class SSHDialog {
             return FileSystemError(.untrustedServer, detail: String(localized: "The key of this server was revoked."))
         }
         if says("HOST IDENTIFICATION HAS CHANGED", "has changed and you have requested strict checking") {
+            if let lastKey { return ChangedHostKey(seen: lastKey, host: recordedHost(said) ?? lastKey.key.host, records: records(said)) }
             return FileSystemError(.untrustedServer, detail: String(localized: "The key of this server is not the one in your known_hosts file. Someone may be in between, or the server was set up again."))
         }
-        if says("host key is known for"), says("strict checking"), let lastKey { return UnknownHostKey(key: lastKey) }
+        if says("host key is known for"), says("strict checking"), let lastKey { return UnknownHostKey(seen: lastKey) }
         if says("Host key verification failed") { return FileSystemError(.untrustedServer, detail: last) }
         if says("subsystem request failed") {
             return FileSystemError(.unsupported, detail: String(localized: "This server does not offer SFTP."))
@@ -386,6 +430,19 @@ final class SSHDialog {
             return FileSystemError(.interrupted, detail: last)
         }
         return FileSystemError(.serverFailure, detail: last)
+    }
+
+    /// "Offending ED25519 key in /Users/me/.ssh/known_hosts:5"
+    static func records(_ said: String) -> [HostKeyConflict.Record] {
+        said.split(separator: "\n").compactMap { line in
+            guard let match = line.wholeMatch(of: #/Offending (?:(\S+) )?key in (.+?)(?::(\d+))?/#) else { return nil }
+            return HostKeyConflict.Record(type: match.1.map(String.init), file: String(match.2), line: match.3.flatMap { Int($0) })
+        }
+    }
+
+    /// "Host key for [example.com]:2222 has changed and you have requested strict checking."
+    private static func recordedHost(_ said: String) -> String? {
+        said.split(separator: "\n").lazy.compactMap { $0.firstMatch(of: #/host key for (\S+) has changed and/#.ignoresCase()) }.first.map { String($0.1) }
     }
 
     var lastWords: String? { said.split(separator: "\n").last.map(String.init) }

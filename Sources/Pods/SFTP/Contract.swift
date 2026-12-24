@@ -44,12 +44,14 @@ public struct SFTPSettings: Sendable {
 /// One SFTP connection.
 ///
 /// `ConnectionProfile.options` it reads: "authentication" ("password", "key" or "agent") and "identityPath". Without a user or
-/// a port, those of ~/.ssh/config count. The root of the connection is "/" on the server; `startingFolder` finds the home.
+/// a port, those of ~/.ssh/config count. The root of the connection is "/" on the server; `locate` finds the home.
 ///
 /// What a caller should know beyond the contract:
 /// - Versions are weak: size and date in whole seconds.
 /// - A key that known_hosts has is accepted without a question. An unknown one goes to `ServerTrust`. One that differs from
-///   known_hosts is refused with `.untrustedServer` and without a question. NSpace never writes to ~/.ssh.
+///   known_hosts is refused with `.untrustedServer` and without a question, and `ServerTrust` is told which file and line
+///   hold the old one. NSpace never writes to ~/.ssh.
+/// - What a server asks besides the password goes to `CredentialSource` as a one-time code, with the server's words.
 /// - Some features depend on the server: `.atomicReplace` on posix-rename, `.serverCopy` on copy-data.
 /// - `move` between two file systems of the server answers `.unsupported`, if the server lets us see that.
 /// - A change that was sent is waited for up to a second after a cancel. Then the call throws `CancellationError`, and the
@@ -70,10 +72,10 @@ public final class SFTPFileSystem: FileSystemProvider {
         connector = Connector(profile: profile, credentials: credentials, trust: trust, settings: settings)
     }
 
-    /// Where browsing starts. `path` is the connection's "initialPath": absolute, or from the home folder with "~".
-    /// nil or empty is the folder the server puts the user in.
-    public func startingFolder(_ path: String? = nil) async throws -> FileLocation {
-        try await gate.pass { try await findStartingFolder(path ?? "") }
+    /// SFTP knows one such place: the folder the server puts the user in stands for "~" as well, and a relative path starts there
+    public func locate(_ path: String, from root: FileLocation) async throws -> FileLocation {
+        guard try self.path(root) == ServerPath.root else { throw FileSystemError(.invalidRequest, at: root) }
+        return try await gate.pass { try await find(path, from: root) }
     }
 
     public func capabilities(at location: FileLocation) async throws -> ProviderCapabilities {

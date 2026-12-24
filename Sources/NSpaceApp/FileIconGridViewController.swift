@@ -796,9 +796,7 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget, Loca
 
     /// For self-tests to inject a private pasteboard (the product path always uses .general)
     func copyPath(to pasteboard: NSPasteboard) {
-        withLocalFolder(#selector(copyPath(_:))) { folder in
-            coordinator?.copyPaths(selectedURLs.isEmpty ? [folder] : selectedURLs, to: pasteboard)
-        }
+        copyPathOrAddress(to: pasteboard)
     }
     @objc func copy(_ sender: Any?) { copyItems(sender) }
     @objc func cut(_ sender: Any?) { cutItems(sender) }
@@ -901,7 +899,7 @@ extension FileIconGridViewController: @preconcurrency NSMenuItemValidation {
         switch menuItem.action {
         // Copy Path is always available: with no selection it falls back to the current directory (same as the list view)
         case #selector(copyPath(_:)):
-            return true
+            return validateCopyPath(menuItem)
         case #selector(putBackItems(_:)):
             return TrashLocation.isInsideTrash(currentLocation) && !selectedURLs.isEmpty
         case #selector(copyItems(_:)), #selector(cutItems(_:)),

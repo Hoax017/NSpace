@@ -267,4 +267,106 @@ private func identity(_ value: String, _ label: String = "ssh-ed25519", kind: Se
             #expect(error is ConnectionError)
         }
     }
+
+    @Test func thePasswordIsTakenOutOfTheText() throws {
+        #expect(try ConnectionAddress(parsing: "SFTP://me:hunter2@h:22/a%20b").textWithoutPassword == "sftp://me@h:22/a%20b")
+        #expect(try ConnectionAddress(parsing: " sftp://me@h/a ").textWithoutPassword == "sftp://me@h/a")
+        #expect(try ConnectionAddress(parsing: "me:p%40w@h").textWithoutPassword == "sftp://me@h")
+    }
+
+    private let everyKind: [ConnectionOptions] = [
+        .sftp(SFTPOptions()), .ftp(FTPOptions()), .ftps(FTPSOptions()), .ftps(FTPSOptions(implicit: true)), .webdav(WebDAVOptions()),
+        .webdav(WebDAVOptions(usesTLS: false)), .smb(SMBOptions(share: "My share")), .s3(S3Options(region: "eu", bucket: "photos")),
+        .s3(S3Options(region: "eu")),
+    ]
+
+    @Test func aCopiedAddressLeadsBackAndNamesNoAccount() throws {
+        let root = RemoteLocation(connection: ConnectionID())
+        let names = ["srv", "a b?#@%:é", "e\u{301}"]
+        for options in everyKind {
+            for port in [nil, 2222] {
+                for host in ["example.test", "fe80::1%en0"] {
+                    let saved = SavedConnection(name: "Secret name", host: options.kind == .s3 ? "" : host, port: port, user: "someone",
+                                                initialPath: "/hidden", options: options)
+                    let place = names.reduce(root) { $0.appending(RemoteName($1)!) }
+                    let text = try #require(ConnectionAddress.text(of: place, on: saved))
+                    #expect(!text.contains("someone") && !text.contains("Secret") && !text.contains("hidden"))
+                    let read = try ConnectionAddress(parsing: text)
+                    #expect(read.isMet(by: saved), "\(text)")
+                    #expect(read.password == nil)
+                    #expect(root.following(try #require(read.path(on: saved))) == place, "\(text)")
+                    // The root is a place of its own, and not the initial path
+                    if let top = ConnectionAddress.text(of: root, on: saved) {
+                        #expect(try ConnectionAddress(parsing: top).path(on: saved) == "/", "\(top)")
+                    } else {
+                        #expect(options == .s3(S3Options(region: "eu")))
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func anAddressMeetsOnlyItsConnection() throws {
+        func meets(_ text: String, _ saved: SavedConnection) throws -> Bool { try ConnectionAddress(parsing: text).isMet(by: saved) }
+        let saved = SavedConnection(name: "n", host: "Example.test", user: "me", options: .sftp(SFTPOptions(authentication: .agent)))
+        #expect(try meets("sftp://example.test:22/x", saved))
+        #expect(try meets("ssh://me@example.test.", saved))
+        #expect(try !meets("sftp://you@example.test", saved))
+        #expect(try !meets("sftp://example.test:2222", saved))
+        #expect(try !meets("ftp://example.test", saved))
+        let plain = SavedConnection(name: "n", host: "nas", port: 443, options: .webdav(WebDAVOptions(usesTLS: false)))
+        #expect(try !meets("https://nas", plain), "never from an encrypted address to a clear one")
+        let share = SavedConnection(name: "n", host: "nas", options: .smb(SMBOptions(share: "Public")))
+        #expect(try meets("smb://nas/public/a", share))
+        #expect(try !meets("smb://nas/other", share))
+        #expect(try ConnectionAddress(parsing: "sftp://example.test").path(on: saved) == nil)
+    }
+
+    @Test func whatIsNotEncryptedIsKnown() {
+        let clear = everyKind.filter { !SavedConnection(name: "n", host: "h", options: $0).isEncrypted }
+        #expect(clear == [.ftp(FTPOptions()), .webdav(WebDAVOptions(usesTLS: false))])
+        #expect(!SavedConnection(name: "n", host: "h", options: .s3(S3Options(usesTLS: false))).isEncrypted)
+    }
+
+    @Test func oneAccountSavedTwiceIsNoticed() {
+        func made(_ options: ConnectionOptions, host: String = "nas", user: String = "me") -> SavedConnection {
+            SavedConnection(name: "n", host: host, user: user, options: options)
+        }
+        let one = made(.sftp(SFTPOptions()))
+        #expect(one.sharesAccount(with: made(.ftp(FTPOptions()), host: "NAS.")))
+        #expect(!one.sharesAccount(with: made(.sftp(SFTPOptions()), user: "you")))
+        #expect(!made(.smb(SMBOptions(share: "a"))).sharesAccount(with: made(.smb(SMBOptions(share: "b")))))
+        #expect(!made(.s3(S3Options(bucket: "a")), host: "").sharesAccount(with: made(.s3(S3Options(bucket: "b")), host: "")))
+        #expect(!one.sharesAccount(with: made(.s3(S3Options()))))
+        var renamed = one
+        renamed.name = "other"
+        renamed.folderID = UUID()
+        #expect(one.opensLike(renamed))
+        renamed.port = 2222
+        #expect(!one.opensLike(renamed))
+    }
+}
+
+@Suite final class TrustSettingsTests {
+    let dir: URL
+    init() throws { dir = try FaultFixture.tempDir("nspace-trust-settings") }
+    deinit { FaultFixture.remove(dir) }
+
+    @Test func aConnectionShowsWhatWasAcceptedForIt() async throws {
+        let store = TrustStore(directory: dir)
+        let ssh = SavedConnection(name: "a", host: "nas", user: "me", options: .sftp(SFTPOptions()))
+        let twin = SavedConnection(name: "b", host: "NAS", user: "you", options: .sftp(SFTPOptions()))
+        let web = SavedConnection(name: "c", host: "nas", options: .webdav(WebDAVOptions()))
+        let key = ServerIdentity(kind: .sshHostKey, host: "nas", port: 22, label: "ssh-ed25519", sha256: Data([1]))
+        let certificate = ServerIdentity(kind: .tlsCertificate, host: "nas", port: 443, label: "CN=nas", sha256: Data([2]))
+        try await store.trust(key, for: ssh.id)
+        try await store.trust(certificate, for: web.id)
+        #expect(try await store.servers(of: ssh).map(\.identity) == [key])
+        #expect(try await store.servers(of: twin).map(\.identity) == [key])
+        #expect(try await store.servers(of: web).map(\.identity) == [certificate])
+        try await store.forgetExceptions(of: ssh.id)
+        #expect(try await store.all().count == 2, "a host key counts for the other connections too")
+        try await store.forgetExceptions(of: web.id)
+        #expect(try await store.all().map(\.identity) == [key])
+    }
 }

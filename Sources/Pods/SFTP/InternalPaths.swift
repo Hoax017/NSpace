@@ -62,25 +62,21 @@ extension SFTPFileSystem {
         do { return try await connector.session() } catch let error as FileSystemError { throw error.located(location) }
     }
 
-    func findStartingFolder(_ start: String) async throws -> FileLocation {
-        let rootLocation = FileLocation.remote(RemoteLocation(connection: connection))
-        let session = try await session(at: rootLocation)
-        var path: Data
-        if start.isEmpty || start == "~" || start.hasPrefix("~/") {
-            let answer = session.send(.realpath) { $0.add(".") }
-            guard case .names(let names) = try await answer.reply(at: rootLocation), let home = names.first?.name else {
-                throw FileSystemError(.serverFailure, at: rootLocation)
+    func find(_ path: String, from root: FileLocation) async throws -> FileLocation {
+        var start = RemoteLocation(connection: connection), rest = path
+        if !path.hasPrefix("/") {
+            let answer = try await session(at: root).send(.realpath) { $0.add(".") }
+            guard case .names(let names) = try await answer.reply(at: root), let home = names.first?.name,
+                  home.first == UInt8(ascii: "/") else { throw FileSystemError(.serverFailure, at: root) }
+            let components = try home.split(separator: UInt8(ascii: "/")).map {
+                guard let component = ServerName.component(Data($0)) else { throw FileSystemError(.serverFailure, at: root) }
+                return component
             }
-            path = home + Data(start.dropFirst().utf8)
-        } else {
-            path = Data(start.utf8)
+            start = RemoteLocation(connection: connection, components: components)
+            if path == "~" || path.hasPrefix("~/") { rest = String(path.dropFirst(2)) }
         }
-        guard path.first == UInt8(ascii: "/") else { throw FileSystemError(.invalidRequest, at: rootLocation) }
-        let components = try path.split(separator: UInt8(ascii: "/")).filter { $0 != Data(".".utf8) }.map {
-            guard let component = ServerName.component(Data($0)) else { throw FileSystemError(.invalidRequest, at: rootLocation) }
-            return component
-        }
-        return .remote(RemoteLocation(connection: connection, components: components))
+        guard let place = start.following(rest) else { throw FileSystemError(.invalidName, at: root) }
+        return .remote(place)
     }
 }
 

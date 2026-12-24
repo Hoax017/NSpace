@@ -58,6 +58,10 @@ final class FileOpsCoordinator {
     /// URLs in the cut state: cut rows are dimmed; cleared after paste or copy
     private var cutURLs: Set<URL> = []
 
+    /// Opens connections. nil = the app's own, `ConnectionCenter.current`.
+    var ownConnections: ConnectionCenter?
+    var connections: ConnectionCenter? { ownConnections ?? .current }
+
     /// Usage learning (M28): carrier of the app-wide open/enter bookkeeping (AppDelegate injects the same instance; nil = no learning).
     var frecencyStore: FrecencyStore?
 
@@ -182,6 +186,19 @@ final class FileOpsCoordinator {
         Toast.show(urls.count == 1 ? L10n.t("toast.copiedPath")
                    : String(format: L10n.t("toast.copiedPaths"), urls.count),
                    in: grid?.view.window)
+    }
+
+    /// The addresses of places on servers. No account and no secret is in them.
+    /// All or none: a list with items left out would look complete.
+    static func copyAddresses(_ locations: [FileLocation], to pasteboard: NSPasteboard, in window: NSWindow?) {
+        let addresses = locations.compactMap(ConnectionDirectory.address)
+        guard !addresses.isEmpty, addresses.count == locations.count else {
+            NSSound.beep()
+            return Toast.show(L10n.t("toast.noAddress"), in: window)
+        }
+        pasteboard.clearContents()
+        pasteboard.setString(addresses.joined(separator: "\n"), forType: .string)
+        Toast.show(addresses.count == 1 ? L10n.t("toast.copiedAddress") : L10n.f("toast.copiedAddresses", addresses.count), in: window)
     }
 
     // MARK: Empty Trash / Put Back (v0.19.19)

@@ -6,15 +6,22 @@ import NSpaceContracts
 @MainActor
 final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
     typealias Save = @MainActor (ConnectionForm) async throws -> Void
+    typealias Forget = @MainActor (TrustedServer) async throws -> Void
 
     private(set) var form: ConnectionForm
     private let folders: [ConnectionFolder]
     private let savedSecrets: Set<CredentialKind>
+    private let others: [SavedConnection]
+    private(set) var trusted: [TrustedServer]
+    private let forget: Forget
     private let save: Save
     private let onClose: @MainActor () -> Void
     let panel = ToolUI.panel(width: 480, height: 400)
 
     private let gridHolder = NSStackView()
+    /// What was accepted for this server, each with a way to take it back
+    private let trustHolder = NSStackView()
+    private let cautionLabel = NSTextField(wrappingLabelWithString: "")
     private let problemLabel = NSTextField(wrappingLabelWithString: "")
     private lazy var saveButton = ToolUI.button(L10n.t("connections.save"), target: self, action: #selector(saveTapped))
     private lazy var cancelButton = ToolUI.button(L10n.t("common.cancel"), target: self, action: #selector(cancelTapped))
@@ -24,16 +31,26 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
     private var forgetButtons: [(button: NSButton, kind: CredentialKind)] = []
     private var isSaving = false
 
-    init(form: ConnectionForm, isNew: Bool, folders: [ConnectionFolder], savedSecrets: Set<CredentialKind>, save: @escaping Save,
+    init(form: ConnectionForm, isNew: Bool, folders: [ConnectionFolder], savedSecrets: Set<CredentialKind>, others: [SavedConnection] = [],
+         trusted: [TrustedServer] = [], forget: @escaping Forget = { _ in }, save: @escaping Save,
          onClose: @escaping @MainActor () -> Void = {}) {
         self.form = form
         self.folders = folders
         self.savedSecrets = savedSecrets
+        self.others = others
+        self.trusted = trusted
+        self.forget = forget
         self.save = save
         self.onClose = onClose
         super.init()
         gridHolder.orientation = .vertical
         gridHolder.alignment = .leading
+        trustHolder.orientation = .vertical
+        trustHolder.alignment = .leading
+        trustHolder.spacing = 4
+        cautionLabel.font = .systemFont(ofSize: 11)
+        cautionLabel.textColor = .labelColor
+        cautionLabel.preferredMaxLayoutWidth = 440
         problemLabel.font = .systemFont(ofSize: 11)
         problemLabel.textColor = .systemRed
         problemLabel.isHidden = true
@@ -46,7 +63,8 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
         cancelButton.keyEquivalent = "\u{1b}"
         let title = L10n.t(isNew ? "connections.add.title" : "connections.edit.title")
         panel.title = title
-        ToolUI.fill(panel, with: [ToolUI.title(title), gridHolder, note, problemLabel, ToolUI.buttonRow([cancelButton, saveButton])])
+        ToolUI.fill(panel, with: [ToolUI.title(title), gridHolder, trustHolder, cautionLabel, note, problemLabel, ToolUI.buttonRow([cancelButton, saveButton])])
+        rebuildTrust()
         rebuild()
     }
 
@@ -114,9 +132,91 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
         grid.column(at: 0).width = 128
         grid.column(at: 1).width = 304
         gridHolder.addArrangedSubview(grid)
+        updateCaution()
+        fit()
+        panel.recalculateKeyViewLoop()
+    }
+
+    private func fit() {
         panel.layoutIfNeeded()
         if let size = panel.contentView?.fittingSize { panel.setContentSize(NSSize(width: 480, height: size.height)) }
-        panel.recalculateKeyViewLoop()
+    }
+
+    // MARK: Cautions
+
+    /// Neither keeps the connection from being saved
+    var cautionText: String { cautionLabel.isHidden ? "" : cautionLabel.stringValue }
+
+    private func updateCaution() {
+        let connection = form.connection
+        var lines: [String] = []
+        if !connection.isEncrypted { lines.append(L10n.t("connections.caution.clearText")) }
+        if !connection.host.isEmpty || connection.kind == .s3, let twin = others.first(where: { $0.sharesAccount(with: connection) }) {
+            lines.append(L10n.f("connections.caution.twin", twin.name))
+        }
+        let text = lines.joined(separator: "\n")
+        guard text != cautionLabel.stringValue || cautionLabel.isHidden != text.isEmpty else { return }
+        cautionLabel.stringValue = text
+        cautionLabel.isHidden = text.isEmpty
+        fit()
+    }
+
+    // MARK: Trusted identities
+
+    private func rebuildTrust() {
+        trustHolder.views.forEach { $0.removeFromSuperview() }
+        trustHolder.isHidden = trusted.isEmpty
+        guard !trusted.isEmpty else { return }
+        trustHolder.addArrangedSubview(ToolUI.label(L10n.t("connections.trusted")))
+        for (index, server) in trusted.enumerated() {
+            let name = ToolUI.label(UntrustedText.display("\(server.identity.label.prefix(80)), \(server.identity.host):\(server.identity.port)"), color: .labelColor)
+            let fingerprint = NSTextField(wrappingLabelWithString: server.identity.fingerprint)
+            fingerprint.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+            fingerprint.lineBreakMode = .byCharWrapping
+            fingerprint.preferredMaxLayoutWidth = 320
+            fingerprint.setAccessibilityLabel(L10n.t("connections.ask.fingerprint"))
+            let texts = NSStackView(views: [name, fingerprint])
+            texts.orientation = .vertical
+            texts.alignment = .leading
+            texts.spacing = 0
+            texts.widthAnchor.constraint(equalToConstant: 328).isActive = true
+            let remove = ToolUI.button(L10n.t("connections.trusted.remove"), target: self, action: #selector(removeTrust(_:)))
+            remove.controlSize = .small
+            remove.font = .systemFont(ofSize: 11)
+            remove.tag = index
+            remove.setAccessibilityLabel(L10n.t("connections.trusted.remove") + ", " + name.stringValue)
+            let row = NSStackView(views: [texts, remove])
+            row.orientation = .horizontal
+            row.spacing = 8
+            trustHolder.addArrangedSubview(row)
+        }
+    }
+
+    @objc private func removeTrust(_ sender: NSButton) {
+        guard trusted.indices.contains(sender.tag) else { return }
+        let server = trusted[sender.tag]
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = L10n.t("connections.trusted.remove.title")
+        alert.informativeText = L10n.t("connections.trusted.remove.message")
+        // Cancel first, so Return never lowers the protection
+        [L10n.t("common.cancel"), L10n.t("connections.trusted.remove")].forEach { alert.addButton(withTitle: $0) }
+        alert.beginSheetModal(for: panel) { [weak self] answer in
+            guard answer == .alertSecondButtonReturn else { return }
+            Task { await self?.removeTrust(in: server) }
+        }
+    }
+
+    /// At once, not with Save: it is not a part of the connection
+    func removeTrust(in server: TrustedServer) async {
+        do {
+            try await forget(server)
+            trusted.removeAll { $0 == server }
+            rebuildTrust()
+            fit()
+        } catch {
+            show(ConnectionText.reason(error))
+        }
     }
 
     private func caption(_ key: String) -> NSTextField { ToolUI.label(L10n.t(key)) }
@@ -193,6 +293,7 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
         guard let field = notification.object as? NSTextField else { return }
         if let text = texts.first(where: { $0.field === field }) { form[keyPath: text.path] = field.stringValue }
         if let secret = secretFields.first(where: { $0.field === field }) { form.secrets[secret.kind] = field.stringValue }
+        updateCaution()
         show(nil)
     }
 
@@ -229,6 +330,7 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
         form[keyPath: check.path] = sender.state == .on
         // The usual port follows TLS
         texts.first { $0.path == \ConnectionForm.port }?.field.placeholderString = String(form.options.defaultPort)
+        updateCaution()
     }
 
     @objc private func forgetChanged(_ sender: NSButton) {
@@ -299,8 +401,7 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
         guard (problem ?? "") != problemText else { return }
         problemLabel.stringValue = problem ?? ""
         problemLabel.isHidden = problem == nil
-        panel.layoutIfNeeded()
-        if let size = panel.contentView?.fittingSize { panel.setContentSize(NSSize(width: 480, height: size.height)) }
+        fit()
         if let problem {
             NSAccessibility.post(element: panel, notification: .announcementRequested,
                                  userInfo: [.announcement: problem, .priority: NSAccessibilityPriorityLevel.high.rawValue])

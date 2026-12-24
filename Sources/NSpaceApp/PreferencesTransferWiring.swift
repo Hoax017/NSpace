@@ -31,7 +31,7 @@ enum PreferencesCatalog {
             "visibleColumns": .list(maxCount: 32, pattern: "[A-Za-z]{1,32}"),
             "listGrouping": .bool,
             "searchSmartSort": .bool,
-            "sidebarGroupOrder": .list(maxCount: 3, pattern: "bookmarks|icloud|volumes"),
+            "sidebarGroupOrder": .list(maxCount: 4, pattern: "bookmarks|icloud|connections|volumes"),
             "archiveFormat": choices(Preferences.archiveFormatOptions.map(\.id)),
             "archiveKeepOriginal": .bool,
             "extractCreateWrapper": .bool,

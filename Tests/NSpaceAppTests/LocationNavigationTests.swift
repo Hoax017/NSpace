@@ -52,7 +52,7 @@ import Testing
 
     @Test func aPathTypedOnAServerStaysOnThatServer() throws {
         let here = try #require(remote("srv", "www").remote)
-        func place(_ text: String) -> FileLocation? { PathEditorField.remotePlace(text, from: here).map(FileLocation.remote) }
+        func place(_ text: String) -> FileLocation? { here.following(text).map(FileLocation.remote) }
         #expect(place("/etc/hosts") == remote("etc", "hosts"))
         #expect(place("logs/") == remote("srv", "www", "logs"))
         #expect(place("../../../../x/./y") == remote("x", "y"))

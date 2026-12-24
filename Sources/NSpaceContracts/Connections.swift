@@ -44,14 +44,42 @@ public struct Secret: Sendable, CustomStringConvertible, CustomDebugStringConver
 
 public enum CredentialKind: String, Sendable, Codable, CaseIterable {
     case password, privateKey, keyPassphrase, accessToken, refreshToken
+    /// Works once, so it is asked for each time and never kept anywhere
+    case oneTimeCode
+
+    /// The kinds that may be saved
+    public static let savable = allCases.filter { $0 != .oneTimeCode }
+}
+
+/// What a server wants to know, in its own words. They are untrusted: cleaned for the screen here, cut, and to be shown as a
+/// quotation of the server only.
+public struct ServerPrompt: Sendable, Hashable {
+    public static let longest = 200
+    public let text: String
+
+    /// nil when nothing readable is left
+    public init?(_ raw: String) {
+        // Lines become spaces, so that it cannot be made to look like a part of the dialog
+        let line = raw.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let text = UntrustedText.display(String(line.prefix(Self.longest)))
+        guard !text.isEmpty else { return nil }
+        self.text = text
+    }
 }
 
 /// Hands secrets to a provider, from the Keychain or from the user
 public protocol CredentialSource: Sendable {
     /// `rejected` is true when the server refused the last answer, so the user has to be asked again. nil: the user declined.
-    func secret(_ kind: CredentialKind, for connection: ConnectionID, rejected: Bool) async throws -> Secret?
+    /// `prompt` is what the server asked, when its own words say more than the kind does.
+    func secret(_ kind: CredentialKind, for connection: ConnectionID, rejected: Bool, prompt: ServerPrompt?) async throws -> Secret?
     /// Keeps a secret the server renewed, such as an OAuth refresh token
     func store(_ secret: Secret, as kind: CredentialKind, for connection: ConnectionID) async throws
+}
+
+extension CredentialSource {
+    public func secret(_ kind: CredentialKind, for connection: ConnectionID, rejected: Bool) async throws -> Secret? {
+        try await secret(kind, for: connection, rejected: rejected, prompt: nil)
+    }
 }
 
 /// What a server showed to prove who it is
@@ -64,6 +92,9 @@ public struct ServerIdentity: Sendable, Hashable, Codable {
     }
 
     public let kind: Kind
+    /// As the connection's profile has it, not what a configuration file, DNS or a redirect made of it: the user finds the
+    /// identity again by it, in the settings of the connection. So does the port, or it is the usual one. Only a server on
+    /// the way to that one, such as a jump host, has its own name here.
     public let host: String
     public let port: Int
     /// SSH key type, or the certificate's subject
@@ -80,7 +111,49 @@ public struct ServerIdentity: Sendable, Hashable, Codable {
     }
 }
 
+/// A server whose host key is not the one in a file of the user, such as ~/.ssh/known_hosts. NSpace neither changes such a
+/// file nor lets the user go on past it. All texts are for the screen, and those from the file or the server are untrusted.
+public struct HostKeyConflict: Sendable, Hashable {
+    /// What the file has for this server
+    public struct Record: Sendable, Hashable {
+        /// The key type, when known
+        public let type: String?
+        public let file: String
+        public let line: Int?
+
+        public init(type: String?, file: String, line: Int?) {
+            self.type = type
+            self.file = file
+            self.line = line
+        }
+    }
+
+    /// What the server showed now
+    public let identity: ServerIdentity
+    /// The name the file has the server under, for example "[example.com]:2222"
+    public let recordedHost: String
+    public let records: [Record]
+
+    public init(identity: ServerIdentity, recordedHost: String, records: [Record]) {
+        self.identity = identity
+        self.recordedHost = recordedHost
+        self.records = records
+    }
+}
+
 /// Decides whether to go on, before any secret is sent. A provider that gets `false` throws `.untrustedServer`.
 public protocol ServerTrust: Sendable {
+    /// Also tells the user when the server is known under another identity, with the types of the keys on record
     func isTrusted(_ identity: ServerIdentity, for connection: ConnectionID) async -> Bool
+    /// The types of the host keys on record for this server. An SSH provider asks for these first: a server that shows a key
+    /// of another type counts as changed. `host` and `port` as in `ServerIdentity`.
+    func hostKeyTypes(host: String, port: Int) async -> [String]
+    /// Tells the user why a server was refused without a question. The provider then throws `.untrustedServer`.
+    func report(_ conflict: HostKeyConflict, for connection: ConnectionID) async
+}
+
+/// Only SSH needs these
+extension ServerTrust {
+    public func hostKeyTypes(host: String, port: Int) async -> [String] { [] }
+    public func report(_ conflict: HostKeyConflict, for connection: ConnectionID) async {}
 }

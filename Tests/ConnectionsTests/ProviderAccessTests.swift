@@ -33,7 +33,7 @@ private actor Reports {
     deinit { FaultFixture.remove(dir) }
 
     private func source(_ person: Person<SavedCredentialSource.Answer?>) -> any CredentialSource {
-        SavedCredentialSource(library: library) { _, _, _ in await person.ask() }
+        SavedCredentialSource(library: library) { _, _, _, _ in await person.ask() }
     }
 
     @Test func aSavedSecretIsGivenWithoutAQuestionUntilItIsRefused() async throws {
@@ -53,6 +53,45 @@ private actor Reports {
         #expect(try await source.secret(.password, for: one.id, rejected: false)?.reveal() == Data("once".utf8))
         #expect(store.values.isEmpty)
         #expect(try await self.source(Person(nil)).secret(.password, for: one.id, rejected: false) == nil)
+    }
+
+    @Test func whatWasTypedLastsAsLongAsTheConnection() async throws {
+        try await library.save(one)
+        let person = Person<SavedCredentialSource.Answer?>(.init(Secret("once"), isKept: false))
+        let source = SavedCredentialSource(library: library) { _, _, _, _ in await person.ask() }
+        for _ in 0..<3 { #expect(try await source.secret(.password, for: one.id, rejected: false)?.reveal() == Data("once".utf8)) }
+        #expect(await person.questions == 1, "a reconnect does not ask again")
+        _ = try await source.secret(.password, for: one.id, rejected: true)
+        #expect(await person.questions == 2, "a refused one is asked again")
+        source.forget()
+        for _ in 0..<2 { _ = try await source.secret(.password, for: one.id, rejected: false) }
+        #expect(await person.questions == 4, "and nothing is remembered after the end")
+        #expect(store.values.isEmpty)
+    }
+
+    @Test func aOneTimeCodeIsAskedEachTimeAndKeptNowhere() async throws {
+        try await library.save(one)
+        let person = Person<SavedCredentialSource.Answer?>(.init(Secret("123456"), isKept: true))
+        let source = source(person)
+        for _ in 0..<2 { #expect(try await source.secret(.oneTimeCode, for: one.id, rejected: false, prompt: ServerPrompt("Code:")) != nil) }
+        #expect(await person.questions == 2)
+        try await source.store(Secret("123456"), as: .oneTimeCode, for: one.id)
+        #expect(store.values.isEmpty)
+    }
+
+    @Test func aPromptOfTheServerIsOneCleanLine() {
+        #expect(ServerPrompt(" Code\n\nfor\u{202E}you:\u{1B}[2J ")?.text == "Code for\u{FFFD}you:\u{FFFD}[2J")
+        #expect(ServerPrompt(String(repeating: "x", count: 5000))?.text.count == ServerPrompt.longest)
+        #expect(ServerPrompt(" \n ") == nil)
+    }
+
+    @Test func theKeyTypesOnRecordAreKnown() async throws {
+        let store = TrustStore(directory: dir)
+        let trust = SavedServerTrust(store: store, confirm: { _, _ in false }, report: { _, _, _ in })
+        #expect(await trust.hostKeyTypes(host: "example.test", port: 22).isEmpty)
+        try await store.trust(key, for: one.id)
+        #expect(await trust.hostKeyTypes(host: "EXAMPLE.test", port: 22) == ["ssh-ed25519"])
+        #expect(await trust.hostKeyTypes(host: "example.test", port: 2222).isEmpty)
     }
 
     @Test func aRenewedSecretIsStored() async throws {
@@ -75,7 +114,7 @@ private actor Reports {
     @Test func anUnknownServerIsAskedAboutOnce() async throws {
         let reports = Reports()
         func trust(_ person: Person<Bool>) -> any ServerTrust {
-            SavedServerTrust(store: TrustStore(directory: dir), confirm: { _, _ in await person.ask() }, report: { error, _ in await reports.add(error) })
+            SavedServerTrust(store: TrustStore(directory: dir), confirm: { _, _ in await person.ask() }, report: { error, _, _ in await reports.add(error) })
         }
         #expect(await trust(Person(false)).isTrusted(key, for: one.id) == false)
         #expect(await trust(Person(true)).isTrusted(key, for: one.id))
@@ -87,7 +126,7 @@ private actor Reports {
 
     @Test func aChangedServerAndAFailedSaveAreRefusedAndReported() async throws {
         let reports = Reports(), person = Person(true)
-        let trust = SavedServerTrust(store: TrustStore(directory: dir), confirm: { _, _ in await person.ask() }, report: { error, _ in await reports.add(error) })
+        let trust = SavedServerTrust(store: TrustStore(directory: dir), confirm: { _, _ in await person.ask() }, report: { error, _, _ in await reports.add(error) })
         try await FaultFixture.withReadOnly(dir) { #expect(await trust.isTrusted(self.key, for: self.one.id) == false) }
         #expect(await trust.isTrusted(key, for: one.id))
         #expect(await person.questions == 2)

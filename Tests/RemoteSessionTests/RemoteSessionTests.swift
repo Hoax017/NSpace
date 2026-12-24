@@ -90,6 +90,12 @@ private actor Pane {
 }
 
 @Suite(.timeLimit(.minutes(5))) struct RepeatTests {
+    @Test func aTypedPathIsTheProvidersToRead() async throws {
+        let bench = Bench()
+        await bench.system.setHome("home/me")
+        #expect(try await bench.session.locate("~/a", from: bench.root) == bench.system.location("home/me/a"))
+    }
+
     @Test func aReadIsRepeatedWithGrowingDelays() async throws {
         let bench = Bench()
         try await bench.system.seed("a")

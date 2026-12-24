@@ -3,13 +3,14 @@ import NSpaceContracts
 import VolumeInfo
 import BookmarkStore
 import SidebarColors
+import Connections
 
 /// Sidebar tree model: bookmarks (BookmarkStore, including starting location seeds) + iCloud + locations (VolumeInfo).
 /// The stash shelf (StashStore) is shown in its own area, not in the outline. NSOutlineView needs reference identity, so nodes are classes.
 @MainActor
 final class SidebarGroupNode {
     /// Group kind; rawValue is the persistence key for group order (Preferences.sidebarGroupOrder / drag pasteboard)
-    enum Kind: String { case bookmarks, icloud, volumes }
+    enum Kind: String, CaseIterable { case bookmarks, icloud, connections, volumes }
     let kind: Kind
     let title: String
     var children: [SidebarLeafNode] = []
@@ -26,13 +27,15 @@ final class SidebarLeafNode {
         case place(URL)
         case bookmark(BookmarkItem)
         case volume(VolumeItem)
+        case connection(SavedConnection)
     }
     let payload: Payload
     let title: String
     let icon: NSImage
-    /// Navigation target; nil when a bookmark's target is lost (UI grays it out)
+    /// Navigation target; nil when a bookmark's target is lost, or nothing can open the connection (UI grays it out).
+    /// For a connection it is the root, while a click goes to where the connection starts.
     let location: FileLocation?
-    /// nil for a place on a server too, which the sidebar cannot open yet (V4c)
+    /// nil for a place on a server too
     var url: URL? { location?.localURL }
     let subtitle: String?
     /// Title color override (non-navigation rows such as action rows are not grayed for url==nil)
@@ -43,14 +46,17 @@ final class SidebarLeafNode {
     let colorKey: String
     /// The colour the owner gave this item, not one from a palette
     let chosenColor: SidebarColor?
+    /// Why the row is gray, or where it leads
+    let toolTip: String?
 
-    init(payload: Payload, title: String, icon: NSImage, location: FileLocation?, subtitle: String? = nil,
+    init(payload: Payload, title: String, icon: NSImage, location: FileLocation?, subtitle: String? = nil, toolTip: String? = nil,
          titleColor: NSColor? = nil, tint: NSColor? = nil, colorKey: String = "", chosenColor: SidebarColor? = nil) {
         self.payload = payload
         self.title = title
         self.icon = icon
         self.location = location
         self.subtitle = subtitle
+        self.toolTip = toolTip
         self.titleColor = titleColor
         self.tint = tint
         self.colorKey = colorKey
@@ -88,6 +94,10 @@ final class SidebarModel {
 
     /// Stash shelf controller (injected by MainWindowController; consumed by the StashShelfView area since M14)
     var stash: StashShelfController?
+
+    /// nil = the app's own, `ConnectionCenter.current`
+    var ownConnections: ConnectionCenter?
+    var connections: ConnectionCenter? { ownConnections ?? .current }
 
     private(set) var groups: [SidebarGroupNode] = []
     var onChange: (() -> Void)?
@@ -213,8 +223,11 @@ final class SidebarModel {
                                    subtitle: subtitle, tint: look.tint, colorKey: key, chosenColor: look.chosen)
         }
 
+        let connectionGroup = SidebarGroupNode(kind: .connections, title: L10n.t("connections.title"))
+        connectionGroup.children = connectionLeaves(settings)
+
         // Emit groups in Preferences.sidebarGroupOrder order (user request: bookmarks can be dragged to the top).
-        // An empty iCloud group is not shown; groups missing from the order list are appended in a fixed order (backward compatibility/new groups).
+        // An empty iCloud or connections group is not shown; groups missing from the order list are appended in a fixed order (backward compatibility/new groups).
         var available: [String: SidebarGroupNode] = [
             SidebarGroupNode.Kind.bookmarks.rawValue: bookmarkGroup,
             SidebarGroupNode.Kind.volumes.rawValue: volumeGroup,
@@ -222,17 +235,37 @@ final class SidebarModel {
         if !icloudGroup.children.isEmpty {
             available[SidebarGroupNode.Kind.icloud.rawValue] = icloudGroup
         }
+        if !connectionGroup.children.isEmpty {
+            available[SidebarGroupNode.Kind.connections.rawValue] = connectionGroup
+        }
         var ordered: [SidebarGroupNode] = []
         for key in Preferences.sidebarGroupOrder {
             if let g = available.removeValue(forKey: key) { ordered.append(g) }
         }
-        for key in [SidebarGroupNode.Kind.bookmarks.rawValue,
-                    SidebarGroupNode.Kind.icloud.rawValue,
-                    SidebarGroupNode.Kind.volumes.rawValue] {
+        for key in SidebarGroupNode.Kind.allCases.map(\.rawValue) {
             if let g = available.removeValue(forKey: key) { ordered.append(g) }
         }
         groups = ordered
         onChange?()
+    }
+
+    /// In the order of the connection window: folders first, then what is in none
+    private func connectionLeaves(_ settings: SidebarColorSettings) -> [SidebarLeafNode] {
+        guard let center = connections else { return [] }
+        return center.connections.enumerated().map { index, connection in
+            let refusal = center.providers.refusal(of: connection.kind)
+            let icon = NSImage.officialSymbol(connection.isEncrypted ? "network" : "lock.open", accessibility: "") ?? NSImage()
+            icon.size = NSSize(width: 16, height: 16)
+            let key = SidebarItemKey.connection(connection.id.value)
+            let look = SidebarRowLook(key: key, index: index, settings: settings, icon: icon,
+                                      tint: connection.isEncrypted ? .systemBlue : .systemOrange, symbol: "network")
+            let warning = connection.isEncrypted ? nil : L10n.t("connections.notEncrypted")
+            return SidebarLeafNode(payload: .connection(connection), title: connection.name, icon: look.icon,
+                                   location: refusal == nil ? .remote(RemoteLocation(connection: connection.id)) : nil,
+                                   subtitle: center.isOpening(connection.id) ? L10n.t("addressbar.connecting") : nil,
+                                   toolTip: refusal ?? [ConnectionText.address(connection), warning].compactMap { $0 }.joined(separator: "\n"),
+                                   tint: look.tint, colorKey: key, chosenColor: look.chosen)
+        }
     }
 
     /// Starting location seed candidates (known personal locations; excludes iCloud, which has its own section). Included only if they exist.

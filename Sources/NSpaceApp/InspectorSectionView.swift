@@ -165,7 +165,7 @@ final class InspectorSectionView: NSView {
 
     /// An item of a server: what its listing said, with nothing more to read
     private func showRemote(_ item: FileItem?, at location: FileLocation) {
-        header.stringValue = item?.name ?? location.displayName ?? "—"
+        header.stringValue = item?.name ?? ConnectionDirectory.title(of: location)
         present(InfoPanel.remoteFacts(for: item, at: location).filter { $0.value != "—" }.map(InspectorRow.init))
     }
 

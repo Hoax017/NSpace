@@ -168,12 +168,15 @@ import Testing
         let files = fileSystem(serverPath, ["-d", folder.path])
         // The server resolves /var, which is a link
         let home = try files.root.child("private").appending(folder.path)
-        let found = try await files.startingFolder(), below = try await files.startingFolder("~/docs")
+        let found = try await files.locate("", from: files.root), below = try await files.locate("~/docs", from: files.root)
         #expect(found == home)
         #expect(try below == home.child("docs"))
-        let fixed = try await files.startingFolder("/usr/lib")
+        let fixed = try await files.locate("/usr/lib", from: files.root)
         #expect(try fixed == files.root.appending("/usr/lib"))
-        #expect(await failure { _ = try await files.startingFolder("~/../x") }?.code == .invalidRequest)
+        #expect(try await files.locate("~", from: files.root) == home)
+        #expect(try await files.locate("docs/../x", from: files.root) == home.child("x"))
+        #expect(await failure { _ = try await files.locate("a\0b", from: files.root) }?.code == .invalidName)
+        #expect(await failure { _ = try await files.locate("", from: home) }?.code == .invalidRequest)
         await files.disconnect()
     }
 }

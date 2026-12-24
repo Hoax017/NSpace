@@ -310,6 +310,14 @@ public protocol FileSystemProvider: Sendable {
     /// One page of a folder, in any order. Start with nil. `.notFound` and `.permissionDenied` are errors, never an empty page.
     func list(_ folder: FileLocation, after cursor: ListCursor?) async throws -> ListPage
 
+    /// The place that a path written by the user names, such as the initial path of a connection. `root` is the root of the
+    /// connection: the top of what the server shows, and the share for SMB or the bucket, if one is set, for S3. The initial path
+    /// does not move it. Need not look whether anything is there.
+    ///
+    /// "" is where the server puts the user after signing in, and "~" or "~/x" starts at the user's home folder. A provider
+    /// whose server knows such places (SFTP, FTP) implements this. For the others "" is the root, and "~" is `.unsupported`.
+    func locate(_ path: String, from root: FileLocation) async throws -> FileLocation
+
     /// The item itself. Also turns a typed location without ids into the canonical one, or throws `.ambiguousName`.
     func stat(_ location: FileLocation) async throws -> FileEntry
 
@@ -356,6 +364,13 @@ public protocol FileSystemProvider: Sendable {
 
 /// What a provider without the feature answers
 extension FileSystemProvider {
+    public func locate(_ path: String, from root: FileLocation) async throws -> FileLocation {
+        guard path != "~", !path.hasPrefix("~/") else { throw FileSystemError(.unsupported, at: root) }
+        guard let root = root.remote else { throw FileSystemError(.invalidRequest, at: root) }
+        guard let place = root.following(path) else { throw FileSystemError(.invalidName, at: .remote(root)) }
+        return .remote(place)
+    }
+
     public func createSymlink(_ link: FileLocation, target: String) async throws -> FileEntry {
         throw FileSystemError(.unsupported, at: link)
     }
