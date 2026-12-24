@@ -7,7 +7,7 @@ extension LocalOpsNode {
 
     // MARK: Rename (same-directory moveItem; on FG-6 failure the UI side rolls back atomically)
 
-    func renameEntry(_ spec: OperationSpec, context: NodeContext, started: Date) throws -> OperationReceipt {
+    func renameEntry(_ spec: LocalOperation, context: NodeContext, started: Date) throws -> OperationReceipt {
         let fm = FileManager.default
         guard spec.sources.count == 1, let src = spec.sources.first else {
             throw LocalOpsError(.logic, "rename requires exactly one source")
@@ -43,7 +43,7 @@ extension LocalOpsNode {
 
     // MARK: New folder / new file (duplicates get a sequence number; the result URL is returned for select + rename)
 
-    func createEntry(_ spec: OperationSpec, context: NodeContext, isDirectory: Bool,
+    func createEntry(_ spec: LocalOperation, context: NodeContext, isDirectory: Bool,
                      defaultBase: String, started: Date) throws -> OperationReceipt {
         let fm = FileManager.default
         guard let dir = spec.destination else {
@@ -88,7 +88,7 @@ extension LocalOpsNode {
 
     // MARK: Move to Trash (records original URL → Trash URL pairs for undo)
 
-    func trashEntries(_ spec: OperationSpec, context: NodeContext, started: Date) throws -> OperationReceipt {
+    func trashEntries(_ spec: LocalOperation, context: NodeContext, started: Date) throws -> OperationReceipt {
         let fm = FileManager.default
         guard !spec.sources.isEmpty else {
             throw LocalOpsError(.logic, "trash requires at least one source")
@@ -123,7 +123,7 @@ extension LocalOpsNode {
         }
         // Nothing done at all = a real failure; it must not be dressed up as "partial success"
         if pairs.isEmpty, let first = failures.first {
-            throw LocalOpsError(first.errorClass, "\(first.message)", path: first.url.path)
+            throw LocalOpsError(first.errorClass, "\(first.message)", path: first.url?.path)
         }
         return OperationReceipt(id: context.operationID, filesDone: done, bytesDone: 0,
                                 duration: Date().timeIntervalSince(started),

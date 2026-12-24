@@ -100,7 +100,7 @@ func runList(_ args: [String]) async {
 
 struct FixedArbiter: ConflictArbiter {
     let decision: ConflictDecision?
-    func arbitrate(operation id: UUID, conflicts: [FileConflict]) async -> [URL: ConflictDecision]? {
+    func arbitrate(operation id: UUID, conflicts: [FileConflict]) async -> [FileLocation: ConflictDecision]? {
         guard let decision else { return nil }
         print("\(conflicts.count) conflicts, policy: \(decision)")
         return Dictionary(uniqueKeysWithValues: conflicts.map { ($0.source, decision) })

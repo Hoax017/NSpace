@@ -103,7 +103,7 @@ QuickLauncher, PreferencesTransfer and the other stores read only their own file
 
 **Display.** `displayName` and `displayPath` make control and direction characters visible. A remote path is always shown with the connection's name and icon. "Copy path" on a remote item copies an address without the account (V4 builds it).
 
-**Saved form.** `{"local": "/path"}` or `{"remote": {connection, components}}`. No host, account or secret, so a session file tells nothing about the server but the names in the path. Names are checked again when decoded. `SessionTab.path` stays; a remote tab writes `path: ""` and a new optional `location`. An older version then opens the home folder, which is what it does today for a missing path. Bookmarks do the same with empty `bookmarkData`. A location whose connection was removed shows an error page in the pane, and is not dropped.
+**Saved form.** `{"local": "/path"}` or `{"remote": {connection, components}}`. No host, account or secret, so a session file tells nothing about the server but the names in the path. Names are checked again when decoded. `SessionTab.path` stays; a remote tab writes `path: ""` and a new optional `location`. An older version then opens the home folder, which is what it does today for a missing path. Bookmarks do the same with empty `bookmarkData`. History steps and Trash records too: every path is empty as soon as one side is remote, so an older version finds nothing to undo and touches nothing. A location whose connection was removed shows an error page in the pane, and is not dropped.
 
 ### 3.2 Names from a server
 

@@ -13,13 +13,13 @@ private struct FixedArbiter: ConflictArbiter {
     let folders: ConflictDecision
     let files: ConflictDecision
 
-    func arbitrate(operation id: UUID, conflicts: [FileConflict]) async -> [URL: ConflictDecision]? {
+    func arbitrate(operation id: UUID, conflicts: [FileConflict]) async -> [FileLocation: ConflictDecision]? {
         Dictionary(uniqueKeysWithValues: conflicts.map { ($0.source, $0.bothDirectories ? folders : files) })
     }
 }
 
 private struct CancellingArbiter: ConflictArbiter {
-    func arbitrate(operation id: UUID, conflicts: [FileConflict]) async -> [URL: ConflictDecision]? { nil }
+    func arbitrate(operation id: UUID, conflicts: [FileConflict]) async -> [FileLocation: ConflictDecision]? { nil }
 }
 
 /// Through the real kernel and Transfer: L17 stands on the merge rules fixed in A8.

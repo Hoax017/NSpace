@@ -9,7 +9,7 @@ extension ArchiveEngineNode {
 
     // MARK: Compress
 
-    func compress(_ spec: OperationSpec, context: NodeContext, started: Date) async throws -> OperationReceipt {
+    func compress(_ spec: LocalOperation, context: NodeContext, started: Date) async throws -> OperationReceipt {
         let fm = FileManager.default
         guard !spec.sources.isEmpty else {
             throw ArchiveError(.logic, "compress requires at least one source")
@@ -97,7 +97,7 @@ extension ArchiveEngineNode {
 
     // MARK: Extract
 
-    func extract(_ spec: OperationSpec, context: NodeContext, started: Date) async throws -> OperationReceipt {
+    func extract(_ spec: LocalOperation, context: NodeContext, started: Date) async throws -> OperationReceipt {
         let fm = FileManager.default
         guard !spec.sources.isEmpty else {
             throw ArchiveError(.logic, "extract requires at least one source")

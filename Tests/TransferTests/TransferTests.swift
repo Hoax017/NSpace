@@ -13,7 +13,7 @@ import NSpaceContracts
         return url
     }
 
-    static func makeContext(onConflict: @escaping @Sendable ([FileConflict]) async -> [URL: ConflictDecision]? = { _ in [:] })
+    static func makeContext(onConflict: @escaping @Sendable ([FileConflict]) async -> [FileLocation: ConflictDecision]? = { _ in [:] })
         -> NodeContext {
         NodeContext(operationID: UUID(), report: { _ in }, resolveConflicts: onConflict)
     }

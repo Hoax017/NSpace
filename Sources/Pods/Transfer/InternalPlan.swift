@@ -18,7 +18,7 @@ struct TransferPlan {
     var entries: [Entry]
 }
 
-func makePlan(_ spec: OperationSpec) throws -> TransferPlan {
+func makePlan(_ spec: LocalOperation) throws -> TransferPlan {
     switch spec.kind {
     case .copy, .move:
         guard let destDir = spec.destination, !spec.sources.isEmpty else {
@@ -108,7 +108,7 @@ func resolveConflicts(plan: TransferPlan, context: NodeContext) async throws -> 
                                       bothDirectories: isRealDirectory(entry.source) && isRealDirectory(entry.destination)))
     }
     // Ask the user only when on-disk conflicts exist; the in-batch name-claim pass below still runs without them (prevents same-named items colliding within a batch)
-    var decisions: [URL: ConflictDecision] = [:]
+    var decisions: [FileLocation: ConflictDecision] = [:]
     if !conflicts.isEmpty {
         guard let d = await context.resolveConflicts(conflicts) else {
             throw CancellationError()  // user cancelled the whole operation in the conflict panel
@@ -126,7 +126,7 @@ func resolveConflicts(plan: TransferPlan, context: NodeContext) async throws -> 
     for entry in plan.entries {
         if itemExists(entry.destination) {
             // Disk conflict: apply the decision (applyDecision dedups via existsOrClaimed)
-            if let resolved = try applyDecision(decisions[entry.source] ?? .skip, to: entry,
+            if let resolved = try applyDecision(decisions[FileLocation(onThisMac: entry.source)] ?? .skip, to: entry,
                                                 allSources: plan.entries.map(\.source), claimed: &claimed) {
                 claimed.insert(resolved.destination.standardizedFileURL.path)
                 result.append(resolved)

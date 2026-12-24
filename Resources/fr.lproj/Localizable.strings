@@ -198,6 +198,7 @@
 "toolbar.trash" = "Corbeille";
 "toolbar.trash.help" = "Ouvrir la corbeille (déposez des fichiers ici pour les y placer)";
 "toast.notIntoTrash" = "Impossible de copier ou de déplacer des éléments dans la corbeille. Utilisez plutôt Placer dans la corbeille.";
+"toast.otherPaneNotOnThisMac" = "Le dossier de l’autre panneau n’est pas sur ce Mac. Rien n’a été copié ni déplacé.";
 "toast.alreadyInTrash" = "Déjà dans la corbeille ; la suppression définitive n’est pas encore prise en charge. Faites glisser les éléments hors de la corbeille pour les restaurer";
 "toast.ejected" = "%@ éjecté";
 "toast.copiedPath" = "Chemin copié";
@@ -700,6 +701,7 @@
 "history.state.cancelled" = "Interrompue";
 "history.undone" = "Annulé.";
 "history.stopped" = "L’annulation s’est arrêtée en cours de route. Ce qui a déjà été rétabli le reste.";
+"history.refused.notOnThisMac" = "Rien n’a été annulé : %@ n’est pas sur ce Mac.";
 "history.group.folders" = "Fusion ou aplatissement";
 
 /* Synchronisation de dossiers (L43) */
@@ -1171,6 +1173,8 @@
 "macOS kept the old default app" = "macOS a conservé l’ancienne app par défaut";
 "macOS refused the change: %@" = "macOS a refusé la modification : %@";
 "no node registered for %@" = "aucun module enregistré pour %@";
+"This only works with items on this Mac." = "Cela ne fonctionne qu’avec des éléments de ce Mac.";
+"“%@” is not on this Mac, and this cannot be done there." = "« %@ » n’est pas sur ce Mac, et cette opération n’y est pas possible.";
 "rename log" = "journal des renommages";
 "rename presets" = "préréglages de renommage";
 "rename requires a non-empty new name" = "Le renommage nécessite un nouveau nom non vide";

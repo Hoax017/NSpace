@@ -12,6 +12,9 @@ public struct ArchiveEngineNode: OperationNode {
 
     public func execute(_ spec: OperationSpec, context: NodeContext) async throws -> OperationReceipt {
         let started = Date()
+        guard let spec = spec.onThisMac else {
+            throw ArchiveError(.logic, "This only works with items on this Mac.")
+        }
         if let options = spec.archiveOptions, let password = options.password, !password.isEmpty {
             try Self.checkPassword(password)
             // tar.gz has no encryption, and only zip can be read with a password

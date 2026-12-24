@@ -3,8 +3,6 @@ import AppKit
 import BatchRename
 import NSpaceKernel
 import NSpaceContracts
-import Transfer
-import LocalOps
 import ArchiveEngine
 import SessionStore
 import FolderSync
@@ -12,7 +10,6 @@ import Frecency
 import OperationHistory
 import Scheduler
 import TrashLedger
-import Eraser
 import ExtensionBridge
 
 @MainActor
@@ -105,15 +102,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Composition root (BG-2): declaratively inject the What: pod nodes + conflict arbiter + progress subscription
         Task { @MainActor in
-            await kernel.register(TransferNode(pauseGate: { [scheduler] in scheduler.waitWhilePaused($0) }),
-                                  for: [.copy, .move, .duplicate])
-            await kernel.register(LocalOpsNode(), for: [.rename, .newFolder, .newFile, .trash])
-            let archiveNode = ArchiveEngineNode(compression: {
+            await kernel.registerNodes(pauseGate: { [scheduler] in scheduler.waitWhilePaused($0) }, compression: {
                 ArchiveCompression(rawValue: Preferences.archiveCompressionID) ?? .normal
             })
-            await kernel.register(archiveNode, for: [.compress, .extract])
-            // Permanent delete gets its own node: an irreversible operation does not share a mature node with the other local operations
-            await kernel.register(EraserNode(), for: [.delete])
             await kernel.setArbiter(conflictSheet)
             ProgressWindowController.shared.start(kernel: kernel, scheduler: scheduler)
             #if DEBUG

@@ -11,6 +11,9 @@ public struct EraserNode: OperationNode {
 
     public func execute(_ spec: OperationSpec, context: NodeContext) async throws -> OperationReceipt {
         let started = Date()
+        guard let spec = spec.onThisMac else {
+            throw EraserError(.logic, "This only works with items on this Mac.")
+        }
         guard spec.kind == .delete else {
             throw EraserError(.logic, "EraserNode does not handle \(spec.kind.rawValue)")
         }

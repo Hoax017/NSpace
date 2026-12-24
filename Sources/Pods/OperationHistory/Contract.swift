@@ -6,15 +6,37 @@ import NSpaceContracts
 // and is left alone by undo: a copy that merged into an existing folder must not send that folder to the Trash.
 // The pod plans undo and checks the disk. The operations themselves go through the kernel like any other (BG-1).
 
-public enum HistoryStep: Sendable, Hashable, Codable {
-    /// A new item that was not there before
-    case created(path: String)
+public enum HistoryStep: Sendable, Hashable {
+    /// A new item that was not there before. `version` is what a remote item was then, so that undo removes no newer one.
+    case created(at: FileLocation, version: ContentVersion? = nil)
     /// An item moved, possibly under another name
-    case moved(from: String, to: String)
-    case renamed(from: String, to: String)
-    case trashed(original: String, trashed: String)
+    case moved(from: FileLocation, to: FileLocation, version: ContentVersion? = nil)
+    case renamed(from: FileLocation, to: FileLocation, version: ContentVersion? = nil)
+    case trashed(TrashedEntry)
     /// Landed on or into something that was already there, so taking it out would take more than it brought
-    case joined(path: String)
+    case joined(at: FileLocation)
+
+    /// Every place the step names
+    public var locations: [FileLocation] {
+        switch self {
+        case .created(let item, _), .joined(let item): [item]
+        case .moved(let from, let to, _), .renamed(let from, let to, _): [from, to]
+        case .trashed(let entry): [entry.original, entry.trashed]
+        }
+    }
+}
+
+/// Steps on this Mac, by path
+extension HistoryStep {
+    public static func created(path: String) -> Self { .created(at: local(path)) }
+    public static func moved(from: String, to: String) -> Self { .moved(from: local(from), to: local(to)) }
+    public static func renamed(from: String, to: String) -> Self { .renamed(from: local(from), to: local(to)) }
+    public static func trashed(original: String, trashed: String) -> Self {
+        .trashed(TrashedEntry(original: local(original), trashed: local(trashed)))
+    }
+    public static func joined(path: String) -> Self { .joined(at: local(path)) }
+
+    private static func local(_ path: String) -> FileLocation { FileLocation(onThisMac: URL(fileURLWithPath: path)) }
 }
 
 public enum HistoryOutcome: Sendable, Hashable, Codable {
@@ -112,7 +134,7 @@ public enum HistoryBuilder {
 
     /// Sample before the run: which targets of a copy or move are already taken. Afterwards the receipt cannot tell a new item from a merge.
     public static func occupiedTargets(of spec: OperationSpec) -> Set<String> {
-        guard [.copy, .move].contains(spec.kind), let destination = spec.destination else { return [] }
+        guard [.copy, .move].contains(spec.kind), let spec = spec.onThisMac, let destination = spec.destination else { return [] }
         let name = spec.sources.count == 1 ? spec.newName : nil
         let paths = spec.sources.map { destination.appendingPathComponent(name ?? $0.lastPathComponent).path }
         return Set(paths.filter(occupied))
@@ -120,41 +142,56 @@ public enum HistoryBuilder {
 
     public static func steps(of spec: OperationSpec, receipt: OperationReceipt,
                              occupiedBefore: Set<String>, startedAt: Date) -> [HistoryStep] {
-        let created = receipt.createdURLs.map(\.path)
+        let created = receipt.created
         switch spec.kind {
         case .copy:
-            return created.map { occupiedBefore.contains($0) ? .joined(path: $0) : .created(path: $0) }
+            return created.map { isFree($0, before: occupiedBefore) ? .created(at: $0) : .joined(at: $0) }
         case .duplicate, .newFile, .newFolder, .compress:
-            return created.map { .created(path: $0) }
+            return created.map { .created(at: $0) }
         case .extract:
-            return created.map { isNew($0, since: startedAt) ? .created(path: $0) : .joined(path: $0) }
+            return created.map { isNew($0, since: startedAt) ? .created(at: $0) : .joined(at: $0) }
         case .move:
             return moveSteps(spec, created: created, occupiedBefore: occupiedBefore)
         case .rename:
-            guard let source = spec.sources.first, let target = created.first, source.path != target else { return [] }
-            return [.renamed(from: source.path, to: target)]
+            guard let source = spec.sources.first, let target = created.first, !isSameSpelling(source, target) else { return [] }
+            return [.renamed(from: source, to: target)]
         case .trash:
-            return receipt.trashedItems.map { .trashed(original: $0.original.path, trashed: $0.trashed.path) }
+            return receipt.trashed.map { .trashed($0) }
         case .delete:
             return []
         }
     }
 
+    /// The sample covers this Mac only. Whether a remote target was free cannot be told here, so undo leaves it alone.
+    private static func isFree(_ target: FileLocation, before occupied: Set<String>) -> Bool {
+        guard let path = target.localURL?.path else { return false }
+        return !occupied.contains(path)
+    }
+
+    /// As spelled: a rename may change the letter case or the spelling alone
+    private static func isSameSpelling(_ a: FileLocation, _ b: FileLocation) -> Bool {
+        guard let first = a.localURL, let second = b.localURL else { return a == b }
+        return first.path == second.path
+    }
+
     /// The receipt lists destinations in source order without the skipped sources, and a skipped source is still in place.
-    private static func moveSteps(_ spec: OperationSpec, created: [String], occupiedBefore: Set<String>) -> [HistoryStep] {
+    /// Only this Mac can be asked whether a source is still there. With a remote one the pairs are unsure, so none is made.
+    private static func moveSteps(_ spec: OperationSpec, created: [FileLocation], occupiedBefore: Set<String>) -> [HistoryStep] {
+        guard let spec = spec.onThisMac else { return created.map { .joined(at: $0) } }
         var remaining = created[...]
         var steps: [HistoryStep] = []
         for source in spec.sources where !occupied(source.path) {
             guard let target = remaining.popFirst() else { break }
-            steps.append(occupiedBefore.contains(target) ? .joined(path: target) : .moved(from: source.path, to: target))
+            steps.append(isFree(target, before: occupiedBefore) ? .moved(from: FileLocation(onThisMac: source), to: target)
+                                                                : .joined(at: target))
         }
         return steps
     }
 
     /// An archive tool writes new items, so a birth date before the run marks one that was already there.
-    private static func isNew(_ path: String, since start: Date) -> Bool {
+    private static func isNew(_ item: FileLocation, since start: Date) -> Bool {
         var info = stat()
-        guard lstat(path, &info) == 0 else { return false }
+        guard let path = item.localURL?.path, lstat(path, &info) == 0 else { return false }
         return Double(info.st_birthtimespec.tv_sec) >= start.timeIntervalSince1970.rounded(.down)
     }
 }
@@ -175,6 +212,8 @@ public enum HistoryUndoBlocker: Sendable, Equatable {
     case missing(String)
     /// Its original place is taken
     case occupied(String)
+    /// The step touches a server, which cannot be checked or undone from here. Named as shown on screen.
+    case notOnThisMac(String)
 }
 
 public struct HistoryUndoPlan: Sendable, Equatable {
@@ -193,14 +232,26 @@ public enum HistoryUndoPlanner {
         var blockers: [HistoryUndoBlocker] = []
         var leftInPlace = 0, alreadyGone = 0
         for step in group.steps.reversed() {
+            if case .joined = step {
+                leftInPlace += 1
+                continue
+            }
+            // Before any look at the disk: a remote place has no path here, and one such step refuses the whole line
+            if let remote = step.locations.lazy.compactMap(\.remote).first {
+                blockers.append(.notOnThisMac(remote.displayPath))
+                continue
+            }
+            let paths = step.locations.compactMap { $0.localURL?.path }
             switch step {
-            case .created(let path):
+            case .created:
+                let path = paths[0]
                 if HistoryBuilder.occupied(path) {
                     actions.append(.discard(URL(fileURLWithPath: path)))
                 } else {
                     alreadyGone += 1
                 }
-            case .moved(let from, let to):
+            case .moved:
+                let from = paths[0], to = paths[1]
                 let origin = URL(fileURLWithPath: from), current = URL(fileURLWithPath: to)
                 if !HistoryBuilder.occupied(to) {
                     blockers.append(.missing(to))
@@ -212,7 +263,8 @@ public enum HistoryUndoPlanner {
                 } else {
                     actions.append(.moveBack(current: current, original: origin))
                 }
-            case .renamed(let from, let to):
+            case .renamed:
+                let from = paths[0], to = paths[1]
                 if !HistoryBuilder.occupied(to) {
                     blockers.append(.missing(to))
                 } else if HistoryBuilder.occupied(from), !isSameItem(from, to) {
@@ -221,7 +273,8 @@ public enum HistoryUndoPlanner {
                     actions.append(.renameBack(current: URL(fileURLWithPath: to),
                                                originalName: URL(fileURLWithPath: from).lastPathComponent))
                 }
-            case .trashed(let original, let trashed):
+            case .trashed:
+                let original = paths[0], trashed = paths[1]
                 if HistoryBuilder.occupied(trashed) {
                     actions.append(.restore(TrashedItem(original: URL(fileURLWithPath: original),
                                                         trashed: URL(fileURLWithPath: trashed))))
@@ -229,7 +282,7 @@ public enum HistoryUndoPlanner {
                     blockers.append(.missing(trashed))
                 }
             case .joined:
-                leftInPlace += 1
+                break   // counted above
             }
         }
         return HistoryUndoPlan(actions: actions, blockers: blockers, leftInPlace: leftInPlace, alreadyGone: alreadyGone)

@@ -969,9 +969,9 @@ enum UISelfTest {
         var m1 = ConflictDecisionMachine(conflicts)
         m1.decideCurrentFolder(.replace)
         let folderAOnly = m1.decisions.count == 2
-            && { if case .replace = m1.decisions[a1] { return true }; return false }()
-            && { if case .replace = m1.decisions[a2] { return true }; return false }()
-            && m1.decisions[b1] == nil && !m1.isComplete
+            && { if case .replace = m1.decisions[FileLocation(onThisMac: a1)] { return true }; return false }()
+            && { if case .replace = m1.decisions[FileLocation(onThisMac: a2)] { return true }; return false }()
+            && m1.decisions[FileLocation(onThisMac: b1)] == nil && !m1.isComplete
         record(folderAOnly, "M27 checkbox batch applies to one folder at a time (folderA's 2 settled, folderB still pending)")
         // Panel appearances == number of folders (3 folders → 3 times; here 2 folders → 2 times)
         record(ConflictSheet.uiTestFolderPromptCount(conflicts, batchDecision: .replace) == 2,

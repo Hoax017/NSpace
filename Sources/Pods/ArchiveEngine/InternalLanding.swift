@@ -18,7 +18,7 @@ extension ArchiveEngineNode {
             conflicts.append(FileConflict(source: item, existing: dest,
                                           bothDirectories: Self.isDirectory(item) && Self.isDirectory(dest)))
         }
-        var decisions: [URL: ConflictDecision] = [:]
+        var decisions: [FileLocation: ConflictDecision] = [:]
         if !conflicts.isEmpty {
             guard let answer = await context.resolveConflicts(conflicts) else {
                 throw CancellationError()   // cancelled in the panel: nothing has landed yet
@@ -34,7 +34,7 @@ extension ArchiveEngineNode {
                 landed.append(dest)
                 continue
             }
-            switch decisions[item] ?? .keepBoth {
+            switch decisions[FileLocation(onThisMac: item)] ?? .keepBoth {
             case .skip:
                 break   // stays in staging and goes away with it
             case .replace:

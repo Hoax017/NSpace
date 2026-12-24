@@ -113,8 +113,8 @@ public struct OperationSpec: Sendable {
         case extract
     }
     public let kind: Kind
-    public let sources: [URL]
-    public let destination: URL?
+    public let sources: [FileLocation]
+    public let destination: FileLocation?
     /// For rename / newFolder / newFile; optional for compress: archive base name (no extension, nil = node derives it from the sources)
     public let newName: String?
     /// Options specific to compress / extract (always nil for other kinds, backward compatible)
@@ -124,12 +124,48 @@ public struct OperationSpec: Sendable {
     /// so contents can only travel with the Command to the kernel and be landed by the pod node.
     public let contents: Data?
 
+    /// For items of this Mac
     public init(kind: Kind, sources: [URL], destination: URL? = nil, newName: String? = nil,
+                archiveOptions: ArchiveOptions? = nil, contents: Data? = nil) {
+        self.init(kind: kind, sources: sources.map { FileLocation(onThisMac: $0) },
+                  destination: destination.map { FileLocation(onThisMac: $0) }, newName: newName,
+                  archiveOptions: archiveOptions, contents: contents)
+    }
+
+    @_disfavoredOverload
+    public init(kind: Kind, sources: [FileLocation], destination: FileLocation? = nil, newName: String? = nil,
                 archiveOptions: ArchiveOptions? = nil, contents: Data? = nil) {
         self.kind = kind; self.sources = sources
         self.destination = destination; self.newName = newName
         self.archiveOptions = archiveOptions
         self.contents = contents
+    }
+
+    /// The first place that is not on this Mac, sources first
+    public var firstRemote: FileLocation? { (sources + [destination].compactMap { $0 }).first { $0.localURL == nil } }
+
+    /// The operation in the URLs that system calls take, or nil when any place is remote. A node for local files starts
+    /// here and refuses nil: it is the only way it gets a path, so it never runs on part of the items.
+    public var onThisMac: LocalOperation? { LocalOperation(self) }
+}
+
+/// An operation in which every place is on this Mac. Made by `OperationSpec.onThisMac` only.
+public struct LocalOperation: Sendable {
+    public let kind: OperationSpec.Kind
+    public let sources: [URL]
+    public let destination: URL?
+    public let newName: String?
+    public let archiveOptions: ArchiveOptions?
+    public let contents: Data?
+
+    fileprivate init?(_ spec: OperationSpec) {
+        guard spec.firstRemote == nil else { return nil }
+        kind = spec.kind
+        sources = spec.sources.compactMap(\.localURL)
+        destination = spec.destination?.localURL
+        newName = spec.newName
+        archiveOptions = spec.archiveOptions
+        contents = spec.contents
     }
 }
 
@@ -141,7 +177,7 @@ public struct ArchiveOptions: Sendable, Equatable {
     public let password: String?
     /// Whether compress keeps the originals (false = trash/delete the sources after packing; v1 always keeps them, the UI decides)
     public let keepOriginal: Bool
-    /// extract target directory; nil = extract next to the archive
+    /// extract target directory; nil = extract next to the archive. A URL on purpose: archives are only extracted on this Mac.
     public let extractInto: URL?
     /// Whether extract ensures a "wrapper folder" (more than one top-level entry → create a same-named folder first; a single entry skips it)
     public let createWrapper: Bool
@@ -209,13 +245,37 @@ public struct OperationProjection: Sendable {
 
 // MARK: - Conflict resolution
 
+/// Both entries are given, so the panel reads no disk and no server. A nil size or date is unknown, not zero.
 public struct FileConflict: Sendable, Hashable {
-    public let source: URL
-    public let existing: URL
+    public let sourceEntry: FileEntry
+    public let existingEntry: FileEntry
+    /// Whether the two can merge. The planner decides: a link to a folder is not a folder.
     public let bothDirectories: Bool
 
+    /// What a decision is keyed by
+    public var source: FileLocation { sourceEntry.location }
+    public var existing: FileLocation { existingEntry.location }
+
+    /// A folder on a server cannot be emptied in one step, so replacing it could stop halfway
+    public var canReplace: Bool { existing.remote == nil || (sourceEntry.kind == .file && existingEntry.kind == .file) }
+
+    public init(source: FileEntry, existing: FileEntry, bothDirectories: Bool) {
+        sourceEntry = source; existingEntry = existing; self.bothDirectories = bothDirectories
+    }
+
+    /// For two items of this Mac. Reads their size and date here, on the planner's thread.
     public init(source: URL, existing: URL, bothDirectories: Bool) {
-        self.source = source; self.existing = existing; self.bothDirectories = bothDirectories
+        self.init(source: Self.entry(source), existing: Self.entry(existing), bothDirectories: bothDirectories)
+    }
+
+    private static func entry(_ url: URL) -> FileEntry {
+        var fresh = url
+        fresh.removeAllCachedResourceValues()
+        // An item that cannot be read is still a conflict: it is shown without size and date
+        let values = try? fresh.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey, .isDirectoryKey, .isSymbolicLinkKey])
+        let kind: FileEntry.Kind = values?.isDirectory == true ? .folder : values?.isSymbolicLink == true ? .symlink(target: nil) : .file
+        return FileEntry(location: FileLocation(onThisMac: url), kind: kind,
+                         size: kind == .folder ? nil : values?.fileSize.map(Int64.init), modified: values?.contentModificationDate)
     }
 }
 
@@ -225,12 +285,19 @@ public enum ConflictDecision: Sendable {
     case rename(String)
 }
 
-/// One Trash pair: original location → Trash location (lets undo move trashed back to original)
+/// One pair of the Trash of this Mac: original location → Trash location (lets undo move trashed back to original).
+/// `TrashedEntry` is the pair of any provider. Only a pair that is wholly on this Mac becomes one of these.
 public struct TrashedItem: Sendable, Hashable {
     public let original: URL
     public let trashed: URL
     public init(original: URL, trashed: URL) {
         self.original = original; self.trashed = trashed
+    }
+
+    /// nil when either place is remote: its provider restores it, not a move on this Mac
+    public init?(_ entry: TrashedEntry) {
+        guard let original = entry.original.localURL, let trashed = entry.trashed.localURL else { return nil }
+        self.init(original: original, trashed: trashed)
     }
 }
 
@@ -242,13 +309,20 @@ public struct TrashedItem: Sendable, Hashable {
 /// and neither registered undo, showed a toast, nor reported an error. The user's files really went to Trash with no undo and no notice.
 /// "Partial success" is a real outcome, not an exception; it must be expressible.
 public struct OperationFailure: Sendable {
-    public let url: URL
+    public let location: FileLocation
     public let errorClass: ErrorClass
     public let message: String
 
-    public init(url: URL, errorClass: ErrorClass, message: String) {
-        self.url = url; self.errorClass = errorClass; self.message = message
+    public init(location: FileLocation, errorClass: ErrorClass, message: String) {
+        self.location = location; self.errorClass = errorClass; self.message = message
     }
+
+    public init(url: URL, errorClass: ErrorClass, message: String) {
+        self.init(location: FileLocation(onThisMac: url), errorClass: errorClass, message: message)
+    }
+
+    /// nil for a remote item
+    public var url: URL? { location.localURL }
 }
 
 public struct OperationReceipt: Sendable {
@@ -256,21 +330,36 @@ public struct OperationReceipt: Sendable {
     public let filesDone: Int
     public let bytesDone: Int64
     public let duration: TimeInterval
-    /// Operations producing new entries (newFolder / newFile etc.) return result URLs (the UI selects them and enters rename)
-    public let createdURLs: [URL]
-    /// trash returns original URL → Trash URL pairs (the UI registers undo with them)
-    public let trashedItems: [TrashedItem]
+    /// Operations producing new entries (newFolder / newFile etc.) return where they are (the UI selects them and enters rename)
+    public let created: [FileLocation]
+    /// trash returns original location → Trash location pairs (the UI registers undo with them)
+    public let trashed: [TrashedEntry]
     /// Per-item failure list. Non-empty = partial success: the kernel marks the state .failed (the state tells the truth),
     /// but **the receipt is stored anyway**, so the UI can register undo for what landed and report truthfully.
     public let failures: [OperationFailure]
 
     public init(id: UUID, filesDone: Int, bytesDone: Int64, duration: TimeInterval,
-                createdURLs: [URL] = [], trashedItems: [TrashedItem] = [],
-                failures: [OperationFailure] = []) {
+                created: [FileLocation], trashed: [TrashedEntry] = [], failures: [OperationFailure] = []) {
         self.id = id; self.filesDone = filesDone; self.bytesDone = bytesDone; self.duration = duration
-        self.createdURLs = createdURLs; self.trashedItems = trashedItems
+        self.created = created; self.trashed = trashed
         self.failures = failures
     }
+
+    /// For items of this Mac
+    public init(id: UUID, filesDone: Int, bytesDone: Int64, duration: TimeInterval,
+                createdURLs: [URL] = [], trashedItems: [TrashedItem] = [],
+                failures: [OperationFailure] = []) {
+        self.init(id: id, filesDone: filesDone, bytesDone: bytesDone, duration: duration,
+                  created: createdURLs.map { FileLocation(onThisMac: $0) },
+                  trashed: trashedItems.map { TrashedEntry(original: FileLocation(onThisMac: $0.original),
+                                                           trashed: FileLocation(onThisMac: $0.trashed)) },
+                  failures: failures)
+    }
+
+    /// Only those on this Mac. Pair results with sources through `created`, which leaves none out.
+    public var createdURLs: [URL] { created.compactMap(\.localURL) }
+    /// Only those in the Trash of this Mac
+    public var trashedItems: [TrashedItem] { trashed.compactMap(TrashedItem.init) }
 }
 
 // MARK: - Node contracts (pods depend only on this vocabulary, not on the kernel implementation, BG-4/BG-6)
@@ -286,11 +375,11 @@ public struct NodeContext: Sendable {
     public let operationID: UUID
     public let report: @Sendable (NodeEvent) -> Void
     /// Returning nil = the user cancelled the whole operation
-    public let resolveConflicts: @Sendable ([FileConflict]) async -> [URL: ConflictDecision]?
+    public let resolveConflicts: @Sendable ([FileConflict]) async -> [FileLocation: ConflictDecision]?
 
     public init(operationID: UUID,
                 report: @escaping @Sendable (NodeEvent) -> Void,
-                resolveConflicts: @escaping @Sendable ([FileConflict]) async -> [URL: ConflictDecision]?) {
+                resolveConflicts: @escaping @Sendable ([FileConflict]) async -> [FileLocation: ConflictDecision]?) {
         self.operationID = operationID
         self.report = report
         self.resolveConflicts = resolveConflicts
@@ -305,5 +394,5 @@ public protocol OperationNode: Sendable {
 /// Conflict resolution delegate (implemented by the presentation layer as the conflict panel; the kernel does not know the UI exists)
 public protocol ConflictArbiter: Sendable {
     /// Returning nil = the user cancelled the operation in the panel
-    func arbitrate(operation id: UUID, conflicts: [FileConflict]) async -> [URL: ConflictDecision]?
+    func arbitrate(operation id: UUID, conflicts: [FileConflict]) async -> [FileLocation: ConflictDecision]?
 }
