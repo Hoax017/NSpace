@@ -50,6 +50,19 @@ if [ -d "$APP" ]; then
   fi
 fi
 
+# ---- Locations (V2f): a path on a server must never become a path on this Mac ----
+# displayPath, displayName, overlapKey and .display are for the screen and for comparing. A file URL built from one names
+# whatever this Mac has at the same path. localURL is the only way to a path, and it is nil on a server, so never forced.
+# RemoteName.value is allowed: it is one checked name, and working copies are stored under it.
+if [ -d "$ROOT/Sources" ]; then
+  shown='(displayPath|overlapKey|display|displayName)([^A-Za-z0-9_(]|$)'
+  lhits="$(grep -rnE --include='*.swift' "(fileURLWithPath|filePath|atPath|toPath|appendingPathComponent|appending\((path|component)).*\.$shown|localURL!" "$ROOT/Sources" 2>/dev/null | grep -vE ':[0-9]+:[[:space:]]*(//|\*)')"
+  if [ -n "$lhits" ]; then
+    echo "✗ [Locations] a path built from text for the screen, or a forced localURL (use FileLocation.localURL and handle nil):"
+    echo "$lhits" | sed 's/^/      /'; rc=1
+  fi
+fi
+
 # ---- Pinpoint invariants (SearchEngine, surfaced by a real red in v0.19.17) ----
 # Pure-function unit tests can prove "the formula is right", not "the call site really uses it": remove the formula from drainSpotlight and
 # SearchEngineTests still goes 11/11 green (adversarial review measured 3/3). These greps fill that hole.

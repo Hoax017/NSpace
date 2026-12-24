@@ -34,6 +34,8 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
     /// Right column container: deck on top + pane matrix filling the rest (the only vertical divider is shared by this column and the left one)
     private let contentColumn = NSView()
     private var savedSidebarWidth: CGFloat = 200
+    /// Window size and sidebar state
+    private let defaults: UserDefaults
     /// I-22: collapse state is fully self-managed. Never use NSSplitView's collapse mechanism: it keeps collapse in private state,
     /// and later layouts reapply isHidden (measured: width back to 202 but still hidden=true), so expanding always fails.
     private var sidebarCollapsedState = false
@@ -45,13 +47,15 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
          trashLedger: TrashLedger? = nil,
          initialLocation: FileLocation, select: URL? = nil,
          fileSystems: any FileSystemResolving = Engines.fileSystems,
-         supportDirectory supportDir: URL = AppDelegate.supportDirectory) {
+         supportDirectory supportDir: URL = AppDelegate.supportDirectory,
+         defaults: UserDefaults = .standard) {
         self.kernel = kernel
+        self.defaults = defaults
         self.grid = PaneGridController(initialLocation: initialLocation, fileSystems: fileSystems)
         self.coordinator = FileOpsCoordinator(kernel: kernel, grid: grid)
         self.coordinator.frecencyStore = frecencyStore   // M28: app-wide open/enter accounting
         self.coordinator.trashLedger = trashLedger       // "Put Back" ledger (same instance app-wide)
-        let model = SidebarModel(bookmarkStore: BookmarkStore(directory: supportDir))
+        let model = SidebarModel(bookmarkStore: BookmarkStore(directory: supportDir), defaults: defaults)
         self.sidebar = SidebarViewController(model: model)
         self.stashShelf = StashShelfController(store: StashStore(directory: supportDir))
 
@@ -141,7 +145,7 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
         // Restore the self-managed frame, which must come **after** assigning contentViewController:
         // that assignment squeezes the window back to its content-fitted size (600×400 clamp), and restoring earlier would be overwritten
         // (the full root cause of the user's "size is not persisted"; autosave was dropped because it carries the system tiling tilingState)
-        if let saved = UserDefaults.standard.string(forKey: Self.frameDefaultsKey) {
+        if let saved = defaults.string(forKey: Self.frameDefaultsKey) {
             let r = NSRectFromString(saved)
             if r.width >= 600, r.height >= 400 { window.setFrame(r, display: false) }
         }
@@ -150,10 +154,10 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
             grid.apply(layout: l)
         }
         savedSidebarWidth = {
-            let w = UserDefaults.standard.double(forKey: Self.sidebarWidthKey)
+            let w = defaults.double(forKey: Self.sidebarWidthKey)
             return w > 0 ? min(max(w, 160), 320) : 200
         }()
-        let startCollapsed = UserDefaults.standard.bool(forKey: "sidebarCollapsed")
+        let startCollapsed = defaults.bool(forKey: "sidebarCollapsed")
         sidebarCollapsedState = startCollapsed
         deck.setSidebarCollapsed(startCollapsed)
         DispatchQueue.main.async { [weak self] in
@@ -237,7 +241,7 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
     /// Persist the frame (called at drag end/move/window close; not written in full screen)
     func persistFrameNow() {
         guard let window, !window.styleMask.contains(.fullScreen) else { return }
-        UserDefaults.standard.set(NSStringFromRect(window.frame), forKey: Self.frameDefaultsKey)
+        defaults.set(NSStringFromRect(window.frame), forKey: Self.frameDefaultsKey)
     }
 
     /// Frame persistence key: UITEST uses the isolated key `windowFrame.uitest`, never touching the user's real `windowFrame`.
@@ -258,8 +262,8 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
         let w = sidebarWrap.frame.width
         if w >= 160 {
             savedSidebarWidth = w
-            UserDefaults.standard.set(w, forKey: Self.sidebarWidthKey)
-            UserDefaults.standard.set(false, forKey: "sidebarCollapsed")
+            defaults.set(w, forKey: Self.sidebarWidthKey)
+            defaults.set(false, forKey: "sidebarCollapsed")
             deck.setSidebarCollapsed(false)
         } else if w < 1 {
             // Collapsed visuals (deck gives way to the traffic lights); collapse state is persisted only by toggleSidebar:
@@ -283,7 +287,7 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
         sidebarCollapsedState = collapsed
         sidebarWrap.isHidden = false
         applyColumnFrames()
-        UserDefaults.standard.set(collapsed, forKey: "sidebarCollapsed")
+        defaults.set(collapsed, forKey: "sidebarCollapsed")
         deck.setSidebarCollapsed(collapsed)
     }
 
