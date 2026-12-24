@@ -105,15 +105,15 @@ private func digest(_ outcome: FileHashOutcome) throws -> FileDigest { try outco
         #expect(throws: FileHashError.self) { try outcomes[0].result.get() }
     }
 
-    @Test func cancellingEndsTheStreamEarly() async throws {
+    @Test(.timeLimit(.minutes(2))) func cancellingEndsTheStreamEarly() async throws {
         let dir = try FaultFixture.tempDir("nspace-hash")
         defer { FaultFixture.remove(dir) }
-        // Sparse: quick to make, and far too long to hash before the cancel lands
+        // Sparse: quick to make, and minutes of hashing each, so a busy Mac cannot finish before the cancel lands
         let files = (0..<30).map { dir.appendingPathComponent("f\($0)") }
         for file in files {
             try FaultFixture.write(Data(), to: file)
             let handle = try FileHandle(forWritingTo: file)
-            try handle.truncate(atOffset: 256 << 20)
+            try handle.truncate(atOffset: 256 << 30)
             try handle.close()
         }
         let task = Task { () -> Int in
