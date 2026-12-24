@@ -325,12 +325,12 @@ Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L
 
 Each provider is its own pod and can run in parallel. Depends on V7. Dependency reviews come first: no library goes in unread, given the audit history of this project.
 
-- [ ] **P1** (L) SFTP
+- [ ] **P1** (L) SFTP, through the system's `/usr/bin/ssh`. Decided on 2026-12-24
 - [ ] **P2** (M) FTP and FTPS
 - [ ] **P3** (M) WebDAV
-- [ ] **P4** (L) SMB
+- [ ] **P4** (M) SMB, mounted by macOS: connect, save and reconnect a share, no SMB client of our own. Decided on 2026-12-24
 - [ ] **P5** (L) S3 and S3-compatible, with multipart upload
-- [ ] **P6** (M) Remote commands over SSH, and a process console
+- [ ] **P6** (M) Remote commands over SSH, and a process console. Through the system's `ssh`, like P1
 
 ## Phase 4: Cloud
 

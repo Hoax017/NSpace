@@ -255,7 +255,7 @@ What the check changed in the contract:
 - **WebDAV and Drive delete folders recursively**, always. Hence the duty to look first when `recursively` is false. An item added between the look and the delete is lost, which such a server cannot prevent.
 - **FTP and SFTP versions are weak.** Equal weak versions prove nothing. V6 therefore keeps the downloaded original and says "possibly changed" when only a weak check is available.
 - **SFTP names can be any bytes.** Hence an `ItemID` with the raw bytes next to a readable name.
-- **SMB** is mounted by macOS already, and a mounted share is a `.local` location. P4 should first ask whether mounting is enough. The contract allows both.
+- **SMB** is mounted by macOS already, and a mounted share is a `.local` location. P4 stays with that (section 7). The contract allows both.
 
 ## 5. The in-memory provider
 
@@ -339,9 +339,9 @@ V1 --+-- V2a -- V2b -- V2c -- V2d + V2e -- V2f -- V4c -- V5b -- V3c -- V6b
 
 Right after V1, six lanes can start: V2a, V3a, V4a with V4b, V5a, V6a and V7a. They only add new pods or files, plus the pod names in `Package.swift`, and are tested against the in-memory provider. All wiring waits for V2f and is merged in the order shown, because its steps meet in the pane and the coordinator.
 
-## 7. For the owner
+## 7. Decided by the owner
 
-Nothing here blocks V2 to V7. Two questions come before phase 3:
+Both on 2026-12-24, before phase 3:
 
-1. **SSH (P1, P6).** macOS offers apps no public SSH library. Either NSpace speaks SFTP through the system's `/usr/bin/ssh`, with no dependency, or it takes a library after a review. The first is recommended.
-2. **SMB (P4).** Is mounting through macOS enough? The recommendation is yes: our own SMB client is a large amount of security-sensitive code for little gain.
+1. **SSH (P1, P6): the system's `/usr/bin/ssh`.** macOS offers apps no public SSH library, so NSpace speaks SFTP through the system's own tool. No dependency, and the user's keys, `~/.ssh/config` and agent keep working. Not chosen: a library, which would need a review and our own security updates.
+2. **SMB (P4): mounting through macOS.** A mounted share is a `.local` location, so nearly everything works on it. Accepted limit: a share whose server stops answering can block for a while. Not chosen: our own SMB client, a large amount of security-sensitive code for little gain.
