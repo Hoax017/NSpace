@@ -1,4 +1,5 @@
 import Foundation
+import NSpaceContracts
 import SessionStore
 import TabDrag
 import TabNavigation
@@ -36,14 +37,18 @@ final class WorkspaceManager {
     func titles() -> [String] { states.map { Self.title(of: $0) } }
 
     static func title(of w: SessionWindow) -> String {
-        guard let path = path(of: w), !path.isEmpty else { return "—" }
+        if let remote = activeTab(of: w)?.location { return remote.displayName ?? "—" }
+        guard let path = path(of: w) else { return "—" }
         return path == "/" ? "/" : (path as NSString).lastPathComponent
     }
 
-    /// Folder of the workspace's active pane
+    /// Folder of the workspace's active pane. nil when it is not on this Mac.
     static func path(of w: SessionWindow) -> String? {
-        let pane = w.panes.indices.contains(w.activePaneIndex) ? w.panes[w.activePaneIndex] : w.panes.first
-        return pane?.tab.path
+        activeTab(of: w).flatMap { $0.path.isEmpty ? nil : $0.path }
+    }
+
+    private static func activeTab(of w: SessionWindow) -> SessionTab? {
+        (w.panes.indices.contains(w.activePaneIndex) ? w.panes[w.activePaneIndex] : w.panes.first)?.tab
     }
 
     /// Before switching, feed the grid's live snapshot back into the active slot (otherwise the workspace being left loses unsaved edits)

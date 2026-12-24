@@ -1,4 +1,5 @@
 import Testing
+import NSpaceContracts
 import NSpaceTestSupport
 import Foundation
 import SessionStore
@@ -231,5 +232,60 @@ private func keptFiles(_ dir: URL, _ name: String) throws -> [URL] {
         let store = SessionStore(directory: dir)
         #expect(await store.load() == nil)
         #expect(await store.takeProblem() == nil)
+    }
+}
+
+/// Locations in saved sessions, both ways between versions
+@Suite struct SessionLocationTests {
+    /// What the versions before locations read and wrote
+    private struct OldTab: Codable, Equatable {
+        var path: String
+        var sortKey: String
+        var sortAscending: Bool
+        var includeHidden: Bool
+        var viewMode: Int?
+    }
+
+    private static let server = FileLocation.remote(RemoteLocation(
+        connection: ConnectionID(), components: [.init(name: RemoteName("srv")!), .init(name: RemoteName("www")!, id: ItemID(rawValue: "42"))]))
+
+    private func keys(_ data: Data) throws -> Set<String> {
+        Set(try #require(JSONSerialization.jsonObject(with: data) as? [String: Any]).keys)
+    }
+
+    @Test func aTabOfThisMacIsWrittenAsBefore() throws {
+        let tab = SessionTab(location: FileLocation(onThisMac: URL(fileURLWithPath: "/usr/lib")), sortKey: "size", viewMode: 1)
+        #expect(tab == SessionTab(path: "/usr/lib", sortKey: "size", viewMode: 1))
+        #expect(try keys(JSONEncoder().encode(tab)) == ["path", "sortKey", "sortAscending", "includeHidden", "viewMode"])
+        #expect(try keys(JSONEncoder().encode(SessionTab(path: "/"))) == ["path", "sortKey", "sortAscending", "includeHidden"])
+    }
+
+    @Test func anOldTabStillLoads() throws {
+        let old = OldTab(path: "/usr", sortKey: "date", sortAscending: false, includeHidden: true, viewMode: nil)
+        let tab = try JSONDecoder().decode(SessionTab.self, from: JSONEncoder().encode(old))
+        #expect(tab == SessionTab(path: "/usr", sortKey: "date", sortAscending: false, includeHidden: true))
+        #expect(tab.location == nil)
+    }
+
+    @Test func aRemoteTabComesBackAndAnOlderVersionReadsIt() throws {
+        let data = try JSONEncoder().encode(SessionTab(location: Self.server, viewMode: 2))
+        #expect(try JSONDecoder().decode(SessionTab.self, from: data).location == Self.server)
+        #expect(try JSONDecoder().decode(OldTab.self, from: data)
+            == OldTab(path: "", sortKey: "name", sortAscending: true, includeHidden: false, viewMode: 2))
+    }
+
+    @Test func aLocationThatCannotBeReadDoesNotCostTheSession() throws {
+        for location in [#"{"other": 1}"#, #""text""#, "null", #"{"remote": {"connection": "x", "components": ["..", "a/b"]}}"#] {
+            let json = #"{"path": "", "sortKey": "name", "sortAscending": true, "includeHidden": false, "location": \#(location)}"#
+            let tab = try JSONDecoder().decode(SessionTab.self, from: Data(json.utf8))
+            #expect(tab.path.isEmpty)
+            #expect(tab.location == nil)
+        }
+    }
+
+    @Test func givingATabAPathBringsItBackToThisMac() {
+        var tab = SessionTab(location: Self.server)
+        tab.path = "/usr"
+        #expect(tab == SessionTab(path: "/usr"))
     }
 }

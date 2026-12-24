@@ -31,7 +31,9 @@ final class SidebarLeafNode {
     let title: String
     let icon: NSImage
     /// Navigation target; nil when a bookmark's target is lost (UI grays it out)
-    let url: URL?
+    let location: FileLocation?
+    /// nil for a place on a server too, which the sidebar cannot open yet (V4c)
+    var url: URL? { location?.localURL }
     let subtitle: String?
     /// Title color override (non-navigation rows such as action rows are not grayed for url==nil)
     let titleColor: NSColor?
@@ -42,12 +44,12 @@ final class SidebarLeafNode {
     /// The colour the owner gave this item, not one from a palette
     let chosenColor: SidebarColor?
 
-    init(payload: Payload, title: String, icon: NSImage, url: URL?, subtitle: String? = nil,
+    init(payload: Payload, title: String, icon: NSImage, location: FileLocation?, subtitle: String? = nil,
          titleColor: NSColor? = nil, tint: NSColor? = nil, colorKey: String = "", chosenColor: SidebarColor? = nil) {
         self.payload = payload
         self.title = title
         self.icon = icon
-        self.url = url
+        self.location = location
         self.subtitle = subtitle
         self.titleColor = titleColor
         self.tint = tint
@@ -154,7 +156,8 @@ final class SidebarModel {
         let settings = colors.settings()
         let bookmarkGroup = SidebarGroupNode(kind: .bookmarks, title: L10n.t("sidebar.bookmarks"))
         bookmarkGroup.children = bookmarks.enumerated().map { index, item in
-            let url = bookmarkStore.resolve(item)
+            let location = bookmarkStore.location(of: item)
+            let url = location?.localURL
             let icon: NSImage
             var tint: NSColor? = nil
             if let url, let finder = Self.finderSidebarIcon(url: url) {
@@ -171,7 +174,7 @@ final class SidebarModel {
             icon.size = NSSize(width: 16, height: 16)
             let key = SidebarItemKey.bookmark(item.id)
             let look = SidebarRowLook(key: key, index: index, settings: settings, icon: icon, tint: tint, symbol: "folder.fill")
-            return SidebarLeafNode(payload: .bookmark(item), title: item.name, icon: look.icon, url: url, tint: look.tint,
+            return SidebarLeafNode(payload: .bookmark(item), title: item.name, icon: look.icon, location: location, tint: look.tint,
                                    colorKey: key, chosenColor: look.chosen)
         }
 
@@ -187,7 +190,7 @@ final class SidebarModel {
             let look = SidebarRowLook(key: key, index: 0, settings: settings, icon: icon, tint: .systemBlue, symbol: "icloud")
             icloudGroup.children = [SidebarLeafNode(payload: .place(icloudURL),
                                                     title: L10n.t("sidebar.icloud"), icon: look.icon,
-                                                    url: icloudURL, tint: look.tint, colorKey: key, chosenColor: look.chosen)]
+                                                    location: FileLocation(onThisMac: icloudURL), tint: look.tint, colorKey: key, chosenColor: look.chosen)]
         }
 
         let volumeGroup = SidebarGroupNode(kind: .volumes, title: L10n.t("sidebar.volumes"))
@@ -204,7 +207,7 @@ final class SidebarModel {
             }
             let key = SidebarItemKey.place(path: vol.url.path)
             let look = SidebarRowLook(key: key, index: index, settings: settings, icon: icon, tint: nil, symbol: "externaldrive.fill")
-            return SidebarLeafNode(payload: .volume(vol), title: vol.name, icon: look.icon, url: vol.url,
+            return SidebarLeafNode(payload: .volume(vol), title: vol.name, icon: look.icon, location: FileLocation(onThisMac: vol.url),
                                    subtitle: subtitle, tint: look.tint, colorKey: key, chosenColor: look.chosen)
         }
 

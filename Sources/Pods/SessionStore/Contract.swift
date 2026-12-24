@@ -4,7 +4,11 @@ import NSpaceContracts
 // SessionStore pod's sole public contract surface (Axiom 3): sole Commit Owner of the window/layout/pane/tab session snapshot
 
 public struct SessionTab: Sendable, Codable, Equatable {
-    public var path: String
+    /// Folder on this Mac. Empty for one on a server, where an older version then opens the home folder.
+    /// Setting it makes the tab one of this Mac.
+    public var path: String { didSet { location = nil } }
+    /// Folder on a server, and nil on this Mac, so that a session without servers is written as it always was
+    public private(set) var location: FileLocation?
     public var sortKey: String
     public var sortAscending: Bool
     public var includeHidden: Bool
@@ -19,6 +23,25 @@ public struct SessionTab: Sendable, Codable, Equatable {
         self.includeHidden = includeHidden
         self.viewMode = viewMode
     }
+
+    public init(location: FileLocation, sortKey: String = "name", sortAscending: Bool = true,
+                includeHidden: Bool = false, viewMode: Int? = nil) {
+        self.init(path: location.localURL?.path ?? "", sortKey: sortKey, sortAscending: sortAscending,
+                  includeHidden: includeHidden, viewMode: viewMode)
+        self.location = location.localURL == nil ? location : nil
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(path: try c.decode(String.self, forKey: .path), sortKey: try c.decode(String.self, forKey: .sortKey),
+                  sortAscending: try c.decode(Bool.self, forKey: .sortAscending),
+                  includeHidden: try c.decode(Bool.self, forKey: .includeHidden),
+                  viewMode: try c.decodeIfPresent(Int.self, forKey: .viewMode))
+        // A location this version cannot read costs one tab, which opens the home folder, and not the whole session
+        location = (try? c.decodeIfPresent(FileLocation.self, forKey: .location)).flatMap { $0?.localURL == nil ? $0 : nil }
+    }
+
+    private enum CodingKeys: String, CodingKey { case path, sortKey, sortAscending, includeHidden, viewMode, location }
 }
 
 /// One pane = one browsing context.

@@ -81,7 +81,7 @@ final class PaneViewController: NSViewController {
 
     init(directory: URL) {
         super.init(nibName: nil, bundle: nil)
-        installTab(at: directory)
+        installTab(at: FileLocation(onThisMac: directory))
     }
 
     @available(*, unavailable)
@@ -91,9 +91,9 @@ final class PaneViewController: NSViewController {
         // onRequestFocus comes before the action: clicking an inactive pane's address bar in a multi-pane layout
         // used to navigate without activating, leaving the window title, deck button validation and status bar on the old pane
         // (list/icon/column views already report activity through onInteract; only the address bar was missing)
-        breadcrumb.onNavigate = { [weak self] url in
+        breadcrumb.onNavigate = { [weak self] location in
             self?.onRequestFocus?()
-            self?.navigate(to: url)
+            self?.navigate(to: location)
         }
         breadcrumb.onBeginEditing = { [weak self] in
             self?.onRequestFocus?()
@@ -103,20 +103,24 @@ final class PaneViewController: NSViewController {
             // Dragging files onto a breadcrumb segment = dropping into that ancestor directory (same semantics as a list drop; the coordinator checks volumes and submits)
             self?.coordinator?.dropTransfer(urls: urls, into: target, forceCopy: forceCopy)
         }
-        pathEditor.onCommit = { [weak self] url in
+        pathEditor.onCommit = { [weak self] location in
             self?.endPathEditing()
-            self?.navigate(to: url)
+            self?.navigate(to: location)
         }
-        pathEditor.onRevealFile = { [weak self] url in
+        pathEditor.onRevealFile = { [weak self] location in
             self?.endPathEditing()
-            self?.revealFile(url)
+            if let url = location.localURL {
+                self?.revealFile(url)
+            } else if let folder = location.parent {
+                self?.navigate(to: folder)   // The views select by URL until V2e
+            }
         }
         pathEditor.onCancel = { [weak self] in self?.endPathEditing() }
         // Reset on focus loss: don't take focus (it's already where the user just clicked), just dismiss the editor so the breadcrumbs show again
         pathEditor.onReset = { [weak self] in self?.endPathEditing(takeFocus: false) }
         // Relative paths ("Downloads", "./x") resolve against the current browse directory; the process CWD means nothing to a file manager
-        pathEditor.baseDirectory = { [weak self] in
-            self?.activeTab.browser.current ?? FileManager.default.homeDirectoryForCurrentUser
+        pathEditor.baseLocation = { [weak self] in
+            self?.activeTab.browser.location ?? FileLocation(onThisMac: FileManager.default.homeDirectoryForCurrentUser)
         }
         pathEditor.onInvalid = { [weak self] message in self?.flashPathHint(message) }
         pathEditor.isHidden = true
@@ -222,7 +226,7 @@ final class PaneViewController: NSViewController {
 
     /// Installs this pane's browsing context (replacing any existing one, fully tearing down the old streams).
     @discardableResult
-    private func installTab(at url: URL) -> Tab {
+    private func installTab(at location: FileLocation) -> Tab {
         if let old = tab {
             old.model.stopWatching()      // Switching context: leave no background watching
             quiesceContent(of: old)       // Cancel all in-flight tasks of the three views
@@ -231,8 +235,8 @@ final class PaneViewController: NSViewController {
                 vc.removeFromParent()
             }
         }
-        let browser = BrowserState(url: url)
-        let model = DirectoryViewModel(directory: url)
+        let browser = BrowserState(location: location)
+        let model = DirectoryViewModel(location: location)
         // Externalized default preferences: initialize from settings (hidden files/default sort key and direction/folders first/view mode)
         model.includeHidden = Preferences.showHiddenByDefault
         let defaultSortKey = SortSpec.Key(rawValue: Preferences.defaultSortKey) ?? .name
@@ -380,7 +384,7 @@ final class PaneViewController: NSViewController {
         // which would be misread as "editing" and force loadView early, disturbing the new window's creation and focus timing
         // (I-52, external open landing in the wrong window, reproduced deterministically from this). Same as the existing guard in restore(from:).
         if isViewLoaded, !pathEditor.isHidden { endPathEditing() }
-        breadcrumb.setURL(activeTab.browser.current)
+        breadcrumb.setLocation(activeTab.browser.location)
         syncEmptyTrashButton()
         onLocationChange?(activeTab.browser.current)
         applyActiveTint()
@@ -548,15 +552,18 @@ final class PaneViewController: NSViewController {
 
     // MARK: Navigation (single entry point: history/address bar/content stay in sync)
 
-    func navigate(to url: URL) {
-        coordinator?.recordAccess(url)   // M28: entering a folder = one usage record (for search ranking by usage)
-        activeTab.browser.navigate(to: url)
+    func navigate(to url: URL) { navigate(to: FileLocation(onThisMac: url)) }
+
+    func navigate(to location: FileLocation) {
+        // M28: entering a folder = one usage record (for search ranking by usage). The record is a path, so of this Mac only.
+        if let url = location.localURL { coordinator?.recordAccess(url) }
+        activeTab.browser.navigate(to: location)
         applyLocation()
     }
 
     private func applyLocation() {
         let styledMode = prepareFolderStyle(for: activeTab.browser.current)
-        activeTab.model.navigate(to: activeTab.browser.current)
+        activeTab.model.navigate(to: activeTab.browser.location)
         finishFolderStyle(styledMode)
         // Column mode: keep the column chain in step (drill-down along the chain extends in place; a jump rebuilds the chain)
         if activeTab.viewMode == .columns {
@@ -613,7 +620,7 @@ final class PaneViewController: NSViewController {
     // MARK: Session snapshot/restore (M11; SessionStore contract)
 
     func sessionPane() -> SessionPane {
-        SessionPane(tab: SessionTab(path: activeTab.browser.current.path,
+        SessionPane(tab: SessionTab(location: activeTab.browser.location,
                                     sortKey: activeTab.model.sort.key.rawValue,
                                     sortAscending: activeTab.model.sort.ascending,
                                     includeHidden: activeTab.model.includeHidden,
@@ -622,13 +629,9 @@ final class PaneViewController: NSViewController {
 
     /// Rebuilds the browsing context from a snapshot (a vanished path falls back to the home directory, per the fault-tolerance matrix)
     func restoreSession(_ pane: SessionPane) {
-        let fm = FileManager.default
         let st = pane.tab
-        var isDir: ObjCBool = false
-        let url = (fm.fileExists(atPath: st.path, isDirectory: &isDir) && isDir.boolValue)
-            ? URL(fileURLWithPath: st.path)
-            : fm.homeDirectoryForCurrentUser
-        let fresh = installTab(at: url)
+        let location = Self.restoredLocation(of: st)
+        let fresh = installTab(at: location)
         if let key = SortSpec.Key(rawValue: st.sortKey) {
             fresh.model.sort = SortSpec(key: key, ascending: st.sortAscending,
                                         foldersFirst: fresh.model.sort.foldersFirst)
@@ -638,11 +641,20 @@ final class PaneViewController: NSViewController {
             fresh.viewMode = vm
         }
         // The snapshot holds what the rule gave; what comes back on leaving the folder is the default
-        if ViewStylesHost.store.rule(for: url.path) != nil { fresh.styleBaseline = Self.defaultStyle }
+        if let url = location.localURL, ViewStylesHost.store.rule(for: url.path) != nil { fresh.styleBaseline = Self.defaultStyle }
         if isViewLoaded {
             mountActiveTab()
             refreshChrome()
         }
+    }
+
+    /// A tab on a server, which only a later version writes for now, opens the home folder as an older version would:
+    /// the rest of the pane still asks for a URL of this Mac. V2f returns `tab.location` here, so the tab keeps its place.
+    static func restoredLocation(of tab: SessionTab) -> FileLocation {
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        return FileLocation(onThisMac: (fm.fileExists(atPath: tab.path, isDirectory: &isDir) && isDir.boolValue)
+            ? URL(fileURLWithPath: tab.path) : fm.homeDirectoryForCurrentUser)
     }
 
     // MARK: Active pane highlight / inactive pane dimming
@@ -712,7 +724,8 @@ final class PaneViewController: NSViewController {
     // MARK: Address bar editing
 
     func beginPathEditing() {
-        beginPathEditing(with: activeTab.browser.current.path)
+        let location = activeTab.browser.location
+        beginPathEditing(with: location.localURL?.path ?? location.remote?.displayPath ?? "")
     }
 
     private func beginPathEditing(with seed: String) {
@@ -840,8 +853,7 @@ final class PaneViewController: NSViewController {
     /// Whether the most recent back-history entry is a direct child of the current directory (shared by the ⌘↓ no-selection fallback and menu validation)
     private var canDescendIntoHistory: Bool {
         guard let recent = activeTab.browser.backHistory.first else { return false }
-        return recent.deletingLastPathComponent().standardizedFileURL.path
-            == activeTab.browser.current.standardizedFileURL.path
+        return recent.parent == activeTab.browser.location
     }
 
     func currentSelectedItems() -> [FileItem] {
@@ -889,8 +901,8 @@ final class PaneViewController: NSViewController {
     }
 
     /// Navigation history (for the long-press history menu): most recent first
-    var backHistory: [URL] { activeTab.browser.backHistory }
-    var forwardHistory: [URL] { activeTab.browser.forwardHistory }
+    var backHistory: [URL] { activeTab.browser.backHistory.map(\.urlOnThisMac) }
+    var forwardHistory: [URL] { activeTab.browser.forwardHistory.map(\.urlOnThisMac) }
 
     /// Jumps to back/forward history item `index` (0 = most recent)
     func jumpBackHistory(to index: Int) {

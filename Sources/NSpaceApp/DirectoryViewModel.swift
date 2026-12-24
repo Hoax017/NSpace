@@ -122,8 +122,10 @@ final class DirectoryViewModel {
     private var lastAppliedGeneration: UInt64 = 0
     private var loadTask: Task<Void, Never>?
 
-    init(directory: URL) {
-        location = FileLocation(onThisMac: directory)
+    convenience init(directory: URL) { self.init(location: FileLocation(onThisMac: directory)) }
+
+    init(location: FileLocation) {
+        self.location = location
         colorObserver = NotificationCenter.default.addObserver(
             forName: .nspaceFileColorsChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.metadataHandlers.forEach { $0() } }
@@ -134,8 +136,10 @@ final class DirectoryViewModel {
         }
     }
 
-    func navigate(to url: URL) {
-        location = FileLocation(onThisMac: url)
+    func navigate(to url: URL) { navigate(to: FileLocation(onThisMac: url)) }
+
+    func navigate(to target: FileLocation) {
+        location = target
         tagFilter = []
         metadata = [:]
         lastAppliedGeneration = 0  // Reset the generation baseline for the new directory
