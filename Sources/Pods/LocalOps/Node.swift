@@ -19,7 +19,7 @@ public struct LocalOpsNode: OperationNode {
         case .trash:
             return try trashEntries(spec, context: context, started: started)
         default:
-            throw LocalOpsError(.logic, "LocalOpsNode does not handle\(spec.kind.rawValue)")
+            throw LocalOpsError(.logic, "LocalOpsNode does not handle \(spec.kind.rawValue)")
         }
     }
 }

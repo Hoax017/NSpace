@@ -95,7 +95,7 @@ func performChecked(_ moves: [RenameMove],
     return RenameJournal(entries: moves.map { RenameJournalEntry(from: $0.from.path, to: $0.to.path) })
 }
 
-private func refusal(for row: RenamePlanRow) -> String {
+private func refusal(for row: RenamePlanRow) -> LocalizedStringResource {
     switch row.status {
     case .blocked(.sourceMissing): return "\(row.source.lastPathComponent) is no longer there, so nothing was renamed."
     case .blocked(.existsOnDisk): return "\(row.newName) already exists, so nothing was renamed."

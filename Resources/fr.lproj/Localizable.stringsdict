@@ -1,0 +1,1195 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Every text that counts something (L68): one and other are both required in every language, and French uses one for 0. -->
+<plist version="1.0">
+<dict>
+	<key>group.count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément</string>
+			<key>other</key>
+			<string>%d éléments</string>
+		</dict>
+	</dict>
+	<key>alert.emptyTrash.title</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Effacer définitivement %d élément de la corbeille ?</string>
+			<key>other</key>
+			<string>Effacer définitivement les %d éléments de la corbeille ?</string>
+		</dict>
+	</dict>
+	<key>toast.trashEmptied</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément effacé définitivement</string>
+			<key>other</key>
+			<string>%d éléments effacés définitivement</string>
+		</dict>
+	</dict>
+	<key>toast.trashEmptiedPartial</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@done@, %2$#@failed@ : %3$@</string>
+		<key>done</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d effacé</string>
+			<key>other</key>
+			<string>%d effacés</string>
+		</dict>
+		<key>failed</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d en échec</string>
+			<key>other</key>
+			<string>%d en échec</string>
+		</dict>
+	</dict>
+	<key>toast.putBackN</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément remis en place</string>
+			<key>other</key>
+			<string>%d éléments remis en place</string>
+		</dict>
+	</dict>
+	<key>status.items</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld élément</string>
+			<key>other</key>
+			<string>%ld éléments</string>
+		</dict>
+	</dict>
+	<key>status.selectedPill</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@ · %2$@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld sélectionné</string>
+			<key>other</key>
+			<string>%ld sélectionnés</string>
+		</dict>
+	</dict>
+	<key>status.selectedCount</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld sélectionné</string>
+			<key>other</key>
+			<string>%ld sélectionnés</string>
+		</dict>
+	</dict>
+	<key>toast.copied</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément copié</string>
+			<key>other</key>
+			<string>%d éléments copiés</string>
+		</dict>
+	</dict>
+	<key>toast.copiedN</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément copié</string>
+			<key>other</key>
+			<string>%d éléments copiés</string>
+		</dict>
+	</dict>
+	<key>toast.cutN</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément coupé</string>
+			<key>other</key>
+			<string>%d éléments coupés</string>
+		</dict>
+	</dict>
+	<key>toast.movedN</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément déplacé</string>
+			<key>other</key>
+			<string>%d éléments déplacés</string>
+		</dict>
+	</dict>
+	<key>toast.trashedN</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément placé dans la corbeille</string>
+			<key>other</key>
+			<string>%d éléments placés dans la corbeille</string>
+		</dict>
+	</dict>
+	<key>toast.trashedPartial</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@done@ dans la corbeille, %2$#@failed@ : %3$@</string>
+		<key>done</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d placé</string>
+			<key>other</key>
+			<string>%d placés</string>
+		</dict>
+		<key>failed</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d en échec</string>
+			<key>other</key>
+			<string>%d en échec</string>
+		</dict>
+	</dict>
+	<key>toast.stashed</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément mis en réserve</string>
+			<key>other</key>
+			<string>%d éléments mis en réserve</string>
+		</dict>
+	</dict>
+	<key>toast.copiedPaths</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d chemin copié</string>
+			<key>other</key>
+			<string>%d chemins copiés</string>
+		</dict>
+	</dict>
+	<key>toast.bookmarkAdded</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d signet ajouté</string>
+			<key>other</key>
+			<string>%d signets ajoutés</string>
+		</dict>
+	</dict>
+	<key>menu.compressN</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Compresser %d élément</string>
+			<key>other</key>
+			<string>Compresser %d éléments</string>
+		</dict>
+	</dict>
+	<key>archive.status.items</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément</string>
+			<key>other</key>
+			<string>%d éléments</string>
+		</dict>
+	</dict>
+	<key>toast.extracted</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément extrait</string>
+			<key>other</key>
+			<string>%d éléments extraits</string>
+		</dict>
+	</dict>
+	<key>share.many</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément ira dans la réserve de la fenêtre NSpace au premier plan.</string>
+			<key>other</key>
+			<string>%d éléments iront dans la réserve de la fenêtre NSpace au premier plan.</string>
+		</dict>
+	</dict>
+	<key>toast.seedsRestored</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d signet par défaut restauré</string>
+			<key>other</key>
+			<string>%d signets par défaut restaurés</string>
+		</dict>
+	</dict>
+	<key>tags.picker.titleN</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Tags de %d élément</string>
+			<key>other</key>
+			<string>Tags de %d éléments</string>
+		</dict>
+	</dict>
+	<key>toast.metadataPartial</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@done@, %2$#@failed@ : %3$@</string>
+		<key>done</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d modifié</string>
+			<key>other</key>
+			<string>%d modifiés</string>
+		</dict>
+		<key>failed</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d en échec</string>
+			<key>other</key>
+			<string>%d en échec</string>
+		</dict>
+	</dict>
+	<key>comment.titleN</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Commentaire de %d élément</string>
+			<key>other</key>
+			<string>Commentaire de %d éléments</string>
+		</dict>
+	</dict>
+	<key>folderIcon.titleN</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Icône de %d dossier</string>
+			<key>other</key>
+			<string>Icône de %d dossiers</string>
+		</dict>
+	</dict>
+	<key>toast.renamedN</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément renommé</string>
+			<key>other</key>
+			<string>%d éléments renommés</string>
+		</dict>
+	</dict>
+	<key>rename.title</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Renommer %d élément</string>
+			<key>other</key>
+			<string>Renommer %d éléments</string>
+		</dict>
+	</dict>
+	<key>rename.summary.ready</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément sera renommé. Annuler le rétablit.</string>
+			<key>other</key>
+			<string>%d éléments seront renommés. Annuler les rétablit tous.</string>
+		</dict>
+	</dict>
+	<key>rename.summary.blocked</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément ne peut pas être renommé. Rien ne change tant que ce n’est pas corrigé.</string>
+			<key>other</key>
+			<string>%d éléments ne peuvent pas être renommés. Rien ne change tant que ce n’est pas corrigé.</string>
+		</dict>
+	</dict>
+	<key>hash.title</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Empreintes de %d élément</string>
+			<key>other</key>
+			<string>Empreintes de %d éléments</string>
+		</dict>
+	</dict>
+	<key>hash.matches</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d fichier correspond.</string>
+			<key>other</key>
+			<string>%d fichiers correspondent.</string>
+		</dict>
+	</dict>
+	<key>toast.convertedN</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d image convertie</string>
+			<key>other</key>
+			<string>%d images converties</string>
+		</dict>
+	</dict>
+	<key>image.title</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Convertir %d image</string>
+			<key>other</key>
+			<string>Convertir %d images</string>
+		</dict>
+	</dict>
+	<key>image.partial</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@done@, %2$#@failed@. Premier échec : %3$@</string>
+		<key>done</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d convertie</string>
+			<key>other</key>
+			<string>%d converties</string>
+		</dict>
+		<key>failed</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d en échec</string>
+			<key>other</key>
+			<string>%d en échec</string>
+		</dict>
+	</dict>
+	<key>pattern.summary</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@matches@ (sur %2$#@total@).</string>
+		<key>matches</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément correspond</string>
+			<key>other</key>
+			<string>%d éléments correspondent</string>
+		</dict>
+		<key>total</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d</string>
+			<key>other</key>
+			<string>%d</string>
+		</dict>
+	</dict>
+	<key>toast.namesCopied</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d nom copié</string>
+			<key>other</key>
+			<string>%d noms copiés</string>
+		</dict>
+	</dict>
+	<key>merge.title</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Fusionner %d dossier ?</string>
+			<key>other</key>
+			<string>Fusionner %d dossiers ?</string>
+		</dict>
+	</dict>
+	<key>flatten.body</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@items@ dans ce dossier, et %2$#@folders@. Les conflits avec les éléments déjà présents ouvrent le panneau de conflit. Les paquets et les dossiers cachés restent intacts.</string>
+		<key>items</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément remonte</string>
+			<key>other</key>
+			<string>%d éléments remontent</string>
+		</dict>
+		<key>folders</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d sous-dossier va dans la corbeille une fois vide</string>
+			<key>other</key>
+			<string>%d sous-dossiers vont dans la corbeille une fois vides</string>
+		</dict>
+	</dict>
+	<key>tasks.status.paused</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d suspendue</string>
+			<key>other</key>
+			<string>%d suspendues</string>
+		</dict>
+	</dict>
+	<key>history.itemsMore</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$@ et %2$#@more@</string>
+		<key>more</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d autre</string>
+			<key>other</key>
+			<string>%d autres</string>
+		</dict>
+	</dict>
+	<key>history.undoneLeftInPlace</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Annulé, sauf %d élément fusionné avec un élément existant, qui reste en place.</string>
+			<key>other</key>
+			<string>Annulé, sauf %d éléments fusionnés avec des éléments existants, qui restent en place.</string>
+		</dict>
+	</dict>
+	<key>history.refused.missing</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Rien n’a été modifié : %1$#@items@. %2$@ n’existe plus.</string>
+		<key>items</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément ne peut pas être rétabli</string>
+			<key>other</key>
+			<string>%d éléments ne peuvent pas être rétablis</string>
+		</dict>
+	</dict>
+	<key>history.refused.occupied</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Rien n’a été modifié : %1$#@items@. %2$@ est déjà pris.</string>
+		<key>items</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément ne peut pas être rétabli</string>
+			<key>other</key>
+			<string>%d éléments ne peuvent pas être rétablis</string>
+		</dict>
+	</dict>
+	<key>sync.summary.none</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Rien à faire. %d élément est identique.</string>
+			<key>other</key>
+			<string>Rien à faire. %d éléments sont identiques.</string>
+		</dict>
+	</dict>
+	<key>sync.summary.extrasKept</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément en trop est conservé.</string>
+			<key>other</key>
+			<string>%d éléments en trop sont conservés.</string>
+		</dict>
+	</dict>
+	<key>sync.summary.problems</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@folders@ : rien ne sera supprimé. Premier : %2$@</string>
+		<key>folders</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d dossier n’a pas pu être lu</string>
+			<key>other</key>
+			<string>%d dossiers n’ont pas pu être lus</string>
+		</dict>
+	</dict>
+	<key>sync.report</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@copied@, %2$#@replaced@, %3$#@deleted@ dans la corbeille.</string>
+		<key>copied</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d copié</string>
+			<key>other</key>
+			<string>%d copiés</string>
+		</dict>
+		<key>replaced</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d remplacé</string>
+			<key>other</key>
+			<string>%d remplacés</string>
+		</dict>
+		<key>deleted</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d placé</string>
+			<key>other</key>
+			<string>%d placés</string>
+		</dict>
+	</dict>
+	<key>sync.report.dryRun</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Simulation, rien n’a changé. La synchronisation copierait %1$#@copied@, en remplacerait %2$#@replaced@ et en placerait %3$#@deleted@ dans la corbeille.</string>
+		<key>copied</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément</string>
+			<key>other</key>
+			<string>%d éléments</string>
+		</dict>
+		<key>replaced</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d</string>
+			<key>other</key>
+			<string>%d</string>
+		</dict>
+		<key>deleted</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d</string>
+			<key>other</key>
+			<string>%d</string>
+		</dict>
+	</dict>
+	<key>sync.report.changed</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@items@. Premier : %2$@</string>
+		<key>items</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément a changé depuis la comparaison et n’a pas été touché</string>
+			<key>other</key>
+			<string>%d éléments ont changé depuis la comparaison et n’ont pas été touchés</string>
+		</dict>
+	</dict>
+	<key>sync.delete.title</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Placer %d élément en trop dans la corbeille ?</string>
+			<key>other</key>
+			<string>Placer %d éléments en trop dans la corbeille ?</string>
+		</dict>
+	</dict>
+	<key>sync.delete.more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>et %d autre</string>
+			<key>other</key>
+			<string>et %d autres</string>
+		</dict>
+	</dict>
+	<key>panel.preview.count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément</string>
+			<key>other</key>
+			<string>%d éléments</string>
+		</dict>
+	</dict>
+	<key>panel.preview.countSize</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@items@, %2$@</string>
+		<key>items</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément</string>
+			<key>other</key>
+			<string>%d éléments</string>
+		</dict>
+	</dict>
+	<key>panel.preview.countFilesSize</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@items@, %2$@ de fichiers</string>
+		<key>items</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément</string>
+			<key>other</key>
+			<string>%d éléments</string>
+		</dict>
+	</dict>
+	<key>inspector.itemCount</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément</string>
+			<key>other</key>
+			<string>%d éléments</string>
+		</dict>
+	</dict>
+	<key>photos.copied</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@items@ dans %2$@</string>
+		<key>items</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d copié</string>
+			<key>other</key>
+			<string>%d copiés</string>
+		</dict>
+	</dict>
+	<key>photos.copyFailed</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@items@. Premier problème : %2$@</string>
+		<key>items</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément n’a pas pu être copié</string>
+			<key>other</key>
+			<string>%d éléments n’ont pas pu être copiés</string>
+		</dict>
+	</dict>
+	<key>prefs.export.doneSkipped</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Préférences exportées. %d réglage à la valeur inutilisable a été omis</string>
+			<key>other</key>
+			<string>Préférences exportées. %d réglages aux valeurs inutilisables ont été omis</string>
+		</dict>
+	</dict>
+	<key>prefs.import.confirmDetail</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Le fichier définit %1$#@settings@. Tous les autres reviennent à leur valeur par défaut. Vos réglages actuels sont d’abord enregistrés. Les mots de passe d’archive ne figurent jamais dans un fichier de préférences et restent inchangés.</string>
+		<key>settings</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d réglage</string>
+			<key>other</key>
+			<string>%d réglages</string>
+		</dict>
+	</dict>
+	<key>%@ (%lld more failed)</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$@ (%2$#@more@)</string>
+		<key>more</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld autre en échec</string>
+			<key>other</key>
+			<string>%lld autres en échec</string>
+		</dict>
+	</dict>
+	<key>Expected %lld lines, one per item, but found %lld.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Il faut %1$#@lines@, une par élément, mais il y en a %2$#@found@.</string>
+		<key>lines</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld ligne</string>
+			<key>other</key>
+			<string>%lld lignes</string>
+		</dict>
+		<key>found</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld</string>
+			<key>other</key>
+			<string>%lld</string>
+		</dict>
+	</dict>
+	<key>Expected %lld names, got %lld.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Il faut %1$#@names@, mais il y en a %2$#@found@.</string>
+		<key>names</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld nom</string>
+			<key>other</key>
+			<string>%lld noms</string>
+		</dict>
+		<key>found</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld</string>
+			<key>other</key>
+			<string>%lld</string>
+		</dict>
+	</dict>
+	<key>The rename failed and %lld items could not be restored: %@. First failure: %@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Le renommage a échoué et %1$#@items@ : %2$@. Premier échec : %3$@</string>
+		<key>items</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld élément n’a pas pu être rétabli</string>
+			<key>other</key>
+			<string>%lld éléments n’ont pas pu être rétablis</string>
+		</dict>
+	</dict>
+	<key>Refused to delete items outside the fence (%lld items, first: %@)</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Suppression refusée : des éléments sont hors du dossier autorisé (%1$#@items@, premier : %2$@)</string>
+		<key>items</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld élément</string>
+			<key>other</key>
+			<string>%lld éléments</string>
+		</dict>
+	</dict>
+	<key>Cancelled, but %lld items kept the change, starting with "%@"</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Annulé, mais %1$#@items@ la modification, à commencer par « %2$@ »</string>
+		<key>items</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld élément a gardé</string>
+			<key>other</key>
+			<string>%lld éléments ont gardé</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

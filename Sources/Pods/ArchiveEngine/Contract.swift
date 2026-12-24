@@ -10,25 +10,28 @@ import NSpaceContracts
 // tar gets it on a pipe, see InternalPassword.swift. Other formats refuse a password with a logic error:
 // tar.gz has no encryption, and the system tar cannot decrypt 7z or RAR. An empty password means no password.
 
-public struct ArchiveError: ClassifiedError {
+public struct ArchiveError: ClassifiedError, LocalizedError {
     public let errorClass: ErrorClass
     public let localizedDescription: String
+    /// The same message in English, whatever the app's language: for logs
+    public let technicalDescription: String
+    public var errorDescription: String? { localizedDescription }
     public let path: String?
     /// The archive refused the password, so asking again makes sense
     public let isWrongPassword: Bool
 
-    init(_ cls: ErrorClass, _ message: String, path: String? = nil) {
+    init(_ cls: ErrorClass, _ message: LocalizedStringResource, path: String? = nil, isWrongPassword: Bool = false) {
         self.errorClass = cls
-        self.localizedDescription = message
+        var english = message
+        english.locale = Locale(identifier: "en")
+        self.localizedDescription = String(localized: message)
+        self.technicalDescription = String(localized: english)
         self.path = path
-        self.isWrongPassword = false
+        self.isWrongPassword = isWrongPassword
     }
 
     init(wrongPasswordFor archive: URL) {
-        self.errorClass = .external
-        self.localizedDescription = "Wrong password for \(archive.lastPathComponent)"
-        self.path = archive.path
-        self.isWrongPassword = true
+        self.init(.external, "Wrong password for \(archive.lastPathComponent)", path: archive.path, isWrongPassword: true)
     }
 }
 

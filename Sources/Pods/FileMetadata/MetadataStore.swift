@@ -13,7 +13,7 @@ public actor MetadataStore {
     private var contents = Contents()
     private var loaded = false
     /// Why the file could not be loaded, while it still sits there: it must be moved aside before any write
-    private var unusableFileReason: String?
+    private var unusableFileReason: LocalizedStringResource?
     /// Failure no call could throw to its caller, waiting for takeProblem()
     private var problem: MetadataError?
 
@@ -66,7 +66,7 @@ public actor MetadataStore {
         } catch CocoaError.fileReadNoSuchFile {
             return
         } catch {
-            setAsideUnusableFile(because: error.localizedDescription)
+            setAsideUnusableFile(because: "\(error.localizedDescription)")
             return
         }
         do {
@@ -79,7 +79,7 @@ public actor MetadataStore {
     /// Moves a file that cannot be loaded to `<name>.corrupt-<UUID>`, so that no later write replaces it.
     /// Returns the error while the file stays in place: nothing may be written then, and the next write retries.
     @discardableResult
-    private func setAsideUnusableFile(because reason: String? = nil) -> MetadataError? {
+    private func setAsideUnusableFile(because reason: LocalizedStringResource? = nil) -> MetadataError? {
         guard let reason = reason ?? unusableFileReason else { return nil }
         unusableFileReason = reason
         let kept = fileURL.appendingPathExtension("corrupt-\(UUID().uuidString)")

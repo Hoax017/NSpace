@@ -82,7 +82,7 @@ public actor RenameStore {
         } catch let failure as BatchRenameError {
             problem = failure
         } catch {
-            problem = BatchRenameError(.external, error.localizedDescription)
+            problem = BatchRenameError(.external, "\(error.localizedDescription)")
         }
     }
 }
@@ -90,14 +90,14 @@ public actor RenameStore {
 /// One JSON document on disk: kept aside when unreadable, replaced atomically on save.
 private struct JSONFile<Value: Codable & Sendable>: Sendable {
     let url: URL
-    let label: String
+    let label: LocalizedStringResource
     var value: Value
     var problem: BatchRenameError?
     private var loaded = false
     /// The damaged file is still at `url`: it must move before anything is written
-    private var unusableReason: String?
+    private var unusableReason: LocalizedStringResource?
 
-    init(url: URL, label: String, empty: Value) {
+    init(url: URL, label: LocalizedStringResource, empty: Value) {
         self.url = url; self.label = label; value = empty
     }
 
@@ -110,7 +110,7 @@ private struct JSONFile<Value: Codable & Sendable>: Sendable {
         } catch CocoaError.fileReadNoSuchFile {
             return
         } catch {
-            problem = setAside(because: error.localizedDescription) ?? problem
+            problem = setAside(because: "\(error.localizedDescription)") ?? problem
             return
         }
         do {
@@ -120,7 +120,7 @@ private struct JSONFile<Value: Codable & Sendable>: Sendable {
         }
     }
 
-    private mutating func setAside(because reason: String) -> BatchRenameError? {
+    private mutating func setAside(because reason: LocalizedStringResource) -> BatchRenameError? {
         unusableReason = reason
         let kept = url.appendingPathExtension("corrupt-\(UUID().uuidString)")
         do {

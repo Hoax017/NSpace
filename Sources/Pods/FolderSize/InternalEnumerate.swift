@@ -20,7 +20,7 @@ func directoryAllocatedSize(_ url: URL) throws -> Int64 {
         let cls: ErrorClass = (e.domain == NSCocoaErrorDomain &&
             (e.code == NSFileReadNoPermissionError || e.code == NSFileReadNoSuchFileError))
             ? .external : .transient
-        throw FolderSizeError(cls, e.localizedDescription, underlying: e)
+        throw FolderSizeError(cls, "\(e.localizedDescription)", underlying: e)
     }
 
     if rv.isRegularFile == true {

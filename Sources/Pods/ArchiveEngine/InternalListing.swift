@@ -15,10 +15,10 @@ private let listingByteLimit = 64 << 20
 extension ArchiveEngineNode {
     func listEntries(_ archive: URL) async throws -> [ArchiveEntry] {
         guard FileManager.default.fileExists(atPath: archive.path) else {
-            throw ArchiveError(.external, "Archive not found:\(archive.lastPathComponent)", path: archive.path)
+            throw ArchiveError(.external, "Archive not found: \(archive.lastPathComponent)", path: archive.path)
         }
         guard let format = ArchiveFormat.detect(archive) else {
-            throw ArchiveError(.logic, "Unrecognized archive format:\(archive.lastPathComponent)", path: archive.path)
+            throw ArchiveError(.logic, "Unrecognized archive format: \(archive.lastPathComponent)", path: archive.path)
         }
         switch format {
         case .gzip, .bzip2, .xz:

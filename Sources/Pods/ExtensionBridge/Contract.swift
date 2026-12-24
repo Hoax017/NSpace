@@ -30,11 +30,16 @@ public struct BridgeSnapshot: Codable, Equatable, Sendable {
 public struct BridgeError: ClassifiedError, LocalizedError, Equatable {
     public let errorClass: ErrorClass
     public let localizedDescription: String
+    /// The same message in English, whatever the app's language: for logs
+    public let technicalDescription: String
     public var errorDescription: String? { localizedDescription }
 
-    init(_ cls: ErrorClass, _ message: String) {
+    init(_ cls: ErrorClass, _ message: LocalizedStringResource) {
         errorClass = cls
-        localizedDescription = message
+        var english = message
+        english.locale = Locale(identifier: "en")
+        localizedDescription = String(localized: message)
+        technicalDescription = String(localized: english)
     }
 }
 
@@ -142,7 +147,7 @@ public enum BridgeToken {
         var bytes = [UInt8](repeating: 0, count: byteCount)
         let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
         guard status == errSecSuccess else {
-            throw BridgeError(.transient, "The system random generator failed (\(status)).")
+            throw BridgeError(.transient, "The system random generator failed (\(Int(status))).")
         }
         return bytes.map { String(format: "%02x", $0) }.joined()
     }

@@ -147,9 +147,11 @@ struct ExtensionBundle: Sendable, CustomTestStringConvertible {
 
     @Test(arguments: ExtensionBundle.all)
     func everyStringTheExtensionShowsExists(_ bundle: ExtensionBundle) throws {
-        let table = try #require(NSDictionary(contentsOf: repository.appendingPathComponent("Resources/en.lproj/Localizable.strings")))
+        let english = repository.appendingPathComponent("Resources/en.lproj")
+        let table = try #require(NSDictionary(contentsOf: english.appendingPathComponent("Localizable.strings")))
+        let plurals = try #require(NSDictionary(contentsOf: english.appendingPathComponent("Localizable.stringsdict")))
         let keys = try source(bundle).matches(of: /text\("([a-zA-Z.]+)"\)/).map { String($0.output.1) }
         #expect(!keys.isEmpty)
-        for key in keys { #expect(table[key] != nil, "\(key)") }
+        for key in keys { #expect(table[key] != nil || plurals[key] != nil, "\(key)") }
     }
 }

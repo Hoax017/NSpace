@@ -31,7 +31,9 @@ for EXT_DIR in Support/Extensions/*/; do
   grep -qE "^ +name +0x[0-9a-f]+ $PRINCIPAL\$" <<< "$CLASSES" || fail "$BIN: principal class $PRINCIPAL is not in the executable"
   for LPROJ in Resources/*.lproj; do
     LANG_DIR="$(basename "$LPROJ")"
-    [ -f "$EXT/Contents/Resources/$LANG_DIR/Localizable.strings" ] || fail "$BIN: $LANG_DIR strings missing"
+    for TABLE in Localizable.strings Localizable.stringsdict; do
+      [ -f "$EXT/Contents/Resources/$LANG_DIR/$TABLE" ] || fail "$BIN: $LANG_DIR $TABLE missing"
+    done
   done
   for LPROJ in "$EXT_DIR"*.lproj; do
     [ -d "$LPROJ" ] || continue
@@ -43,7 +45,7 @@ for EXT_DIR in Support/Extensions/*/; do
 done
 # Localizations (L68): every language in Resources lands in the app, and each table parses
 for LPROJ in Resources/*.lproj; do
-  for TABLE in "$LPROJ"/*.strings; do
+  for TABLE in "$LPROJ"/*.strings "$LPROJ"/*.stringsdict; do
     SHIPPED="$APP/Contents/Resources/$(basename "$LPROJ")/$(basename "$TABLE")"
     [ -f "$SHIPPED" ] || { fail "$SHIPPED is missing"; continue; }
     plutil -lint "$SHIPPED" >/dev/null || fail "$SHIPPED does not parse"

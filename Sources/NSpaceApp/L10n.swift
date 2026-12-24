@@ -8,7 +8,8 @@ enum L10n {
         lookup(key, in: .main, fallback: english)
     }
 
-    /// Localization with interpolation (%@/%d format strings must come through here: a value passed directly to t() is swallowed as the comment)
+    /// Localization with interpolation (%@/%d format strings must come through here: a value passed directly to t() is swallowed as the comment).
+    /// A text that counts something lives in Localizable.stringsdict, and the system picks its plural form while formatting.
     static func f(_ key: String, _ args: any CVarArg...) -> String {
         String(format: lookup(key, in: .main, fallback: english), arguments: args)
     }

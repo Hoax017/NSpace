@@ -7,7 +7,7 @@ public final class HiddenRuleStore: HiddenRuleStoring, @unchecked Sendable {
     private let fileURL: URL
     private let lock = NSLock()
     private var current: [HiddenRule] = []
-    private var unusableFileReason: String?
+    private var unusableFileReason: LocalizedStringResource?
     private var problem: HiddenRuleError?
 
     public init(directory: URL) {
@@ -51,7 +51,7 @@ public final class HiddenRuleStore: HiddenRuleStoring, @unchecked Sendable {
         } catch CocoaError.fileReadNoSuchFile {
             return
         } catch {
-            setAside(because: error.localizedDescription)
+            setAside(because: "\(error.localizedDescription)")
             return
         }
         do {
@@ -64,7 +64,7 @@ public final class HiddenRuleStore: HiddenRuleStoring, @unchecked Sendable {
     /// Moves a file that cannot be loaded out of the way, so no later write replaces it.
     /// While it stays in place, nothing may be written: the next write retries.
     @discardableResult
-    private func setAside(because reason: String? = nil) -> HiddenRuleError? {
+    private func setAside(because reason: LocalizedStringResource? = nil) -> HiddenRuleError? {
         guard let reason = reason ?? unusableFileReason else { return nil }
         unusableFileReason = reason
         let kept = fileURL.appendingPathExtension("corrupt-\(UUID().uuidString)")

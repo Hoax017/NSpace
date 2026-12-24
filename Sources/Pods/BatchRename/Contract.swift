@@ -5,14 +5,20 @@ import NSpaceContracts
 // Pure name processing (steps → plan) + an all-or-nothing rename engine + the journal that undoes it.
 // A plan never touches the disk beyond reading it: nothing is renamed until `BatchRenamer.apply`, which refuses a plan with any blocked row.
 
-public struct BatchRenameError: ClassifiedError {
+public struct BatchRenameError: ClassifiedError, LocalizedError {
     public let errorClass: ErrorClass
     public let localizedDescription: String
+    /// The same message in English, whatever the app's language: for logs
+    public let technicalDescription: String
+    public var errorDescription: String? { localizedDescription }
     public let path: String?
 
-    init(_ cls: ErrorClass, _ message: String, path: String? = nil) {
+    init(_ cls: ErrorClass, _ message: LocalizedStringResource, path: String? = nil) {
         self.errorClass = cls
-        self.localizedDescription = message
+        var english = message
+        english.locale = Locale(identifier: "en")
+        self.localizedDescription = String(localized: message)
+        self.technicalDescription = String(localized: english)
         self.path = path
     }
 }

@@ -15,7 +15,7 @@ extension ArchiveEngineNode {
             throw ArchiveError(.logic, "compress requires at least one source")
         }
         for src in spec.sources where !fm.fileExists(atPath: src.path) {
-            throw ArchiveError(.external, "Source not found:\(src.lastPathComponent)", path: src.path)
+            throw ArchiveError(.external, "Source not found: \(src.lastPathComponent)", path: src.path)
         }
         let options = spec.archiveOptions ?? ArchiveOptions()
         let isTarGz = options.format.lowercased() == "tar.gz"
@@ -32,7 +32,7 @@ extension ArchiveEngineNode {
         let outputDir = spec.destination ?? sourcesParent
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: outputDir.path, isDirectory: &isDir), isDir.boolValue else {
-            throw ArchiveError(.external, "Output folder unavailable:\(outputDir.lastPathComponent)", path: outputDir.path)
+            throw ArchiveError(.external, "Output folder unavailable: \(outputDir.lastPathComponent)", path: outputDir.path)
         }
 
         // Archive base name: explicit newName first; single source uses its extensionless name; multiple sources use the first source's parent name (falling back to Archive)
@@ -87,7 +87,7 @@ extension ArchiveEngineNode {
         do {
             try fm.moveItem(at: stagedArchive, to: landed)
         } catch {
-            throw ArchiveError(.external, "Could not save archive:\(error.localizedDescription)", path: landed.path)
+            throw ArchiveError(.external, "Could not save archive: \(error.localizedDescription)", path: landed.path)
         }
         // Progress uses "input bytes processed" as numerator and denominator (Process has no fine granularity, so it reaches 100% after compression); the archive itself is in createdURLs
         context.report(.progress(filesDone: 1, bytesDone: inputBytes, currentPath: landedName))
@@ -107,10 +107,10 @@ extension ArchiveEngineNode {
         // Pre-check: all sources exist and have a recognized format (otherwise logic: the caller should not dispatch unsupported types)
         for src in spec.sources {
             guard fm.fileExists(atPath: src.path) else {
-                throw ArchiveError(.external, "Archive not found:\(src.lastPathComponent)", path: src.path)
+                throw ArchiveError(.external, "Archive not found: \(src.lastPathComponent)", path: src.path)
             }
             guard ArchiveFormat.detect(src) != nil else {
-                throw ArchiveError(.logic, "Unrecognized archive format:\(src.lastPathComponent)", path: src.path)
+                throw ArchiveError(.logic, "Unrecognized archive format: \(src.lastPathComponent)", path: src.path)
             }
         }
 
@@ -136,7 +136,7 @@ extension ArchiveEngineNode {
     private func extractOne(_ archive: URL, options: ArchiveOptions, context: NodeContext) async throws -> [URL] {
         let fm = FileManager.default
         guard let format = ArchiveFormat.detect(archive) else {
-            throw ArchiveError(.logic, "Unrecognized archive format:\(archive.lastPathComponent)", path: archive.path)
+            throw ArchiveError(.logic, "Unrecognized archive format: \(archive.lastPathComponent)", path: archive.path)
         }
         let targetBaseDir = options.extractInto ?? archive.deletingLastPathComponent()
         try Self.makeDir(targetBaseDir)  // extractInto may not exist yet
@@ -201,7 +201,7 @@ extension ArchiveEngineNode {
         let outName = ArchiveFormat.singleStreamOutputName(for: archive)
         let outURL = staging.appendingPathComponent(outName)
         guard fm.createFile(atPath: outURL.path, contents: Data()) else {
-            throw ArchiveError(.external, "Could not create extraction output:\(outName)", path: outURL.path)
+            throw ArchiveError(.external, "Could not create extraction output: \(outName)", path: outURL.path)
         }
         let handle = try FileHandle(forWritingTo: outURL)
         defer { try? handle.close() }
@@ -222,8 +222,8 @@ extension ArchiveEngineNode {
         if Task.isCancelled { throw CancellationError() }
         if result.status != 0 {
             let summary = Self.stderrSummary(result.stderr)
-            let tail = summary.isEmpty ? "exit code\(result.status)" : summary
-            throw ArchiveError(.external, "\(URL(fileURLWithPath: tool).lastPathComponent) failed:\(tail)")
+            let tail: LocalizedStringResource = summary.isEmpty ? "exit code \(Int(result.status))" : "\(summary)"
+            throw ArchiveError(.external, "\(URL(fileURLWithPath: tool).lastPathComponent) failed: \(tail)")
         }
     }
 
@@ -248,7 +248,7 @@ extension ArchiveEngineNode {
 
     static func makeDir(_ url: URL) throws {
         do { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
-        catch { throw ArchiveError(.external, "Could not create folder:\(url.lastPathComponent)", path: url.path) }
+        catch { throw ArchiveError(.external, "Could not create folder: \(url.lastPathComponent)", path: url.path) }
     }
 
     /// Size of one file in bytes (0 on failure)

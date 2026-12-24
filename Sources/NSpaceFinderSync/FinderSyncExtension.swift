@@ -52,7 +52,7 @@ final class NSpaceFinderSync: FIFinderSync {
         case .success(let snapshot):
             paths = snapshot?.stashedPaths ?? []
         case .failure(let error):
-            NSLog("NSpace Finder extension: %@", error.localizedDescription)
+            NSLog("NSpace Finder extension: %@", error.technicalDescription)
             paths = []
         }
         let new = BadgeIndex(paths: paths)
@@ -112,7 +112,7 @@ final class NSpaceFinderSync: FIFinderSync {
             // NSpace has not run yet: opening it publishes the snapshot, and the next try works
             NSWorkspace.shared.openApplication(at: Self.containingApp, configuration: NSWorkspace.OpenConfiguration())
         case .failure(let error):
-            NSLog("NSpace Finder extension: %@", error.localizedDescription)
+            NSLog("NSpace Finder extension: %@", error.technicalDescription)
             NSWorkspace.shared.openApplication(at: Self.containingApp, configuration: NSWorkspace.OpenConfiguration())
         }
     }

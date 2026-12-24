@@ -38,7 +38,7 @@ func makePlan(_ spec: OperationSpec) throws -> TransferPlan {
             return .init(source: src, destination: dir.appendingPathComponent(keepBothName(for: src, in: dir, existsCheck: itemExists)))
         })
     default:
-        throw TransferError(.logic, "TransferNode does not handle\(spec.kind.rawValue)")
+        throw TransferError(.logic, "TransferNode does not handle \(spec.kind.rawValue)")
     }
 }
 
@@ -75,7 +75,7 @@ func preScan(sources: [URL]) throws -> (total: ScanTotals, perSource: [URL: Scan
     let keys: Set<URLResourceKey> = [.isDirectoryKey, .fileSizeKey]
     for src in sources {
         guard let rv = try? src.resourceValues(forKeys: keys) else {
-            throw TransferError(.external, "Cannot access source:\(src.lastPathComponent)", path: src.path)
+            throw TransferError(.external, "Cannot access source: \(src.lastPathComponent)", path: src.path)
         }
         var sub = ScanTotals()
         if rv.isDirectory == true {

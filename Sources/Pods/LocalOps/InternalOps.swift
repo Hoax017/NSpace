@@ -16,10 +16,10 @@ extension LocalOpsNode {
             throw LocalOpsError(.logic, "rename requires a non-empty new name")
         }
         guard !newName.contains("/"), newName != ".", newName != ".." else {
-            throw LocalOpsError(.logic, "Invalid file name:\(newName)")
+            throw LocalOpsError(.logic, "Invalid file name: \(newName)")
         }
         guard fm.fileExists(atPath: src.path) else {
-            throw LocalOpsError(.external, "Source not found:\(src.lastPathComponent)", path: src.path)
+            throw LocalOpsError(.external, "Source not found: \(src.lastPathComponent)", path: src.path)
         }
         let dst = src.deletingLastPathComponent().appendingPathComponent(newName)
         // Same name (case-only changes excepted) is a no-op, avoiding a moveItem self-overwrite error
@@ -28,13 +28,13 @@ extension LocalOpsNode {
                                     duration: Date().timeIntervalSince(started), createdURLs: [src])
         }
         if fm.fileExists(atPath: dst.path) {
-            throw LocalOpsError(.external, "An item with this name already exists:\(newName)", path: dst.path)
+            throw LocalOpsError(.external, "An item with this name already exists: \(newName)", path: dst.path)
         }
         context.report(.scanTotals(files: 1, bytes: 0))
         do {
             try fm.moveItem(at: src, to: dst)
         } catch {
-            throw LocalOpsError(.external, "Rename failed:\(error.localizedDescription)", path: src.path)
+            throw LocalOpsError(.external, "Rename failed: \(error.localizedDescription)", path: src.path)
         }
         context.report(.progress(filesDone: 1, bytesDone: 0, currentPath: dst.path))
         return OperationReceipt(id: context.operationID, filesDone: 1, bytesDone: 0,
@@ -51,7 +51,7 @@ extension LocalOpsNode {
         }
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue else {
-            throw LocalOpsError(.external, "Destination folder unavailable:\(dir.lastPathComponent)", path: dir.path)
+            throw LocalOpsError(.external, "Destination folder unavailable: \(dir.lastPathComponent)", path: dir.path)
         }
         let raw = (spec.newName?.isEmpty == false) ? spec.newName! : defaultBase
         // With contents (⌘V pastes as a new file) the name carries an extension, so it must be split before deduping:
@@ -73,13 +73,13 @@ extension LocalOpsNode {
                 try fm.createDirectory(at: url, withIntermediateDirectories: false)
             } else {
                 guard fm.createFile(atPath: url.path, contents: spec.contents ?? Data()) else {
-                    throw LocalOpsError(.external, "Could not create file:\(name)", path: url.path)
+                    throw LocalOpsError(.external, "Could not create file: \(name)", path: url.path)
                 }
             }
         } catch let e as LocalOpsError {
             throw e
         } catch {
-            throw LocalOpsError(.external, "Could not create item:\(error.localizedDescription)", path: url.path)
+            throw LocalOpsError(.external, "Could not create item: \(error.localizedDescription)", path: url.path)
         }
         context.report(.progress(filesDone: 1, bytesDone: bytes, currentPath: url.path))
         return OperationReceipt(id: context.operationID, filesDone: 1, bytesDone: bytes,
@@ -104,7 +104,7 @@ extension LocalOpsNode {
         for src in spec.sources {
             guard fm.fileExists(atPath: src.path) else {
                 failures.append(OperationFailure(url: src, errorClass: .external,
-                                                 message: "Source not found:\(src.lastPathComponent)"))
+                                                 message: String(localized: "Source not found: \(src.lastPathComponent)")))
                 continue
             }
             var resulting: NSURL?
@@ -112,7 +112,7 @@ extension LocalOpsNode {
                 try fm.trashItem(at: src, resultingItemURL: &resulting)
             } catch {
                 failures.append(OperationFailure(url: src, errorClass: .external,
-                                                 message: "Could not move to Trash:\(error.localizedDescription)"))
+                                                 message: String(localized: "Could not move to Trash: \(error.localizedDescription)")))
                 continue
             }
             // If the Trash location is unknown, fall back to the original name (undo can still try the original path)
@@ -123,7 +123,7 @@ extension LocalOpsNode {
         }
         // Nothing done at all = a real failure; it must not be dressed up as "partial success"
         if pairs.isEmpty, let first = failures.first {
-            throw LocalOpsError(first.errorClass, first.message, path: first.url.path)
+            throw LocalOpsError(first.errorClass, "\(first.message)", path: first.url.path)
         }
         return OperationReceipt(id: context.operationID, filesDone: done, bytesDone: 0,
                                 duration: Date().timeIntervalSince(started),

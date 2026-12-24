@@ -7,13 +7,19 @@ import NSpaceContracts
 // newFile/trash); adding a "gone for good" branch to its switch trades convenience today for fear of touching it tomorrow.
 // The blast radius of permanent deletion is on another scale from other local operations; it deserves its own boundary, guards and proofs.
 
-public struct EraserError: ClassifiedError {
+public struct EraserError: ClassifiedError, LocalizedError {
     public let errorClass: ErrorClass
     public let localizedDescription: String
+    /// The same message in English, whatever the app's language: for logs
+    public let technicalDescription: String
+    public var errorDescription: String? { localizedDescription }
 
-    init(_ cls: ErrorClass, _ message: String) {
+    init(_ cls: ErrorClass, _ message: LocalizedStringResource) {
         self.errorClass = cls
-        self.localizedDescription = message
+        var english = message
+        english.locale = Locale(identifier: "en")
+        self.localizedDescription = String(localized: message)
+        self.technicalDescription = String(localized: english)
     }
 }
 

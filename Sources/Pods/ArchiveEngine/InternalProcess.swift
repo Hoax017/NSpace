@@ -57,7 +57,7 @@ extension ArchiveEngineNode {
                  stdoutTo: FileHandle? = nil, captureStdout: Int? = nil,
                  utf8Locale: Bool = false) async throws -> ProcessResult {
         guard FileManager.default.isExecutableFile(atPath: toolPath) else {
-            throw ArchiveError(.external, "System tool missing:\(toolPath)", path: toolPath)
+            throw ArchiveError(.external, "System tool missing: \(toolPath)", path: toolPath)
         }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: toolPath)
@@ -89,7 +89,7 @@ extension ArchiveEngineNode {
                     try? errPipe.fileHandleForWriting.close()   // ends the drain; the child never started
                     try? outPipe?.fileHandleForWriting.close()
                     cont.resume(throwing: ArchiveError(.external,
-                        "Could not launch tool\(toolPath): \(error.localizedDescription)", path: toolPath))
+                        "Could not launch tool \(toolPath): \(error.localizedDescription)", path: toolPath))
                 }
             }
         } onCancel: {

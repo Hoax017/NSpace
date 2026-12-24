@@ -21,7 +21,7 @@ func scanDirectory(_ request: ReadRequest) throws -> [FileItem] {
         let cls: ErrorClass = (e.domain == NSCocoaErrorDomain &&
             (e.code == NSFileReadNoPermissionError || e.code == NSFileReadNoSuchFileError))
             ? .external : .transient
-        throw DirectoryReadError(cls, e.localizedDescription, underlying: e)
+        throw DirectoryReadError(cls, "\(e.localizedDescription)", underlying: e)
     }
 
     var items: [FileItem] = []

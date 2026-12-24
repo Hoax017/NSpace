@@ -12,7 +12,7 @@ public struct EraserNode: OperationNode {
     public func execute(_ spec: OperationSpec, context: NodeContext) async throws -> OperationReceipt {
         let started = Date()
         guard spec.kind == .delete else {
-            throw EraserError(.logic, "EraserNode does not handle\(spec.kind.rawValue)")
+            throw EraserError(.logic, "EraserNode does not handle \(spec.kind.rawValue)")
         }
         guard !spec.sources.isEmpty else {
             throw EraserError(.logic, "delete requires at least one source")
@@ -39,12 +39,12 @@ public struct EraserNode: OperationNode {
                 context.report(.progress(filesDone: done, bytesDone: 0, currentPath: src.path))
             } catch {
                 failures.append(OperationFailure(url: src, errorClass: .external,
-                                                 message: "Could not permanently delete:\(error.localizedDescription)"))
+                                                 message: String(localized: "Could not permanently delete: \(error.localizedDescription)")))
             }
         }
         // Nothing deleted at all = a real failure
         if done == 0, let first = failures.first {
-            throw EraserError(first.errorClass, first.message)
+            throw EraserError(first.errorClass, "\(first.message)")
         }
         return OperationReceipt(id: context.operationID, filesDone: done, bytesDone: 0,
                                 duration: Date().timeIntervalSince(started), failures: failures)

@@ -101,7 +101,7 @@ func hashStream(_ files: [URL], algorithms: Set<HashAlgorithm>) -> AsyncThrowing
                 do { sizes[url] = try fileSize(url) } catch let failure as FileHashError {
                     failures[url] = failure
                 } catch {
-                    failures[url] = FileHashError(.external, error.localizedDescription, path: url.path)
+                    failures[url] = FileHashError(.external, "\(error.localizedDescription)", path: url.path)
                 }
             }
             let bytesTotal = sizes.values.reduce(0, +)

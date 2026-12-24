@@ -11,7 +11,7 @@ public actor FrecencyStore {
     /// Capacity cap: over the cap, evict the lowest-scoring batch (prevents unbounded growth; far from reached in daily use)
     private let maxEntries: Int
     /// Why the file at fileURL could not be loaded, while it still sits there: it must be moved aside before any write
-    private var unusableFileReason: String?
+    private var unusableFileReason: LocalizedStringResource?
     /// Failure no call could throw to its caller, waiting for takeProblem()
     private var problem: FrecencyError?
 
@@ -97,7 +97,7 @@ public actor FrecencyStore {
         } catch CocoaError.fileReadNoSuchFile {
             return
         } catch {
-            setAsideUnusableFile(because: error.localizedDescription)
+            setAsideUnusableFile(because: "\(error.localizedDescription)")
             return
         }
         do {
@@ -110,7 +110,7 @@ public actor FrecencyStore {
     /// Moves a file that cannot be loaded to `<name>.corrupt-<UUID>` so that no later write replaces it.
     /// Returns the error while the file stays in place: nothing may be written then, and the next write retries.
     @discardableResult
-    private func setAsideUnusableFile(because reason: String? = nil) -> FrecencyError? {
+    private func setAsideUnusableFile(because reason: LocalizedStringResource? = nil) -> FrecencyError? {
         guard let reason = reason ?? unusableFileReason else { return nil }
         unusableFileReason = reason
         let kept = fileURL.appendingPathExtension("corrupt-\(UUID().uuidString)")
