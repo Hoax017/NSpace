@@ -1950,7 +1950,7 @@ enum UISelfTest {
             // ③ programmatically fire the middle collapse menu item → pane path really jumps to that level
             if let menu, !menu.items.isEmpty,
                let mid = Optional(menu.items[menu.items.count / 2]),
-               let targetURL = mid.representedObject as? URL {
+               let targetURL = (mid.representedObject as? FileLocation)?.localURL {
                 _ = mid.target?.perform(mid.action, with: mid)
                 try? await Task.sleep(for: .milliseconds(350))
                 record(samePath(pane.activeTab.browser.current, targetURL),
