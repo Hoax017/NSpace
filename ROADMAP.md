@@ -308,7 +308,7 @@ Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L
   - [ ] V3c: wiring in the app. Waits for V2f
 - [x] **V4** (M) Keychain credential store and connection manager UI
   - [x] V4a and V4b: credential store, saved connections, trusted keys, manager window
-  - [x] V4c: password and trust dialogs, server addresses in the address field, "copy address", a warning and a mark for connections without encryption, Connect in the manager and the sidebar. Tested with in-memory servers only, until phase 3 brings a protocol
+  - [x] V4c: password and trust dialogs, server addresses in the address field, "copy address", a warning and a mark for connections without encryption, Connect in the manager and the sidebar. Tested with in-memory servers, and the SFTP pod against a private sshd
   - A protocol adds one line to `Sources/NSpaceApp/RemoteProviders.swift`, and Connect, the sidebar, the address field and saved tabs follow. `ConnectionCenter` makes one provider per connection. Providers that know a home folder implement `locate`
   - Connections pod: `ConnectionLibrary` (connections and their secrets), `TrustStore` (SSH host keys and TLS exceptions), `SSHConfig`, `ConnectionAddress`. Providers get them through `SavedCredentialSource` and `SavedServerTrust`; the password and trust dialogs, the address field and "copy address" are still to do, with the first protocol. Connect stays off until phase 3 brings a protocol
 - [ ] **V5** (M) Remote listing cache, offline state and reconnect
@@ -328,9 +328,9 @@ Each provider is its own pod and can run in parallel. Depends on V7. Dependency 
 
 - [ ] **P1** (L) SFTP, through the system's `/usr/bin/ssh`. Decided on 2026-12-24
   - [x] Pod `SFTP`: the provider. It passes the conformance suite against macOS's own `sftp-server`, with and without OpenSSH's extensions. Hostile, silent and dying servers are scripted, and ssh is tested against a private sshd on the loopback address. See 3.10 of `docs/design/virtual-file-system.md`
-  - [ ] Wiring: a connection opens it, with the password and trust dialogs (V4c)
+  - [x] Wiring: a connection opens it, with the password and trust dialogs, and one-time codes (V4c)
   - [ ] Tried against real servers: another SSH server than OpenSSH, a NAS, a slow line
-  - [ ] One-time codes and security keys, which need a question the contract does not have
+  - [ ] Security keys (their PIN and touch), which need a question the contract does not have
 - [ ] **P2** (M) FTP and FTPS
 - [ ] **P3** (M) WebDAV
 - [ ] **P4** (M) SMB, mounted by macOS: connect, save and reconnect a share, no SMB client of our own. Decided on 2026-12-24
@@ -390,7 +390,7 @@ Things only a person can judge in the running app. Use `~/nspace-test` files onl
 - [ ] Switch between list, icons and columns with items selected, and go up a folder: the selection and the folder you came from stay selected
 - [ ] Get Info, Select by Pattern and Hide on local files: same as before
 - [ ] Restart with tabs, panes and a second window open, detach a tab to a new window, and drop a file on the stash and out again: titles, the icon in the title bar and the sidebar selection follow as before
-- [ ] When a protocol is there (phase 3), open a folder on a server: gated menu entries are gray, a pause of the pointer shows the reason, and VoiceOver reads it. Space, Delete, a double click and a drop show it as a message
+- [ ] Open a folder on a server: gated menu entries are gray, a pause of the pointer shows the reason, and VoiceOver reads it. Space, Delete, a double click and a drop show it as a message
 
 ### Drag and drop
 
@@ -672,9 +672,9 @@ Switch NSpace alone to French: System Settings > General > Language & Region > A
 - [ ] VoiceOver reads folders, connections, every field of the sheet, a problem when Save refuses, and why Connect is off
 - [ ] In the sidebar, Connections lists them after the bookmarks and iCloud. A kind without a protocol is gray, and a pause of the pointer says why. The context menu copies the address, which has no user name, and opens the settings. The group can be dragged elsewhere and stays there after a relaunch
 - [ ] The sheet of an FTP connection, or of WebDAV without HTTPS, warns that it is not encrypted. A second connection with the same server and user is pointed out
-- [ ] Type `gopher://x`, then `sftp://me:secret@host/`, in the address field (Cmd-L): the first is refused in place. The second asks to move the password to the Keychain once SFTP is there, and the password is gone from the field either way
+- [ ] Type `gopher://x`, then `sftp://me:secret@host/`, in the address field (Cmd-L): the first is refused in place. The second asks to move the password to the Keychain and the password is gone from the field either way
 
-With the first protocol (phase 3):
+With SFTP, and the other protocols once they are there:
 
 - [ ] Connect from the manager, the sidebar and the address field: progress shows, Esc or Cancel stops it, and the pane opens at the initial path. The window title and the first part of the path show the connection's name
 - [ ] First contact with an SSH server: the fingerprint matches `ssh-keygen -lf` on the server. Return and Esc refuse. After accepting, it is not asked again
@@ -690,7 +690,9 @@ With the first protocol (phase 3):
 
 - [ ] Connect with a password to a server that is not in `~/.ssh/known_hosts`: the fingerprint is shown once, and `known_hosts` does not change
 - [ ] Connect to a server that only `~/.ssh/config` describes, with a key in the agent, and through a `ProxyJump`
-- [ ] A server with a changed key is refused, with the reason
+- [ ] A server whose key differs from `~/.ssh/known_hosts` is refused. The dialog names the file and line, has only Close, and the file does not change
+- [ ] A server that asks for a one-time code: the dialog quotes its question, has no box to save it, and asks again after a wrong one
+- [ ] Type a password without saving it, turn Wi-Fi off and on, and reload the folder: it is not asked again. After Disconnect it is
 - [ ] Turn off Wi-Fi during a copy: it ends with an error within a minute, and Activity Monitor shows no `ssh` of NSpace left
 - [ ] List a folder of 10,000 files on a distant server: the list comes in seconds
 
