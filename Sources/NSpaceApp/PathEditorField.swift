@@ -1,20 +1,23 @@
 import AppKit
+import NSpaceContracts
 import PathComplete
 
 /// Path editor: opened by ⌘L/clicking blank space; completes as you type (PathComplete pod); Enter navigates, Esc cancels
 @MainActor
 final class PathEditorField: NSTextField, NSTextFieldDelegate {
     /// Destination is a directory -> enter it
-    var onCommit: ((URL) -> Void)?
+    var onCommit: ((FileLocation) -> Void)?
     /// Destination is a file, or a package such as .app/.bundle ("a directory on disk, one thing to the user") -> go to the parent and select it (Finder semantics)
-    var onRevealFile: ((URL) -> Void)?
+    var onRevealFile: ((FileLocation) -> Void)?
     var onCancel: (() -> Void)?
     /// Reset on focus loss (cleared by delete, clicked elsewhere, switched away from the app): the breadcrumb shows the current directory again, never leaving a blank
     var onReset: (() -> Void)?
     /// In-place text feedback for invalid paths (no alerts: spec craftsmanship invariant)
     var onInvalid: ((String) -> Void)?
-    /// Base for resolving relative paths = the current browsing directory (the process CWD means nothing to a file manager)
-    var baseDirectory: (() -> URL)?
+    /// Base for resolving relative paths = the current browsing directory (the process CWD means nothing to a file manager).
+    /// On a server it also decides what "/" means: a path typed there never names a file of this Mac.
+    var baseLocation: (() -> FileLocation)?
+    private var remoteBase: RemoteLocation? { baseLocation?().remote }
 
     private let completer: any PathCompleting = PathCompleter()
     private var completing = false
@@ -121,7 +124,7 @@ final class PathEditorField: NSTextField, NSTextFieldDelegate {
 
     /// Resolves the destination of the current input. Pure disk reads with no side effects, so self-tests can assert on it directly.
     func resolve(_ raw: String) -> Resolution {
-        Self.resolve(raw, base: baseDirectory?())
+        Self.resolve(raw, base: baseLocation?().localURL)
     }
 
     /// Pure resolution independent of instance state (**must be callable off the main thread**: stat on a dead network volume / automount point
@@ -148,6 +151,52 @@ final class PathEditorField: NSTextField, NSTextFieldDelegate {
             return .directory(url)
         }
         return .notFound
+    }
+
+    // MARK: Paths typed while a server is shown
+
+    enum RemoteResolution: Equatable {
+        case empty
+        case folder(FileLocation)
+        case item(FileLocation)
+        case failed(String)
+    }
+
+    /// The place a typed path names on the connection of `folder`. nil when a part of it cannot be a name.
+    nonisolated static func remotePlace(_ text: String, from folder: RemoteLocation) -> RemoteLocation? {
+        // Split as bytes: "/" followed by a combining accent is one character
+        let bytes = text.utf8
+        var place = bytes.first == UInt8(ascii: "/") ? RemoteLocation(connection: folder.connection) : folder
+        for part in bytes.split(separator: UInt8(ascii: "/")) {
+            switch String(decoding: part, as: UTF8.self) {
+            case ".": continue
+            case "..": place = place.parent ?? place
+            case let text:
+                guard let name = RemoteName(text) else { return nil }
+                place = place.appending(name)
+            }
+        }
+        return place
+    }
+
+    /// Asks the server what the path is, which also gives the location its ids
+    nonisolated static func resolve(_ raw: String, from folder: RemoteLocation,
+                                    _ fileSystems: any FileSystemResolving) async -> RemoteResolution {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return .empty }
+        guard let place = remotePlace(text, from: folder) else { return .failed(L10n.t("addressbar.error.notFound")) }
+        do {
+            let entry = try await fileSystems.provider(for: .remote(place)).stat(.remote(place))
+            return entry.kind == .folder ? .folder(entry.location) : .item(entry.location)
+        } catch let error as FileSystemError {
+            return switch error.code {
+            case .notFound: .failed(L10n.t("addressbar.error.notFound"))
+            case .permissionDenied: .failed(L10n.t("addressbar.error.denied"))
+            default: .failed(error.localizedDescription)
+            }
+        } catch {
+            return .failed(error.localizedDescription)
+        }
     }
 
     /// Case normalization. APFS/HFS+ are case-insensitive by default: the user's casing may differ from disk, and using it verbatim makes the breadcrumb show
@@ -209,7 +258,8 @@ final class PathEditorField: NSTextField, NSTextFieldDelegate {
         // I-30 contract check: complete must fire after controlTextDidChange returns (otherwise the first-key popup is swallowed)
         uiTestCompletionWasDeferred = !inTextDidChange
         // Complete on the whole line (the system default splits by word; paths need whole-line semantics)
-        let full = completer.complete(stringValue)
+        // The completer knows the folders of this Mac only
+        let full = remoteBase == nil ? completer.complete(stringValue) : []
         uiTestLastCompletionCount = full.count
         // The PathComplete contract returns **complete absolute paths**, but AppKit writes a candidate back only to charRange (the last word).
         // Returned as is, accepting a candidate yields junk like /Users/me//Users/me/Downloads/, and the next Enter always shakes.
@@ -250,7 +300,12 @@ final class PathEditorField: NSTextField, NSTextFieldDelegate {
     private func submit() {
         guard !resolving else { return }          // repeated Enter does not stack resolutions
         let raw = stringValue
-        let base = baseDirectory?()
+        // A file URL says by itself that it means this Mac
+        if let folder = remoteBase, !raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("file://") {
+            submit(raw, from: folder)
+            return
+        }
+        let base = baseLocation?().localURL
         resolving = true
         Task { [weak self] in
             let result = await Task.detached(priority: .userInitiated) {
@@ -262,17 +317,33 @@ final class PathEditorField: NSTextField, NSTextFieldDelegate {
             guard !self.isHidden, self.stringValue == raw else { return }
             switch result {
             case .empty:                 self.onCancel?()
-            case .directory(let url):    self.onCommit?(url)
-            case .file(let url):         self.onRevealFile?(url)
+            case .directory(let url):    self.onCommit?(FileLocation(onThisMac: url))
+            case .file(let url):         self.onRevealFile?(FileLocation(onThisMac: url))
             case .unreadable:            self.reject(L10n.t("addressbar.error.denied"))
             case .notFound:              self.reject(L10n.t("addressbar.error.notFound"))
             }
         }
     }
 
+    private func submit(_ raw: String, from folder: RemoteLocation) {
+        resolving = true
+        Task { [weak self] in
+            let result = await Self.resolve(raw, from: folder, Engines.fileSystems)
+            guard let self else { return }
+            self.resolving = false
+            guard !self.isHidden, self.stringValue == raw else { return }
+            switch result {
+            case .empty:                self.onCancel?()
+            case .folder(let location): self.onCommit?(location)
+            case .item(let location):   self.onRevealFile?(location)
+            case .failed(let message):  self.reject(message)
+            }
+        }
+    }
+
     /// Tab completion: a single candidate is filled in; several complete to the longest common prefix; no progress means a beep (ambiguous, let the user type more).
     private func completeToCommonPrefix() {
-        let candidates = completer.complete(stringValue)
+        let candidates = remoteBase == nil ? completer.complete(stringValue) : []
         guard !candidates.isEmpty else { NSSound.beep(); return }
         let target = candidates.count == 1 ? candidates[0] : Self.longestCommonPrefix(candidates)
         let current = stringValue as NSString
@@ -307,7 +378,7 @@ final class PathEditorField: NSTextField, NSTextFieldDelegate {
     @discardableResult
     func acceptDrop(from pasteboard: NSPasteboard) -> Bool {
         guard let url = fileURL(on: pasteboard) else { return false }
-        beginEditing(with: url.path)   // fill in and select all: press Return to go, or keep editing
+        beginEditing(with: remoteBase == nil ? url.path : url.absoluteString)   // fill in and select all: press Return to go, or keep editing
         return true
     }
 

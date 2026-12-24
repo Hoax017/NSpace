@@ -1,4 +1,5 @@
 import AppKit
+import NSpaceContracts
 
 /// Breadcrumb address bar (custom drawn, not NSPathControl: needs chevron subfolder popups and later per-segment drag and drop)
 /// I-37 adaptive width: no horizontal scrolling; instead it reflows live with the pane width:
@@ -8,7 +9,7 @@ import AppKit
 /// Layout on a 4pt scale; clicking blank space or ⌘L switches to the path editor (PathEditorField)
 @MainActor
 final class BreadcrumbBar: NSView {
-    var onNavigate: ((URL) -> Void)?
+    var onNavigate: ((FileLocation) -> Void)?
     var onBeginEditing: (() -> Void)?
     /// File drop intent on a segment, passed up: (urls, target ancestor directory, ⌥ force copy) -> Pane -> coordinator
     var onDropFiles: ((_ urls: [URL], _ target: URL, _ forceCopy: Bool) -> Void)?
@@ -34,7 +35,7 @@ final class BreadcrumbBar: NSView {
 
     /// Full model of one path level: segment button + the drill-down chevron after it
     private struct Level {
-        let url: URL
+        let location: FileLocation
         let fullTitle: String
         let button: SegmentButton
         let chevron: ChevronButton
@@ -42,7 +43,9 @@ final class BreadcrumbBar: NSView {
     private var levels: [Level] = []
     private let ellipsis = EllipsisButton()
 
-    private(set) var url: URL = FileManager.default.homeDirectoryForCurrentUser
+    private(set) var location = FileLocation(onThisMac: FileManager.default.homeDirectoryForCurrentUser)
+    /// For self-tests, which run on this Mac
+    var url: URL { location.urlOnThisMac }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -55,8 +58,8 @@ final class BreadcrumbBar: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("UI is built in code; no xib") }
 
-    func setURL(_ url: URL) {
-        self.url = url
+    func setLocation(_ location: FileLocation) {
+        self.location = location
         rebuildLevels()
         needsLayout = true
     }
@@ -68,32 +71,42 @@ final class BreadcrumbBar: NSView {
 
     // MARK: Segment model construction (on URL change)
 
+    /// Every level from the root down to the location itself
+    static func ancestry(of location: FileLocation) -> [FileLocation] {
+        if let remote = location.remote {
+            return (0...remote.components.count).map {
+                .remote(RemoteLocation(connection: remote.connection, components: Array(remote.components.prefix($0))))
+            }
+        }
+        // Build forward from path components (never loop upward with deletingLastPathComponent:
+        // macOS returns "/.." for "/", which does not equal itself, causing an infinite loop and memory blowup)
+        var cursor = URL(fileURLWithPath: "/")
+        var levels = [FileLocation(onThisMac: cursor)]
+        for part in location.urlOnThisMac.standardizedFileURL.path.split(separator: "/") {
+            cursor.appendPathComponent(String(part))
+            levels.append(FileLocation(onThisMac: cursor))
+        }
+        return levels
+    }
+
     private func rebuildLevels() {
         for lvl in levels { lvl.button.removeFromSuperview(); lvl.chevron.removeFromSuperview() }
         levels.removeAll()
 
-        // Build forward from path components (never loop upward with deletingLastPathComponent:
-        // macOS returns "/.." for "/", which does not equal itself, causing an infinite loop and memory blowup)
-        var components: [URL] = [URL(fileURLWithPath: "/")]
-        var cursor = URL(fileURLWithPath: "/")
-        for part in url.standardizedFileURL.path.split(separator: "/") {
-            cursor.appendPathComponent(String(part))
-            components.append(cursor)
-        }
-
-        for (index, segURL) in components.enumerated() {
-            let full = index == 0 ? "/" : segURL.lastPathComponent
+        for level in Self.ancestry(of: location) {
+            // The root of a connection has no name of its own: the connection's name goes there with the connections (V4c)
+            let full = level.displayName ?? "—"
             let display = Self.truncatedMiddle(full, max: Self.maxSegmentChars)
-            let button = SegmentButton(displayTitle: display, fullTitle: full, url: segURL)
-            button.onClick = { [weak self] in self?.onNavigate?(segURL) }
+            let button = SegmentButton(displayTitle: display, fullTitle: full, location: level)
+            button.onClick = { [weak self] in self?.onNavigate?(level) }
             button.onDropFiles = { [weak self] urls, target, forceCopy in
                 self?.onDropFiles?(urls, target, forceCopy)
             }
-            let chevron = ChevronButton(parentURL: segURL)
+            let chevron = ChevronButton(parent: level)
             chevron.onPick = { [weak self] child in self?.onNavigate?(child) }
             addSubview(button)
             addSubview(chevron)
-            levels.append(Level(url: segURL, fullTitle: full, button: button, chevron: chevron))
+            levels.append(Level(location: level, fullTitle: full, button: button, chevron: chevron))
         }
     }
 
@@ -112,11 +125,11 @@ final class BreadcrumbBar: NSView {
     /// Right edge of content from the last layout (for the self-test "no overflow" assertion: should be ≤ bounds.width)
     private(set) var lastContentRight: CGFloat = 0
     /// Middle levels collapsed in the last layout (for the "…" menu and self-tests; excludes the root and visible trailing segments)
-    private(set) var collapsedURLs: [URL] = []
+    private(set) var collapsed: [FileLocation] = []
 
     override func layout() {
         super.layout()
-        guard !levels.isEmpty else { lastContentRight = 0; collapsedURLs = []; return }
+        guard !levels.isEmpty else { lastContentRight = 0; collapsed = []; return }
 
         let h = bounds.height
         let leftInset = Self.edgeInset
@@ -135,7 +148,7 @@ final class BreadcrumbBar: NSView {
         // Everything fits -> lay out in sequence and hide "…"
         if fullWidth <= avail {
             ellipsis.isHidden = true
-            collapsedURLs = []
+            collapsed = []
             var x = leftInset
             for i in 0..<n {
                 place(levels[i].button, at: &x, width: segW(i), height: h)
@@ -189,21 +202,21 @@ final class BreadcrumbBar: NSView {
         }
 
         let seedFits = rootCost + ellW + levelW(n - 1) <= avail
-        var collapsed: [URL] = []
+        var hidden: [FileLocation] = []
 
         if seedFits {
             _ = placeClamped(levels[0].button, desired: segW(0))
             levels[0].button.isHidden = false
             _ = placeClamped(levels[0].chevron, desired: chevW)
             levels[0].chevron.isHidden = false
-            collapsed = (1..<tailStart).map { levels[$0].url }
+            hidden = (1..<tailStart).map { levels[$0].location }
         } else {
             // Even the root does not fit: it goes into the collapsed menu (root included, still reachable)
-            collapsed = (0..<max(1, n - 1)).map { levels[$0].url }
+            hidden = (0..<max(1, n - 1)).map { levels[$0].location }
         }
 
-        collapsedURLs = collapsed
-        ellipsis.collapsedURLs = collapsed
+        collapsed = hidden
+        ellipsis.collapsed = hidden
         // When even "…" does not fit it must really be hidden: otherwise a "visible but unplaced" stale frame remains,
         // which is both a ghost hit area and makes uiTestHasEllipsis lie
         ellipsis.isHidden = !placeClamped(ellipsis, desired: ellW)
@@ -238,7 +251,7 @@ final class BreadcrumbBar: NSView {
     /// Whether the "…" collapsed segment exists
     var uiTestHasEllipsis: Bool { !ellipsis.isHidden }
     /// URLs of the collapsed middle levels (source of the "…" menu)
-    var uiTestCollapsedURLs: [URL] { collapsedURLs }
+    var uiTestCollapsedURLs: [URL] { collapsed.map(\.urlOnThisMac) }
     /// Really builds the "…" menu (same builder as the click popup); returns nil with nothing collapsed
     func uiTestEllipsisMenu() -> NSMenu? {
         guard !ellipsis.isHidden else { return nil }
@@ -275,12 +288,12 @@ final class BreadcrumbBar: NSView {
         guard let sp = superview,
               let b = hitTest(convert(p, to: sp)) as? SegmentButton else { return nil }
         _ = b.target?.perform(b.action, with: b)
-        return b.url
+        return b.location.urlOnThisMac
     }
 
     /// (URL, frame) of the visible segments (bar local coordinates)
     var uiTestVisibleSegments: [(url: URL, frame: NSRect)] {
-        levels.filter { !$0.button.isHidden }.map { ($0.url, $0.button.frame) }
+        levels.filter { !$0.button.isHidden }.map { ($0.location.urlOnThisMac, $0.button.frame) }
     }
     /// Frames of the visible chevrons (bar local coordinates)
     var uiTestVisibleChevronFrames: [NSRect] {
@@ -297,13 +310,13 @@ final class BreadcrumbBar: NSView {
 /// Path segment button: click to navigate + file drop target (dragging files onto a segment = dropping into that ancestor directory)
 @MainActor
 private final class SegmentButton: NSButton {
-    let url: URL
+    let location: FileLocation
     var onClick: (() -> Void)?
     /// Drop callback: (urls, this segment's directory, ⌥ force copy)
     var onDropFiles: ((_ urls: [URL], _ target: URL, _ forceCopy: Bool) -> Void)?
 
-    init(displayTitle: String, fullTitle: String, url: URL) {
-        self.url = url
+    init(displayTitle: String, fullTitle: String, location: FileLocation) {
+        self.location = location
         super.init(frame: .zero)
         self.title = displayTitle
         self.toolTip = fullTitle          // I-37: the full name goes in the toolTip (hover a truncated segment to see it)
@@ -342,7 +355,8 @@ private final class SegmentButton: NSButton {
     // MARK: Drop target (same semantics as the list: move within a volume, copy across volumes, ⌥ copies)
 
     private func dragOperation(_ info: any NSDraggingInfo) -> NSDragOperation {
-        guard let urls = info.draggingPasteboard.readObjects(
+        // Dropping onto a server comes with its transfers (V3c)
+        guard let url = location.localURL, let urls = info.draggingPasteboard.readObjects(
                 forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
               !urls.isEmpty else { return [] }
         // Reject dropping a directory into itself or a descendant
@@ -389,7 +403,7 @@ private final class SegmentButton: NSButton {
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
         setDropHighlight(false)
-        guard let urls = sender.draggingPasteboard.readObjects(
+        guard let url = location.localURL, let urls = sender.draggingPasteboard.readObjects(
                 forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
               !urls.isEmpty else { return false }
         onDropFiles?(urls, url, sender.draggingSourceOperationMask == .copy)
@@ -400,12 +414,14 @@ private final class SegmentButton: NSButton {
 /// Arrow between segments: click to pop up that level's subfolder menu (built lazily)
 @MainActor
 private final class ChevronButton: NSButton {
-    let parentURL: URL
-    var onPick: ((URL) -> Void)?
+    let parent: FileLocation
+    var onPick: ((FileLocation) -> Void)?
 
-    init(parentURL: URL) {
-        self.parentURL = parentURL
+    init(parent: FileLocation) {
+        self.parent = parent
         super.init(frame: .zero)
+        // Read on the main thread while the menu waits, which only a disk is quick enough for. On a server it is a plain separator.
+        isEnabled = parent.localURL != nil
         title = ""
         image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: L10n.t("addressbar.subfolders"))
         symbolConfiguration = .init(pointSize: 9, weight: .semibold)
@@ -419,6 +435,7 @@ private final class ChevronButton: NSButton {
     required init?(coder: NSCoder) { fatalError("UI is built in code; no xib") }
 
     @objc private func showMenu() {
+        guard let parentURL = parent.localURL else { return }
         let menu = NSMenu()
         let fm = FileManager.default
         let children = (try? fm.contentsOfDirectory(at: parentURL,
@@ -435,7 +452,7 @@ private final class ChevronButton: NSButton {
         for dir in dirs {
             let item = menu.addItem(withTitle: dir.lastPathComponent, action: #selector(pick(_:)), keyEquivalent: "")
             item.target = self
-            item.representedObject = dir
+            item.representedObject = FileLocation(onThisMac: dir)
             item.image = NSWorkspace.shared.icon(for: .folder)
             item.image?.size = NSSize(width: 14, height: 14)
         }
@@ -443,8 +460,8 @@ private final class ChevronButton: NSButton {
     }
 
     @objc private func pick(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
-        onPick?(url)
+        guard let location = sender.representedObject as? FileLocation else { return }
+        onPick?(location)
     }
 }
 
@@ -452,8 +469,8 @@ private final class ChevronButton: NSButton {
 /// Guarantees "deep levels are always reachable": however narrow the pane, all ancestors are in this menu.
 @MainActor
 private final class EllipsisButton: NSButton {
-    var onPick: ((URL) -> Void)?
-    var collapsedURLs: [URL] = []
+    var onPick: ((FileLocation) -> Void)?
+    var collapsed: [FileLocation] = []
 
     init() {
         super.init(frame: .zero)
@@ -485,13 +502,13 @@ private final class EllipsisButton: NSButton {
     /// Builds the collapsed levels menu (shared by the click popup and self-tests): in path order, indented by depth; picking an item navigates.
     func buildMenu() -> NSMenu {
         let menu = NSMenu()
-        if collapsedURLs.isEmpty {
+        if collapsed.isEmpty {
             let item = menu.addItem(withTitle: L10n.t("addressbar.noSubfolders"), action: nil, keyEquivalent: "")
             item.isEnabled = false
             return menu
         }
-        for (i, dir) in collapsedURLs.enumerated() {
-            let item = menu.addItem(withTitle: dir.lastPathComponent,
+        for (i, dir) in collapsed.enumerated() {
+            let item = menu.addItem(withTitle: dir.displayName ?? "—",
                                     action: #selector(pick(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = dir
@@ -507,7 +524,7 @@ private final class EllipsisButton: NSButton {
     }
 
     @objc private func pick(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
-        onPick?(url)
+        guard let location = sender.representedObject as? FileLocation else { return }
+        onPick?(location)
     }
 }

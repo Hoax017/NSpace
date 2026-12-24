@@ -3,6 +3,7 @@ import CoreGraphics
 import NSpaceContracts
 import NSpaceKernel
 import DirectoryReader
+import LocalFiles
 import Transfer
 import DirectoryWatch
 import FolderSize
@@ -79,7 +80,7 @@ func runList(_ args: [String]) async {
     }
     guard let dir else { usage() }
 
-    let reader = DirectoryReader()
+    let reader = DirectoryReader(fileSystems: LocalFiles())
     do {
         let t0 = Date()
         let snap = try await reader.load(ReadRequest(directory: dir, includeHidden: hidden, sort: sort))

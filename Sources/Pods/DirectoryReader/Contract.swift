@@ -1,17 +1,22 @@
 import Foundation
 import NSpaceContracts
 
-// DirectoryReader pod's sole public contract surface (Axiom 3): directory URL → immutable DirectorySnapshot
+// DirectoryReader pod's sole public contract surface (Axiom 3): folder location → immutable DirectorySnapshot.
+// It reads through the file system contract, so it does not know whether the folder is on this Mac.
 
 public struct ReadRequest: Sendable {
-    public let directory: URL
+    public let location: FileLocation
     public let includeHidden: Bool
     public let sort: SortSpec
 
-    public init(directory: URL, includeHidden: Bool = false, sort: SortSpec = SortSpec()) {
-        self.directory = directory
+    public init(location: FileLocation, includeHidden: Bool = false, sort: SortSpec = SortSpec()) {
+        self.location = location
         self.includeHidden = includeHidden
         self.sort = sort
+    }
+
+    public init(directory: URL, includeHidden: Bool = false, sort: SortSpec = SortSpec()) {
+        self.init(location: FileLocation(onThisMac: directory), includeHidden: includeHidden, sort: sort)
     }
 }
 

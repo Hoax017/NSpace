@@ -23,11 +23,11 @@ enum LockPath {
         return "/" + missing.reversed().joined(separator: "/")
     }
 
-    /// Every folder above the path, nearest first
+    /// Every folder above the path, nearest first. Searched as bytes: "/" and a combining accent after it are one character.
     static func ancestors(of key: String) -> [String] {
         var result: [String] = []
         var rest = Substring(key)
-        while let slash = rest.lastIndex(of: "/") {
+        while let slash = rest.utf8.lastIndex(of: UInt8(ascii: "/")) {
             rest = rest[..<slash]
             result.append(rest.isEmpty ? "/" : String(rest))
         }

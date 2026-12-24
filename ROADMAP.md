@@ -296,6 +296,12 @@ Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L
 
 - [x] **V1** (XL) Design note: a file system provider contract covering list, stat, read, write, move, delete, watch, cancellation and capability flags. See `docs/design/virtual-file-system.md`, which also splits V2 to V7 into steps
 - [ ] **V2** (L) Move local file access behind the contract, with no behaviour change
+  - [x] V2a `LocalFiles`, the provider for this Mac
+  - [x] V2b `FileItem` and `DirectorySnapshot` carry a location, and DirectoryReader reads through the contract
+  - [x] V2c Navigation and saved state use locations
+  - [ ] V2d Operations, conflicts, trash and history use locations
+  - [ ] V2e Local-only features are disabled, with a reason, away from this Mac
+  - [ ] V2f `FileItem.url` is gone, and connections may open
 - [ ] **V3** (L) Streaming transfers between any two providers
   - [x] V3a: pod `RemoteTransfer`, one file at a time, and moves that keep the original until its copy is confirmed. Tested against the in-memory servers only
   - [x] V3b: moves and copies done by the server itself, small files side by side
@@ -358,6 +364,14 @@ Things only a person can judge in the running app. Use `~/nspace-test` files onl
 - [ ] Try to copy a folder into itself: it is refused with a clear message
 - [ ] Move a file to another volume: the source goes only after the copy finishes
 - [ ] Move a tagged folder to another volume: its tag, dates and permissions stay
+
+### Files read through the file system layer (V2)
+
+- [ ] Start with a session, bookmarks and stash from the previous version: windows, tabs, sidebar and shelf come back as they were
+- [ ] Back, forward, up, the history menu and every breadcrumb menu lead where they did before
+- [ ] Type a path in the address bar: a folder opens, a file is selected in its folder, and a wrong path shows a message
+- [ ] Open a folder without permission: the message is the same as before
+- [ ] Open a folder with many thousands of items: it appears as fast as before
 
 ### Drag and drop
 

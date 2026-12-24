@@ -3,7 +3,8 @@ import Foundation
 // MARK: - Directory projection (read-only projection of the file system, BG-5)
 
 public struct FileItem: Sendable, Hashable {
-    public let url: URL
+    public let location: FileLocation
+    /// For the screen: `location` is what addresses the item
     public let name: String
     public let isDirectory: Bool
     public let isPackage: Bool
@@ -21,24 +22,54 @@ public struct FileItem: Sendable, Hashable {
     public init(url: URL, name: String, isDirectory: Bool, isPackage: Bool,
                 isSymlink: Bool, isHidden: Bool, size: Int64?,
                 modified: Date?, created: Date?, added: Date? = nil, contentTypeID: String?) {
-        self.url = url; self.name = name
+        self.init(location: FileLocation(onThisMac: url), name: name, isDirectory: isDirectory, isPackage: isPackage,
+                  isSymlink: isSymlink, isHidden: isHidden, size: size, modified: modified, created: created,
+                  added: added, contentTypeID: contentTypeID)
+    }
+
+    public init(_ entry: FileEntry) {
+        let isSymlink = if case .symlink = entry.kind { true } else { false }
+        // `displayName` would standardize every path of a large folder first
+        self.init(location: entry.location, name: entry.location.localURL?.lastPathComponent ?? entry.location.displayName ?? "",
+                  isDirectory: entry.kind == .folder, isPackage: entry.isPackage, isSymlink: isSymlink,
+                  isHidden: entry.isHidden, size: entry.size, modified: entry.modified, created: entry.created,
+                  added: entry.added, contentTypeID: entry.contentTypeID)
+    }
+
+    public init(location: FileLocation, name: String, isDirectory: Bool, isPackage: Bool,
+                isSymlink: Bool, isHidden: Bool, size: Int64?,
+                modified: Date?, created: Date?, added: Date? = nil, contentTypeID: String?) {
+        self.location = location; self.name = name
         self.isDirectory = isDirectory; self.isPackage = isPackage
         self.isSymlink = isSymlink; self.isHidden = isHidden
         self.size = size; self.modified = modified; self.created = created
         self.added = added
         self.contentTypeID = contentTypeID
     }
+
+    /// Goes in V2f. See `FileLocation.urlOnThisMac`.
+    public var url: URL { location.urlOnThisMac }
 }
 
 public struct DirectorySnapshot: Sendable {
-    public let directory: URL
+    public let location: FileLocation
     /// Generation token: stale slow-load results must not overwrite a newer navigation (spec 3.2)
     public let generation: UInt64
     public let items: [FileItem]
+    /// Items the provider left out because of their name. Always 0 on this Mac.
+    public let unsafeNames: Int
+
+    public init(location: FileLocation, generation: UInt64, items: [FileItem], unsafeNames: Int = 0) {
+        self.location = location; self.generation = generation; self.items = items
+        self.unsafeNames = unsafeNames
+    }
 
     public init(directory: URL, generation: UInt64, items: [FileItem]) {
-        self.directory = directory; self.generation = generation; self.items = items
+        self.init(location: FileLocation(onThisMac: directory), generation: generation, items: items)
     }
+
+    /// Goes in V2f. See `FileLocation.urlOnThisMac`.
+    public var directory: URL { location.urlOnThisMac }
 }
 
 public struct SortSpec: Sendable, Hashable, Codable {

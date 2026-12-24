@@ -2,6 +2,7 @@ import Foundation
 import NSpaceContracts
 import DirectoryReader
 import DirectoryWatch
+import LocalFiles
 import FolderSize
 import IconThumb
 import FileMetadata
@@ -10,10 +11,17 @@ import FileInspector
 /// App-wide shared engine instances (constructed once, injected globally): FolderSize's concurrency limit (=2) and cache apply globally,
 /// and IconThumb's LRU thumbnail cache is reused across panes and tabs. Both are Sendable, so static storage is safe.
 enum Engines {
+    /// Finds the file system of a location. This Mac only, until connections exist (V4).
+    static let fileSystems: any FileSystemResolving = LocalFiles()
     static let folderSize = FolderSize()
     static let iconThumb = IconThumb()
     static let metadata = FileMetadata()
     static let inspector = FileInspector()
+}
+
+extension DirectoryReader {
+    /// A reader for a pane or a column, on the app's own file systems
+    init() { self.init(fileSystems: Engines.fileSystems) }
 }
 
 /// Glue for one pane's content: subscribes to the DirectoryReader projection, holds the snapshot, and uses generations to block stale overwrites (spec 3.2).
@@ -31,7 +39,8 @@ final class DirectoryViewModel {
     /// Directory mtime at the moment of suspension; compared on resume, reloading only if changed, otherwise no work
     private var suspendedMTime: Date?
 
-    private(set) var directory: URL
+    private(set) var location: FileLocation
+    var directory: URL { location.urlOnThisMac }
     private(set) var items: [FileItem] = []
     private(set) var isLoading = false
 
@@ -113,8 +122,10 @@ final class DirectoryViewModel {
     private var lastAppliedGeneration: UInt64 = 0
     private var loadTask: Task<Void, Never>?
 
-    init(directory: URL) {
-        self.directory = directory
+    convenience init(directory: URL) { self.init(location: FileLocation(onThisMac: directory)) }
+
+    init(location: FileLocation) {
+        self.location = location
         colorObserver = NotificationCenter.default.addObserver(
             forName: .nspaceFileColorsChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.metadataHandlers.forEach { $0() } }
@@ -125,8 +136,10 @@ final class DirectoryViewModel {
         }
     }
 
-    func navigate(to url: URL) {
-        directory = url
+    func navigate(to url: URL) { navigate(to: FileLocation(onThisMac: url)) }
+
+    func navigate(to target: FileLocation) {
+        location = target
         tagFilter = []
         metadata = [:]
         lastAppliedGeneration = 0  // Reset the generation baseline for the new directory
@@ -138,7 +151,7 @@ final class DirectoryViewModel {
         if watcher == nil { startWatching() }  // Start watching on first load (loadView → reload)
         loadTask?.cancel()
         isLoading = true
-        let request = ReadRequest(directory: directory, includeHidden: includeHidden, sort: sort)
+        let request = ReadRequest(location: location, includeHidden: includeHidden, sort: sort)
         let needsTagsFirst = tagsShapeList
         loadTask = Task { [weak self, reader] in
             do {
@@ -146,7 +159,7 @@ final class DirectoryViewModel {
                 let tags = needsTagsFirst ? try await Engines.metadata.read(snap.items.map(\.url)) : nil
                 guard let self, !Task.isCancelled else { return }
                 guard snap.generation > self.lastAppliedGeneration,
-                      snap.directory == self.directory else { return }
+                      snap.location == self.location else { return }
                 self.lastAppliedGeneration = snap.generation
                 if let tags { self.metadata = tags }
                 self.items = self.arranged(snap.items, metadata: self.metadata)

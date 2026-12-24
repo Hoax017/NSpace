@@ -118,12 +118,13 @@ Rejected: escaping, as in "a%2Fb". It needs decoding in the right place every ti
 
 | Need | Contract |
 |---|---|
-| List | `list(folder, after: cursor)` returns a page. The caller pulls, so it can stop, show the first page early, and repeat one page. `listAll` fails rather than return a part |
+| List | `list(folder, after: cursor)` returns a page. The caller pulls, so it can stop, show the first page early, and repeat one page. `listing(of:)` reads every page, counts the names left out, and fails rather than return some of the pages. `listAll` is its entries alone |
 | Stat | `stat`, about the link and not its target |
 | Read | `read(range:expecting:)` gives a `FileReader`, pulled in chunks. Fails with `.changed` rather than mix two versions |
 | Write | `write(options:)` gives a `FileWriter`: `write`, then `commit` or `abort`. Nothing shows under the final name before `commit` |
 | Replace | `WriteDisposition`: `.createNew` by default, or `.replace(expecting: version)`. A folder is never replaced |
 | Folder, link | `createFolder`, `createSymlink` |
+| Date | `setModificationDate`, behind `.settableDates` |
 | Move, copy | `move` and `copy` inside one provider, without the content passing through this Mac |
 | Delete | `delete(recursively:expecting:)`. Without `recursively` a folder that is not empty is refused, even where the server would empty it |
 | Trash | `trash` and `restore` |
@@ -134,7 +135,8 @@ Reasons for the less obvious choices:
 
 - **Pulled readers and writers, not `AsyncThrowingStream`.** Such a stream buffers without limit by default: a fast server in front of a slow disk would fill the memory.
 - **Staging belongs to the provider.** S3 has multipart uploads, Drive has upload sessions, SFTP needs a temporary name and a rename. Only the provider knows which one leaves nothing half-written. Staged names begin with `.nspace-partial-`.
-- **Never write in place.** Where the server has no atomic replace (FTP), the provider uploads to a temporary name, then deletes, then renames. The name is missing for a moment, which the absence of `.atomicReplace` announces. If the last step fails, the new content stays under its temporary name and the error gives that location.
+- **Never write in place.** Where the server has no atomic replace (FTP), the provider uploads to a temporary name, then deletes, then renames. The name is missing for a moment, which the absence of `.atomicReplace` announces. If the last step fails, the new content stays under its temporary name and the error gives that location, with `effect == .unknown`. It is then the only copy, so `abort` does not remove it: it throws with the same location, and the transfer reports a leftover.
+- **A folder is dated after it is filled.** Adding an item changes the date of its folder on most systems, so a date given to `createFolder` would be lost at once. `setModificationDate` is called last, children before parents.
 - **`capabilities(at:)` takes a location and is async.** An SFTP server tells its extensions after connecting, and two shares or two local volumes can differ. Menus use the value cached with the listing.
 - **An option set for features, not a protocol per feature.** Features depend on the server and are known at run time, so casting to a protocol cannot tell them.
 - **Polling is not in the provider.** Listing again and comparing is the same for everyone, so V5 does it once.
@@ -195,6 +197,7 @@ A stream of bytes loses clones, extended attributes, Finder tags, ACLs and resou
 | No `move` | Copy, check, then delete the source. On S3 renaming a folder is that for each object, so it shows progress and can be cancelled. The source is deleted with `expecting` |
 | No `realFolders` | A pane whose folder disappeared shows an empty folder, not an error |
 | No `conditionalWrite` | Looked at just before the commit. A small window stays open, and this note is where that is admitted |
+| No `settableDates` | Folders show the date of the copy |
 | No `modificationDate` | The date is the upload time. The transfer says so once |
 | Links | Copied as links only if the target supports them, the link is relative, and it stays inside the copied folder. Anything else is reported as not copied, and a move then keeps the source |
 
@@ -203,7 +206,7 @@ A stream of bytes loses clones, extended attributes, Finder tags, ACLs and resou
 - Links on the server can lead two paths to one item. Asking the server for every claim is too slow, so locks do not see it. The versions and `.createNew` still protect the data.
 - Two connections to one account are two providers. V4 warns when the same host and user are saved twice.
 
-`LockPath.ancestors` searches for the character `/`. A name that begins with a combining accent joins with it into another character and would be missed (found by reading, not reproduced). V2 changes the search to bytes, with a test.
+`LockPath.ancestors` searched for the character `/`. A name that begins with a combining accent joins with it into another character and was missed, so a job on a folder did not wait for one inside such a name. V2 searches bytes, with a test.
 
 ### 3.8 Cache and staleness
 

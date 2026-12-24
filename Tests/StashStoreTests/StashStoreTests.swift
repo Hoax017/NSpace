@@ -1,4 +1,5 @@
 import Testing
+import NSpaceContracts
 import NSpaceTestSupport
 import Foundation
 import StashStore
@@ -171,5 +172,53 @@ private func keptFiles(_ dir: URL, _ name: String) throws -> [URL] {
         let store = StashStore(directory: dir)
         #expect(await store.all().isEmpty)
         #expect(await store.takeProblem() == nil)
+    }
+}
+
+/// Items on a server, both ways between versions
+@Suite struct StashLocationTests {
+    /// What the versions before locations read and wrote
+    private struct OldItem: Codable {
+        let id: UUID
+        let bookmarkData: Data
+    }
+
+    private let server = FileLocation.remote(RemoteLocation(connection: ConnectionID(), components: [.init(name: RemoteName("www")!)]))
+
+    @Test func bothKindsComeBackAndAnOlderVersionReadsThem() async throws {
+        let dir = try FaultFixture.tempDir("nspace-stash-location")
+        defer { FaultFixture.remove(dir) }
+        let folder = dir.appendingPathComponent("folder")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let store = StashStore(directory: dir)
+        _ = try await store.add(locations: [server, server])
+        _ = try await store.add(locations: [FileLocation(onThisMac: folder)])
+
+        let again = StashStore(directory: dir)
+        let items = await again.all()
+        #expect(items.map(again.location(of:)) == [server, FileLocation(onThisMac: folder)])
+        #expect(again.resolve(items[0]) == nil)
+
+        let data = try Data(contentsOf: dir.appendingPathComponent("stash.json"))
+        let old = try JSONDecoder().decode([OldItem].self, from: data)
+        #expect(old.map(\.id) == items.map(\.id))
+        #expect(old[0].bookmarkData.isEmpty)
+        #expect(old[1].bookmarkData == items[1].bookmarkData)
+        // Only the item on the server carries the new key
+        #expect(String(decoding: data, as: UTF8.self).components(separatedBy: "\"location\"").count == 2)
+    }
+
+    @Test func anOldFileLoadsAndAnUnreadableLocationCostsNothingElse() async throws {
+        let dir = try FaultFixture.tempDir("nspace-stash-location")
+        defer { FaultFixture.remove(dir) }
+        let saved = try dir.bookmarkData().base64EncodedString()
+        let first = #"{"id": "\#(UUID().uuidString)", "bookmarkData": "\#(saved)"}"#
+        let second = #"{"id": "\#(UUID().uuidString)", "bookmarkData": "", "location": {"later": 1}}"#
+        try Data("[\(first), \(second)]".utf8).write(to: dir.appendingPathComponent("stash.json"))
+        let store = StashStore(directory: dir)
+        let items = await store.all()
+        #expect(items.count == 2)
+        #expect(store.resolve(items[0])?.standardizedFileURL.resolvingSymlinksInPath() == dir.standardizedFileURL.resolvingSymlinksInPath())
+        #expect(store.location(of: items[1]) == nil)
     }
 }
