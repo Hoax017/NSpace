@@ -296,8 +296,20 @@ Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L
 
 - [x] **V1** (XL) Design note: a file system provider contract covering list, stat, read, write, move, delete, watch, cancellation and capability flags. See `docs/design/virtual-file-system.md`, which also splits V2 to V7 into steps
 - [ ] **V2** (L) Move local file access behind the contract, with no behaviour change
+  - [x] V2a `LocalFiles`, the provider for this Mac
+  - [x] V2b `FileItem` and `DirectorySnapshot` carry a location, and DirectoryReader reads through the contract
+  - [x] V2c Navigation and saved state use locations
+  - [ ] V2d Operations, conflicts, trash and history use locations
+  - [ ] V2e Local-only features are disabled, with a reason, away from this Mac
+  - [ ] V2f `FileItem.url` is gone, and connections may open
 - [ ] **V3** (L) Streaming transfers between any two providers
+  - [x] V3a: pod `RemoteTransfer`, one file at a time, and moves that keep the original until its copy is confirmed. Tested against the in-memory servers only
+  - [x] V3b: moves and copies done by the server itself, small files side by side
+  - [ ] V3c: wiring in the app. Waits for V2f
 - [ ] **V4** (M) Keychain credential store and connection manager UI
+  - [x] V4a and V4b: credential store, saved connections, trusted keys, manager window
+  - [ ] V4c: password and trust dialogs, address field, "copy address", warning for unencrypted FTP and HTTP. Waits for V2f
+  - Connections pod: `ConnectionLibrary` (connections and their secrets), `TrustStore` (SSH host keys and TLS exceptions, no UI yet), `SSHConfig`, `ConnectionAddress`. Providers get them through `SavedCredentialSource` and `SavedServerTrust`; the password and trust dialogs, the address field and "copy address" are still to do, with the first protocol. Connect stays off until phase 3 brings a protocol
 - [ ] **V5** (M) Remote listing cache, offline state and reconnect
   - [x] V5a: pod `RemoteSession`, a provider around another one, with the cache, repeated reads, polling, and the state of the connection
   - [ ] V5b: age and offline mark in the pane, disabled commands, Reconnect. After V4c
@@ -359,6 +371,14 @@ Things only a person can judge in the running app. Use `~/nspace-test` files onl
 - [ ] Try to copy a folder into itself: it is refused with a clear message
 - [ ] Move a file to another volume: the source goes only after the copy finishes
 - [ ] Move a tagged folder to another volume: its tag, dates and permissions stay
+
+### Files read through the file system layer (V2)
+
+- [ ] Start with a session, bookmarks and stash from the previous version: windows, tabs, sidebar and shelf come back as they were
+- [ ] Back, forward, up, the history menu and every breadcrumb menu lead where they did before
+- [ ] Type a path in the address bar: a folder opens, a file is selected in its folder, and a wrong path shows a message
+- [ ] Open a folder without permission: the message is the same as before
+- [ ] Open a folder with many thousands of items: it appears as fast as before
 
 ### Drag and drop
 
@@ -625,6 +645,19 @@ Switch NSpace alone to French: System Settings > General > Language & Region > A
 - [ ] Counts read right in both languages: select one item, then two (status bar), copy one item, open an empty folder ("0 élément", "0 items")
 - [ ] Errors read in French: rename an item to a name already taken, open an archive with a wrong password, and copy into a folder without permission. The part macOS supplies follows the app's language too
 - [ ] VoiceOver reads the French labels with a French voice
+
+### Connections (V4)
+
+- [ ] Go > Connections… opens the window. Connect is off, and the text under it says why. The window and every kind of the sheet read well in light and dark mode, in English and French, with nothing cut off
+- [ ] For S3 the sheet asks for the access key ID (kept in `connections.json`, like a user name), the secret access key and the session token (both in the Keychain)
+- [ ] Add an SFTP connection with a made-up password, quit, relaunch: it is back in its folder, and Keychain Access has an item named NSpace connection. `connections.json` in Application Support/NSpace does not hold the password
+- [ ] Edit it: the password field says one is saved without showing it. Saving without typing keeps it, Forget deletes the Keychain item
+- [ ] Duplicate, then delete the original: the copy keeps its password. Delete asks first, Return cancels, and the Keychain item goes too
+- [ ] After a rebuild, duplicating raises the Keychain prompt. Deny it: NSpace says so and offers a copy without passwords. The app stays usable while the prompt is up
+- [ ] Lock the login Keychain in Keychain Access, then save a password: NSpace reports it and the sheet stays open
+- [ ] More > Import from SSH Config… lists the hosts and asks before it adds anything. A second import finds nothing new
+- [ ] Keyboard only: arrows, Return to edit, Delete to delete, Option-Up and Option-Down to reorder, Tab through the whole sheet, Esc to cancel
+- [ ] VoiceOver reads folders, connections, every field of the sheet, a problem when Save refuses, and why Connect is off
 
 ### Overall feel
 

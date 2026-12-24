@@ -487,6 +487,11 @@ public actor RemoteSession: FileSystemProvider {
         return try await changing(link) { try await base.createSymlink(link, target: target) }
     }
 
+    public func setModificationDate(_ date: Date, of item: FileLocation) async throws -> FileEntry {
+        let base = base
+        return try await changing(item) { try await base.setModificationDate(date, of: item) }
+    }
+
     public func move(_ item: FileLocation, to target: FileLocation, disposition: WriteDisposition) async throws -> FileEntry {
         let base = base
         return try await changing(item, target) { try await base.move(item, to: target, disposition: disposition) }

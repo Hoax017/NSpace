@@ -667,8 +667,8 @@ extension MainWindowController: TopDeckDelegate {
     }
 
     func deckHistory(forward: Bool) -> [URL] {
-        let b = grid.activePane.activeTab.browser
-        return forward ? b.forwardHistory : b.backHistory
+        let pane = grid.activePane
+        return forward ? pane.forwardHistory : pane.backHistory
     }
 
     func deckJumpHistory(forward: Bool, index: Int) {

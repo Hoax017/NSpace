@@ -91,6 +91,13 @@ private func job(_ priority: SchedulerPriority = .normal, reads: [String] = [], 
         #expect(conflict(PathClaims(writes: [url("/a/Report")]), PathClaims(writes: [url("/A/report")])))
     }
 
+    /// "/" and a combining accent after it make one character, which is not "/"
+    @Test func aNameStartingWithAnAccentDoesNotHideAConflict() {
+        let inside = PathClaims(writes: [url("/a/\u{301}b/c")])
+        #expect(conflict(PathClaims(writes: [url("/a/\u{301}b")]), inside))
+        #expect(conflict(PathClaims(writes: [url("/a")]), inside))
+    }
+
     @Test func aLinkDoesNotHideAConflict() throws {
         let dir = try FaultFixture.tempDir("nspace-scheduler")
         defer { FaultFixture.remove(dir) }

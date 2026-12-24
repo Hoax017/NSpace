@@ -2,15 +2,19 @@
 import PackageDescription
 
 // Pod list: adding a capability = append a name here + create a Sources/Pods/<name>/ directory (the single explicit point of BG-11 incremental addition)
-let pods: [String] = ["DirectoryReader", "Transfer", "PathComplete", "DirectoryWatch", "FolderSize", "IconThumb", "LocalOps", "VolumeInfo", "BookmarkStore", "SessionStore", "StashStore", "SearchEngine", "ArchiveEngine", "Frecency", "Eraser", "TrashLedger", "FileMetadata", "BatchRename", "FileHash", "ImageConvert", "Scheduler", "OperationHistory", "FolderSync", "FileTemplates", "ArchivePasswords", "SidePanel", "FileInspector", "ViewStyles", "HiddenRules", "KeyboardSelection", "PhotoLibrary", "TabNavigation", "QuickLocations", "QuickLauncher", "SidebarColors", "TabDrag", "DragShake", "ContextMenuLayout", "PreferencesTransfer", "WindowRules"]
+let pods: [String] = ["DirectoryReader", "Transfer", "PathComplete", "DirectoryWatch", "FolderSize", "IconThumb", "LocalOps", "VolumeInfo", "BookmarkStore", "SessionStore", "StashStore", "SearchEngine", "ArchiveEngine", "Frecency", "Eraser", "TrashLedger", "FileMetadata", "BatchRename", "FileHash", "ImageConvert", "Scheduler", "OperationHistory", "FolderSync", "FileTemplates", "ArchivePasswords", "SidePanel", "FileInspector", "ViewStyles", "HiddenRules", "KeyboardSelection", "PhotoLibrary", "TabNavigation", "QuickLocations", "QuickLauncher", "SidebarColors", "TabDrag", "DragShake", "ContextMenuLayout", "PreferencesTransfer", "WindowRules", "RemoteTransfer"]
     + ["ExtensionBridge", "ScriptSupport", "ServiceRequests"]   // Lane 7: system integration
     + ["RemoteSession", "RemoteEdits"]   // Phase 2: remote file systems
+    + ["Connections"]   // Phase 2: virtual file system
+    + ["LocalFiles"]   // V2: this Mac behind the file system contract
 
 let podTargets: [Target] = pods.map {
     .target(name: $0, dependencies: ["NSpaceContracts"], path: "Sources/Pods/\($0)")
 }
+/// Pods whose tests need another pod to stand in for the app: DirectoryReader is given a file system, and reads this Mac's
+let podTestExtras: [String: [Target.Dependency]] = ["DirectoryReader": ["LocalFiles"]]
 let podTestTargets: [Target] = pods.map {
-    .testTarget(name: "\($0)Tests", dependencies: [.target(name: $0), "NSpaceContracts", "NSpaceTestSupport"])
+    .testTarget(name: "\($0)Tests", dependencies: [.target(name: $0), "NSpaceContracts", "NSpaceTestSupport"] + (podTestExtras[$0] ?? []))
 }
 let podDeps: [Target.Dependency] = pods.map { .target(name: $0) }
 

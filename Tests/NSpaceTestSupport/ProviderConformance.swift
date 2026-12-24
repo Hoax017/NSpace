@@ -91,6 +91,7 @@ public enum ProviderConformance {
         .init(name: "replace notices another edit", check: replaceNoticesAnotherEdit),
         .init(name: "a folder is never replaced", check: aFolderIsNeverReplaced),
         .init(name: "the date is kept when promised", check: theDateIsKeptWhenPromised),
+        .init(name: "an item can be dated when promised", check: anItemCanBeDatedWhenPromised),
         .init(name: "createFolder makes one new folder", check: createFolderMakesOneNewFolder),
         .init(name: "a missing parent is not made up", check: aMissingParentIsNotMadeUp),
         .init(name: "pages add up to the folder", check: pagesAddUpToTheFolder),
@@ -409,6 +410,24 @@ extension ProviderConformance {
             // FAT and some servers count in steps of two seconds
             try require(found.map { abs($0.timeIntervalSince(date)) <= 2 } == true, "expected \(date), found \(String(describing: found))")
         }
+    }
+
+    static func anItemCanBeDatedWhenPromised(_ s: ConformanceSubject) async throws {
+        let date = Date(timeIntervalSince1970: 1_500_000_000)
+        let file = try await s.save("text", to: s.at("a")).location
+        let folder = try await s.provider.createFolder(s.at("docs")).location
+        guard s.has(.settableDates) else {
+            try await expect(.unsupported, "setting a date") { _ = try await s.provider.setModificationDate(date, of: file) }
+            return
+        }
+        for item in [file, folder] {
+            let entry = try await s.provider.setModificationDate(date, of: item)
+            for found in [entry.modified, try await s.provider.stat(item).modified] {
+                try require(found.map { abs($0.timeIntervalSince(date)) <= 2 } == true, "expected \(date), found \(String(describing: found))")
+            }
+        }
+        try await s.requireText("text", in: file, "the dated file")
+        try await expect(.notFound, "dating a missing item") { _ = try await s.provider.setModificationDate(date, of: s.at("missing")) }
     }
 
     // MARK: Folders

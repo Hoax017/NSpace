@@ -46,7 +46,22 @@ public actor BookmarkStore {
                         relativeTo: nil, bookmarkDataIsStale: &stale)
     }
 
+    /// Where a bookmark leads, on this Mac or on a server. nil if a target on this Mac was deleted; a server is not asked.
+    public nonisolated func location(of item: BookmarkItem) -> FileLocation? {
+        item.location ?? resolve(item).map(FileLocation.init(onThisMac:))
+    }
+
     // MARK: Mutations (all serialized through this actor + atomic persistence)
+
+    @discardableResult
+    public func add(_ location: FileLocation, name: String? = nil) async throws -> BookmarkItem {
+        guard let remote = location.remote else { return try await add(location.urlOnThisMac, name: name) }
+        await ensureLoaded()
+        let item = BookmarkItem(name: name ?? location.displayName ?? "/", remote: remote)
+        items.append(item)
+        try persist()
+        return item
+    }
 
     @discardableResult
     public func add(_ url: URL, name: String? = nil) async throws -> BookmarkItem {

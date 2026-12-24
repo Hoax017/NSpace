@@ -147,6 +147,10 @@ private actor FlawedProvider: FileSystemProvider {
         return flaw == .forgetsToClean ? LitteringWriter(base: writer, system: base) : writer
     }
 
+    func setModificationDate(_ date: Date, of item: FileLocation) async throws -> FileEntry {
+        try await base.setModificationDate(date, of: item)
+    }
+
     func createFolder(_ folder: FileLocation) async throws -> FileEntry { try await base.createFolder(folder) }
 
     func createSymlink(_ link: FileLocation, target: String) async throws -> FileEntry {

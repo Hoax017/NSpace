@@ -37,24 +37,42 @@ public actor StashStore {
                         relativeTo: nil, bookmarkDataIsStale: &stale)
     }
 
+    /// Where an item is, on this Mac or on a server. nil if a target on this Mac was deleted; a server is not asked.
+    public nonisolated func location(of item: StashItem) -> FileLocation? {
+        item.location ?? resolve(item).map(FileLocation.init(onThisMac:))
+    }
+
     // MARK: Mutations (all serialized through this actor + atomic persistence)
 
     /// Batch add (dedups by path: already stashed paths are silently skipped); returns the items actually added
     @discardableResult
     public func add(_ urls: [URL]) async throws -> [StashItem] {
+        try await add(locations: urls.map { url in
+            guard url.isFileURL else {
+                let reason = CocoaError(.fileReadUnsupportedScheme).localizedDescription
+                throw StashError(.external, "Could not stash \"\(url.lastPathComponent)\": \(reason)")
+            }
+            return FileLocation(onThisMac: url)
+        })
+    }
+
+    @discardableResult
+    public func add(locations: [FileLocation]) async throws -> [StashItem] {
         await ensureLoaded()
-        var seen = Set(items.compactMap { resolve($0)?.standardizedFileURL.path })
+        var seen = Set(items.compactMap(location(of:)))
         var added: [StashItem] = []
-        for url in urls {
-            let path = url.standardizedFileURL.path
-            guard !seen.contains(path) else { continue }
+        for location in locations where seen.insert(location).inserted {
+            if let remote = location.remote {
+                added.append(StashItem(remote: remote))
+                continue
+            }
+            let url = location.urlOnThisMac
             let data: Data
             do {
                 data = try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
             } catch {
                 throw StashError(.external, "Could not stash \"\(url.lastPathComponent)\": \(error.localizedDescription)")
             }
-            seen.insert(path)
             added.append(StashItem(bookmarkData: data))
         }
         guard !added.isEmpty else { return [] }
