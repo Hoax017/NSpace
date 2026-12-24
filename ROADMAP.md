@@ -297,7 +297,8 @@ Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L
 - [x] **V1** (XL) Design note: a file system provider contract covering list, stat, read, write, move, delete, watch, cancellation and capability flags. See `docs/design/virtual-file-system.md`, which also splits V2 to V7 into steps
 - [ ] **V2** (L) Move local file access behind the contract, with no behaviour change
 - [ ] **V3** (L) Streaming transfers between any two providers
-- [ ] **V4** (M) Keychain credential store and connection manager UI
+- [x] **V4** (M) Keychain credential store and connection manager UI
+  - Connections pod: `ConnectionLibrary` (connections and their secrets), `TrustStore` (SSH host keys and TLS exceptions, no UI yet), `SSHConfig`. Connect stays off until phase 3 brings a protocol
 - [ ] **V5** (M) Remote listing cache, offline state and reconnect
 - [ ] **V6** (M) Edit remote files: download, watch, upload, with a dirty files panel
 - [ ] **V7** (M) Conformance test suite every provider must pass
@@ -618,6 +619,18 @@ Switch NSpace alone to French: System Settings > General > Language & Region > A
 - [ ] Counts read right in both languages: select one item, then two (status bar), copy one item, open an empty folder ("0 élément", "0 items")
 - [ ] Errors read in French: rename an item to a name already taken, open an archive with a wrong password, and copy into a folder without permission. The part macOS supplies follows the app's language too
 - [ ] VoiceOver reads the French labels with a French voice
+
+### Connections (V4)
+
+- [ ] Go > Connections… opens the window. Connect is off, and the text under it says why. The window and every kind of the sheet read well in light and dark mode, in English and French, with nothing cut off
+- [ ] Add an SFTP connection with a made-up password, quit, relaunch: it is back in its folder, and Keychain Access has an item named NSpace connection. `connections.json` in Application Support/NSpace does not hold the password
+- [ ] Edit it: the password field says one is saved without showing it. Saving without typing keeps it, Forget deletes the Keychain item
+- [ ] Duplicate, then delete the original: the copy keeps its password. Delete asks first, Return cancels, and the Keychain item goes too
+- [ ] After a rebuild, duplicating raises the Keychain prompt. Deny it: NSpace says so and offers a copy without passwords. The app stays usable while the prompt is up
+- [ ] Lock the login Keychain in Keychain Access, then save a password: NSpace reports it and the sheet stays open
+- [ ] More > Import from SSH Config… lists the hosts and asks before it adds anything. A second import finds nothing new
+- [ ] Keyboard only: arrows, Return to edit, Delete to delete, Option-Up and Option-Down to reorder, Tab through the whole sheet, Esc to cancel
+- [ ] VoiceOver reads folders, connections, every field of the sheet, a problem when Save refuses, and why Connect is off
 
 ### Overall feel
 
