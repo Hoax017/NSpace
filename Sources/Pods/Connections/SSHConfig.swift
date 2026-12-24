@@ -25,7 +25,7 @@ public struct SSHConfig: Sendable, Equatable {
     public static let maxBytes = 1_000_000
 
     public static func read(from url: URL) throws -> SSHConfig {
-        func failure(_ why: String) -> ConnectionError {
+        func failure(_ why: LocalizedStringResource) -> ConnectionError {
             ConnectionError(.unreadableFile, "“\(url.path)” could not be read: \(why)")
         }
         let data: Data
@@ -41,7 +41,7 @@ public struct SSHConfig: Sendable, Equatable {
         } catch CocoaError.fileReadNoSuchFile {
             throw ConnectionError(.notFound, "There is no SSH configuration at “\(url.path)”.")
         } catch {
-            throw failure(error.localizedDescription)
+            throw failure("\(error.localizedDescription)")
         }
         guard data.count <= maxBytes else { throw failure("it is too large to be an SSH configuration.") }
         return SSHConfig(parsing: String(decoding: data, as: UTF8.self))

@@ -21,7 +21,7 @@ extension KeychainCredentialStore {
         let status = SecItemCopyMatching(request as CFDictionary, &result)
         if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess else { throw CredentialStoreError(status: status) }
-        guard let data = result as? Data else { throw CredentialStoreError.failed("The Keychain returned no data") }
+        guard let data = result as? Data else { throw CredentialStoreError.failed(String(localized: "The Keychain returned no data")) }
         return data
     }
 
@@ -61,7 +61,7 @@ extension CredentialStoreError {
         switch status {
         case errSecAuthFailed, errSecUserCanceled: self = .denied
         case errSecInteractionNotAllowed, errSecInteractionRequired, errSecInDarkWake: self = .locked
-        default: self = .failed(SecCopyErrorMessageString(status, nil) as String? ?? "error \(status)")
+        default: self = .failed(SecCopyErrorMessageString(status, nil) as String? ?? "\(status)")
         }
     }
 }

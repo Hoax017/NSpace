@@ -359,6 +359,7 @@ enum FormatProblem: Error, Equatable {
     private static let notMessages: Set<String> = [
         "%@ %@", "%@ %@%@", "%@ %@.%@",                                             // numbered file names
         "untitled folder", "Library/Application Support/NSpace", "NSpace archive passwords",
+        "NSpace connection",                                                        // names the item in Keychain Access
         "All Photos",                                                               // the app shows its own title for this album
         "%K CONTAINS[cd] %@",                                                       // Spotlight predicate
         " link to ", "Enter passphrase:", "incorrect passphrase", "tar: Error exit delayed",    // read from tar

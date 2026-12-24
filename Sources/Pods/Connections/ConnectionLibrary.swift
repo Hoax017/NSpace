@@ -197,7 +197,7 @@ public actor ConnectionLibrary {
         do {
             guard let data = try credentials.read(account: Self.account(kind, id)) else { return nil }
             guard let text = String(data: data, encoding: .utf8) else {
-                throw CredentialStoreError.failed("the saved item is damaged")
+                throw CredentialStoreError.failed(String(localized: "The saved item is damaged"))
             }
             return Secret(text)
         } catch {
@@ -219,8 +219,8 @@ public actor ConnectionLibrary {
         }
     }
 
-    private static func keychainError(_ error: any Error, _ what: String, connectionWasSaved: Bool = false) -> ConnectionError {
-        let (reason, why): (ConnectionError.Reason, String) = switch error as? CredentialStoreError {
+    private static func keychainError(_ error: any Error, _ what: LocalizedStringResource, connectionWasSaved: Bool = false) -> ConnectionError {
+        let (reason, why): (ConnectionError.Reason, LocalizedStringResource) = switch error as? CredentialStoreError {
         case .denied: (.keychainDenied, "Access to the Keychain was denied.")
         case .locked: (.keychainLocked, "The Keychain is locked.")
         case .failed(let message): (.keychainFailed, "Keychain: \(message)")

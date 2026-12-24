@@ -9,7 +9,7 @@ struct DocumentFile<Body: Codable> {
     let url: URL
     let format: String
     /// For messages: "saved connections"
-    let label: String
+    let label: LocalizedStringResource
     let empty: Body
     /// A document that decodes can still make no sense
     var isSound: (Body) -> Bool = { _ in true }
@@ -17,7 +17,7 @@ struct DocumentFile<Body: Codable> {
     /// Set once when a damaged file was moved aside
     var problem: ConnectionError?
 
-    init(url: URL, format: String, label: String, empty: Body, isSound: @escaping (Body) -> Bool = { _ in true }) {
+    init(url: URL, format: String, label: LocalizedStringResource, empty: Body, isSound: @escaping (Body) -> Bool = { _ in true }) {
         self.url = url
         self.format = format
         self.label = label

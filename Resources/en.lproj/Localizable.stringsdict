@@ -1191,5 +1191,53 @@
 			<string>%lld items</string>
 		</dict>
 	</dict>
+	<key>connections.import.title</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Import %d connection from your SSH configuration?</string>
+			<key>other</key>
+			<string>Import %d connections from your SSH configuration?</string>
+		</dict>
+	</dict>
+	<key>connections.import.known</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d connection is already saved.</string>
+			<key>other</key>
+			<string>%d connections are already saved.</string>
+		</dict>
+	</dict>
+	<key>connections.import.unusable</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d connection was left out, because NSpace cannot use it.</string>
+			<key>other</key>
+			<string>%d connections were left out, because NSpace cannot use them.</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

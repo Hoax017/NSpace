@@ -32,14 +32,20 @@ public struct ConnectionError: ClassifiedError, LocalizedError, Equatable {
     public let reason: Reason
     public let errorClass: ErrorClass
     public let localizedDescription: String
+    /// The same message in English, whatever the app's language: for logs
+    public let technicalDescription: String
     public var errorDescription: String? { localizedDescription }
     /// The connection itself is on disk, and only its secrets are not
     public let connectionWasSaved: Bool
 
-    init(_ reason: Reason, _ message: String, class errorClass: ErrorClass = .external, connectionWasSaved: Bool = false) {
+    /// Never pass a value the user typed: it could be a secret in the wrong field
+    init(_ reason: Reason, _ message: LocalizedStringResource, class errorClass: ErrorClass = .external, connectionWasSaved: Bool = false) {
         self.reason = reason
         self.errorClass = errorClass
-        self.localizedDescription = message
+        var english = message
+        english.locale = Locale(identifier: "en")
+        self.localizedDescription = String(localized: message)
+        self.technicalDescription = String(localized: english)
         self.connectionWasSaved = connectionWasSaved
     }
 }

@@ -80,7 +80,10 @@ private final class RefusingCredentialStore: CredentialStore, @unchecked Sendabl
 
     @Test func everyKindProblemAndSecretHasItsText() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let table = try #require(NSDictionary(contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings")))
+        let table = try ["strings", "stringsdict"].reduce(into: [String: Any]()) { all, kind in
+            let url = root.appendingPathComponent("Resources/en.lproj/Localizable.\(kind)")
+            all.merge(try #require(NSDictionary(contentsOf: url) as? [String: Any])) { $1 }
+        }
         let keys = ConnectionKind.allCases.map { "connections.kind.\($0.rawValue)" }
             + ConnectionProblem.allCases.map { "connections.problem.\($0.rawValue)" }
             + SecretKind.allCases.map { "connections.secret.\($0.rawValue)" }
@@ -230,6 +233,7 @@ private final class RefusingCredentialStore: CredentialStore, @unchecked Sendabl
     }
 
     @Test func theMenuOpensIt() {
+        NSApplication.shared.mainMenu = MainMenu.build()
         #expect(MainMenu.uiTestMenuItem(for: #selector(AppDelegate.showConnections(_:)))?.ownerTitle == L10n.t("menu.go"))
     }
 }
