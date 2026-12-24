@@ -1,5 +1,6 @@
 import Foundation
 @testable import NSpaceApp
+import NSpaceTestSupport
 import Testing
 
 @Suite struct ExternalOpenHistoryTests {
@@ -16,9 +17,9 @@ import Testing
     }
 
     @Test func purgingRemovesThePathAndNothingElse() throws {
-        let name = "com.nspace.tests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
+        let scratch = try ScratchDefaults()
+        defer { scratch.remove() }
+        let defaults = scratch.defaults
         defaults.set("1|/Users/someone/private.txt", forKey: key)
         defaults.set("kept", forKey: "other")
         ExternalOpenHistory.purgeStoredPath(from: defaults)

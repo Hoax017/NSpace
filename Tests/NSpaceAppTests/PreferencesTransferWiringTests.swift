@@ -6,9 +6,8 @@ import Testing
 
 @MainActor @Suite struct PreferencesTransferWiringTests {
     private func suite() throws -> (UserDefaults, () -> Void) {
-        let name = "nspace-prefs-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        return (defaults, { defaults.removePersistentDomain(forName: name) })
+        let scratch = try ScratchDefaults()
+        return (scratch.defaults, scratch.remove)
     }
 
     private var sourcesRoot: URL {

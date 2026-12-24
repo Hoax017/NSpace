@@ -1,10 +1,19 @@
 import Foundation
 @testable import NSpaceApp
+import NSpaceTestSupport
 import Testing
 
 /// Runs against a private application id: the real NSFileViewer key is global to the user and must never be touched here.
-@Suite struct RevealSettingRestore {
-    private let setting = RevealSetting(applicationID: "com.nspace.tests.\(UUID().uuidString)" as CFString)
+@Suite final class RevealSettingRestore {
+    private let scratch: ScratchDefaults
+    private let setting: RevealSetting
+
+    init() throws {
+        scratch = try ScratchDefaults()
+        setting = RevealSetting(applicationID: scratch.name as CFString)
+    }
+
+    deinit { scratch.remove() }
 
     @Test func restoreClearsOurOwnTakeover() throws {
         defer { setting.set(handler: nil) }

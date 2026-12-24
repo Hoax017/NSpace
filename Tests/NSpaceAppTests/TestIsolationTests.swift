@@ -1,17 +1,14 @@
 import AppKit
 @testable import NSpaceApp
+import NSpaceTestSupport
 import Testing
 
-@Suite struct TestRunDefaultsIsolation {
-    private let name = "com.nspace.tests.\(UUID().uuidString)"
+@Suite final class TestRunDefaultsIsolation {
+    private let scratch: ScratchDefaults
+    private var sandbox: DefaultsSandbox { DefaultsSandbox(defaults: scratch.defaults, domain: scratch.name) }
 
-    private func sandbox() throws -> DefaultsSandbox {
-        DefaultsSandbox(defaults: try #require(UserDefaults(suiteName: name)), domain: name)
-    }
-
-    private func cleanUp(_ sandbox: DefaultsSandbox) {
-        sandbox.defaults.removePersistentDomain(forName: name)
-    }
+    init() throws { scratch = try ScratchDefaults() }
+    deinit { scratch.remove() }
 
     @Test func theKeyIsOnlyRenamedInATestRun() {
         #expect(TestIsolation.defaultsKey("seedsMergedV2", isolated: true) == "seedsMergedV2.uitest")
@@ -19,8 +16,6 @@ import Testing
     }
 
     @Test func aRunLeavesTheUsersPreferencesAsTheyWere() throws {
-        let sandbox = try sandbox()
-        defer { cleanUp(sandbox) }
         sandbox.defaults.set("user", forKey: "changed")
         sandbox.defaults.set(true, forKey: "removed")
         sandbox.begin()
@@ -31,12 +26,10 @@ import Testing
         #expect(sandbox.defaults.string(forKey: "changed") == "user")
         #expect(sandbox.defaults.object(forKey: "added") == nil)
         #expect(sandbox.defaults.bool(forKey: "removed"))
-        #expect(sandbox.defaults.persistentDomain(forName: name)?.count == 2)
+        #expect(sandbox.defaults.persistentDomain(forName: scratch.name)?.count == 2)
     }
 
     @Test func theTestRunsOwnKeysSurviveForTheNextLaunch() throws {
-        let sandbox = try sandbox()
-        defer { cleanUp(sandbox) }
         sandbox.begin()
         sandbox.defaults.set("900x520", forKey: "windowFrame.uitest")
         sandbox.end()
@@ -44,8 +37,6 @@ import Testing
     }
 
     @Test func aRunThatDiedIsRepairedByTheNextOne() throws {
-        let sandbox = try sandbox()
-        defer { cleanUp(sandbox) }
         sandbox.defaults.set("user", forKey: "pref")
         sandbox.begin()
         sandbox.defaults.set("polluted", forKey: "pref")
@@ -58,8 +49,6 @@ import Testing
     }
 
     @Test func endWithoutBeginChangesNothing() throws {
-        let sandbox = try sandbox()
-        defer { cleanUp(sandbox) }
         sandbox.defaults.set("user", forKey: "pref")
         sandbox.end()
         #expect(sandbox.defaults.string(forKey: "pref") == "user")

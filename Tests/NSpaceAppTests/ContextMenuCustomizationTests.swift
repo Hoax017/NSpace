@@ -118,9 +118,9 @@ import Testing
     }
 
     @Test func theSettingsPageStoresAndResets() throws {
-        let suite = "nspace-ctxmenu-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let scratch = try ScratchDefaults()
+        defer { scratch.remove() }
+        let defaults = scratch.defaults
         let page = ContextMenuSettingsPage(defaults: defaults)
         _ = page.makeView()
         page.setShown("cut", false)

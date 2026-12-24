@@ -7,9 +7,8 @@ import WindowRules
 
 @MainActor @Suite struct WindowManagementWiringTests {
     private func suite() throws -> (UserDefaults, () -> Void) {
-        let name = "nspace-windows-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        return (defaults, { defaults.removePersistentDomain(forName: name) })
+        let scratch = try ScratchDefaults()
+        return (scratch.defaults, scratch.remove)
     }
 
     /// A minimal app bundle; nil id leaves the identifier out
