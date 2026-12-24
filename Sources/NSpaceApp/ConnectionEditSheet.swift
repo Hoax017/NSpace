@@ -14,6 +14,9 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
     private let others: [SavedConnection]
     private(set) var trusted: [TrustedServer]
     private let forget: Forget
+    /// That the connection may go without encryption
+    private(set) var consent: ClearTextConsent?
+    private let forgetConsent: @MainActor () async throws -> Void
     private let save: Save
     private let onClose: @MainActor () -> Void
     let panel = ToolUI.panel(width: 480, height: 400)
@@ -32,7 +35,8 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
     private var isSaving = false
 
     init(form: ConnectionForm, isNew: Bool, folders: [ConnectionFolder], savedSecrets: Set<CredentialKind>, others: [SavedConnection] = [],
-         trusted: [TrustedServer] = [], forget: @escaping Forget = { _ in }, save: @escaping Save,
+         trusted: [TrustedServer] = [], forget: @escaping Forget = { _ in }, consent: ClearTextConsent? = nil,
+         forgetConsent: @escaping @MainActor () async throws -> Void = {}, save: @escaping Save,
          onClose: @escaping @MainActor () -> Void = {}) {
         self.form = form
         self.folders = folders
@@ -40,6 +44,8 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
         self.others = others
         self.trusted = trusted
         self.forget = forget
+        self.consent = consent
+        self.forgetConsent = forgetConsent
         self.save = save
         self.onClose = onClose
         super.init()
@@ -165,7 +171,15 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
 
     private func rebuildTrust() {
         trustHolder.views.forEach { $0.removeFromSuperview() }
-        trustHolder.isHidden = trusted.isEmpty
+        trustHolder.isHidden = trusted.isEmpty && consent == nil
+        if let consent {
+            let server = ConnectionText.endpoint(host: consent.host, port: consent.port)
+            let label = NSTextField(wrappingLabelWithString: L10n.f("connections.consent.clearText", server, Self.day.string(from: consent.added)))
+            label.font = .systemFont(ofSize: 11)
+            label.preferredMaxLayoutWidth = 320
+            let remove = removeButton("connections.consent.clearText.remove", #selector(removeConsentTapped), about: server)
+            trustHolder.addArrangedSubview(row(label, remove))
+        }
         guard !trusted.isEmpty else { return }
         trustHolder.addArrangedSubview(ToolUI.label(L10n.t("connections.trusted")))
         for (index, server) in trusted.enumerated() {
@@ -179,16 +193,45 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
             texts.orientation = .vertical
             texts.alignment = .leading
             texts.spacing = 0
-            texts.widthAnchor.constraint(equalToConstant: 328).isActive = true
-            let remove = ToolUI.button(L10n.t("connections.trusted.remove"), target: self, action: #selector(removeTrust(_:)))
-            remove.controlSize = .small
-            remove.font = .systemFont(ofSize: 11)
+            let remove = removeButton("connections.trusted.remove", #selector(removeTrust(_:)), about: name.stringValue)
             remove.tag = index
-            remove.setAccessibilityLabel(L10n.t("connections.trusted.remove") + ", " + name.stringValue)
-            let row = NSStackView(views: [texts, remove])
-            row.orientation = .horizontal
-            row.spacing = 8
-            trustHolder.addArrangedSubview(row)
+            trustHolder.addArrangedSubview(row(texts, remove))
+        }
+    }
+
+    private static let day: DateFormatter = {
+        let format = DateFormatter()
+        format.dateStyle = .medium
+        return format
+    }()
+
+    private func removeButton(_ key: String, _ action: Selector, about name: String) -> NSButton {
+        let button = ToolUI.button(L10n.t(key), target: self, action: action)
+        button.controlSize = .small
+        button.font = .systemFont(ofSize: 11)
+        button.setAccessibilityLabel(L10n.t(key) + ", " + name)
+        return button
+    }
+
+    private func row(_ text: NSView, _ button: NSButton) -> NSView {
+        text.widthAnchor.constraint(equalToConstant: 328).isActive = true
+        let row = NSStackView(views: [text, button])
+        row.orientation = .horizontal
+        row.spacing = 8
+        return row
+    }
+
+    @objc private func removeConsentTapped() { Task { await removeConsent() } }
+
+    /// At once and without a question: it only makes the connection safer
+    func removeConsent() async {
+        do {
+            try await forgetConsent()
+            consent = nil
+            rebuildTrust()
+            fit()
+        } catch {
+            show(ConnectionText.reason(error))
         }
     }
 

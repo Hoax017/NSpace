@@ -216,6 +216,19 @@ private final class RefusingCredentialStore: CredentialStore, @unchecked Sendabl
         #expect(try await center.trust.all().isEmpty)
     }
 
+    @Test func aConsentToClearTextIsShownInTheSheetAndCanBeTakenBack() async throws {
+        let one = SavedConnection(name: "Old", host: "example.test", options: .webdav(WebDAVOptions(usesTLS: false)))
+        try await select(one)
+        try await center.trust.allowClearText(to: one.endpoint, for: one.id)
+        let sheet = manager.makeSheet(ConnectionForm(one), isNew: false, savedSecrets: [], consent: try await center.trust.clearTextConsent(of: one))
+        func buttons() throws -> [NSButton] { descendants(try #require(sheet.panel.contentView)).compactMap { $0 as? NSButton } }
+        #expect(try buttons().contains { $0.title == L10n.t("connections.consent.clearText.remove") })
+        await sheet.removeConsent()
+        #expect(try !buttons().contains { $0.title == L10n.t("connections.consent.clearText.remove") })
+        #expect(sheet.problemText.isEmpty)
+        #expect(try await center.trust.clearTextConsent(of: one) == nil)
+    }
+
     @Test func foldersComeFirstWithTheirConnections() async throws {
         let folder = ConnectionFolder(name: "Work")
         try await library.save(folder)

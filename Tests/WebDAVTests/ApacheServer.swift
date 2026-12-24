@@ -189,7 +189,14 @@ actor TestTrust: ServerTrust {
     private let answer: Bool
     private(set) var asked: [ServerIdentity] = []
     private let delay: Duration
-    init(_ answer: Bool, after delay: Duration = .zero) { (self.answer, self.delay) = (answer, delay) }
+    private let clearText: Bool
+    private(set) var askedForClearText: [String] = []
+    init(_ answer: Bool, clearText: Bool = false, after delay: Duration = .zero) { (self.answer, self.clearText, self.delay) = (answer, clearText, delay) }
+
+    func allowsClearText(host: String, port: Int, for connection: ConnectionID) async -> Bool {
+        askedForClearText.append("\(host):\(port)")
+        return clearText
+    }
 
     func isTrusted(_ identity: ServerIdentity, for connection: ConnectionID) async -> Bool {
         asked.append(identity)

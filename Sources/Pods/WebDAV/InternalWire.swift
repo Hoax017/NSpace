@@ -62,7 +62,7 @@ final class Wire: Sendable {
     private let traffic: Traffic
 
     /// A wire takes any number of exchanges, but only one with a body that is streamed: its reader holds up the whole wire.
-    init(host: String, port: Int, connection: ConnectionID, trust: any ServerTrust) {
+    init(host: String, port: Int, name: String, connection: ConnectionID, trust: any ServerTrust) {
         let settings = URLSessionConfiguration.ephemeral
         settings.urlCache = nil
         settings.urlCredentialStorage = nil
@@ -77,7 +77,7 @@ final class Wire: Sendable {
         // Open files hold a connection each. The gate in `Client` limits the requests, and a limit here would make the two wait for each other.
         settings.httpMaximumConnectionsPerHost = 64
         settings.httpAdditionalHeaders = ["User-Agent": "NSpace", "Accept-Language": "en", "Accept-Encoding": "identity"]
-        traffic = Traffic(host: host, port: port, connection: connection, trust: trust)
+        traffic = Traffic(host: host, port: port, name: name, connection: connection, trust: trust)
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
         session = URLSession(configuration: settings, delegate: traffic, delegateQueue: queue)
@@ -105,6 +105,7 @@ final class Wire: Sendable {
 private final class Traffic: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let host: String
     private let port: Int
+    private let name: String
     private let connection: ConnectionID
     private let trust: any ServerTrust
     private let lock = NSLock()
@@ -112,9 +113,10 @@ private final class Traffic: NSObject, URLSessionDataDelegate, @unchecked Sendab
     /// Certificates the user is being asked about
     private var questions = 0
 
-    init(host: String, port: Int, connection: ConnectionID, trust: any ServerTrust) {
+    init(host: String, port: Int, name: String, connection: ConnectionID, trust: any ServerTrust) {
         self.host = host
         self.port = port
+        self.name = name
         self.connection = connection
         self.trust = trust
     }
@@ -157,7 +159,7 @@ private final class Traffic: NSObject, URLSessionDataDelegate, @unchecked Sendab
             if check.isTrustedByTheSystem { return completionHandler(.useCredential, URLCredential(trust: check.trust)) }
             // An exception is for this server. A proxy in between gets none.
             guard isOurs, let leaf = check.leaf else { return completionHandler(.cancelAuthenticationChallenge, nil) }
-            let identity = ServerIdentity(kind: .tlsCertificate, host: host, port: port,
+            let identity = ServerIdentity(kind: .tlsCertificate, host: name, port: port,
                                           label: UntrustedText.display(String((SecCertificateCopySubjectSummary(leaf) as String? ?? "").prefix(200))),
                                           sha256: Data(SHA256.hash(data: SecCertificateCopyData(leaf) as Data)))
             Task {

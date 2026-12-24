@@ -1394,7 +1394,6 @@
 "remote.reason.localOnly" = "Cette fonction ne marche qu’avec les fichiers de ce Mac.";
 "remote.reason.notYet" = "Cette fonction n’est pas encore disponible sur un serveur.";
 "remote.noConnection" = "La connexion de ce dossier n’est pas disponible sur ce Mac.";
-"remote.clearTextRefused" = "NSpace ne s’est pas connecté : cette connexion n’est pas chiffrée.";
 "remote.error.alreadyExists" = "Le serveur contient déjà un élément de ce nom.";
 "remote.error.ambiguousName" = "Plusieurs éléments portent ce nom.";
 "remote.error.authenticationFailed" = "Le serveur a refusé le nom d’utilisateur ou le mot de passe.";
@@ -1453,3 +1452,6 @@
 "remote.status.untrusted" = "Serveur non approuvé";
 "remote.status.updated" = "Mis à jour %@";
 "remote.status.updatedNow" = "Mis à jour il y a moins d’une minute";
+"connections.consent.clearText" = "%1$@ peut être utilisé sans chiffrement. Autorisé le %2$@.";
+"connections.consent.clearText.remove" = "Révoquer";
+"connections allowed without encryption" = "connexions autorisées sans chiffrement";

@@ -685,7 +685,7 @@ With SFTP, and the other protocols once they are there:
 - [ ] Change the host key of a test server: both fingerprints show, nothing in the dialog accepts the new one, and Connection Settings… leads to the old one with Remove. After that the server is met as a new one
 - [ ] A wrong password is asked again with a red line. "Save in my Keychain" is off for a new one, and what is typed never shows
 - [ ] A TLS server with its own certificate: the exception counts for that connection only, and goes with it when it is deleted
-- [ ] An FTP connection asks before it connects, once until NSpace quits. The path then starts with an orange open lock, in light and dark mode
+- [ ] A connection without encryption asks once. The answer shows in the settings of the connection, Take Back ends the connection, and the next connect asks again. Another port or host asks again too. The path then starts with an orange open lock, in light and dark mode
 - [ ] Copy Path is called Copy Address on a server, in the menu bar and the context menu. The copied text opens the same place when pasted into the address field
 - [ ] Relaunch with two panes on the same server: one password question, not two. Refusing it leaves both panes empty, with the reason
 - [ ] All dialogs with the keyboard only, and with VoiceOver: the warning is read when the dialog opens, and each fingerprint and field has its name

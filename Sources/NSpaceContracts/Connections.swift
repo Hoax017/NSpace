@@ -150,6 +150,16 @@ public protocol ServerTrust: Sendable {
     func hostKeyTypes(host: String, port: Int) async -> [String]
     /// Tells the user why a server was refused without a question. The provider then throws `.untrustedServer`.
     func report(_ conflict: HostKeyConflict, for connection: ConnectionID) async
+    /// Whether what goes to this server may travel unencrypted, a password included: anyone on the way can then read and change it.
+    /// Asks the user unless the answer is known, which is kept for this connection and this server. A provider asks before it
+    /// sends what must not be read, and never falls back from an encrypted connection to a question. `host` and `port` as in
+    /// `ServerIdentity`.
+    func allowsClearText(host: String, port: Int, for connection: ConnectionID) async -> Bool
+}
+
+extension ServerTrust {
+    /// No, unless the implementation can ask
+    public func allowsClearText(host: String, port: Int, for connection: ConnectionID) async -> Bool { false }
 }
 
 /// Only SSH needs these

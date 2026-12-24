@@ -1394,7 +1394,6 @@
 "remote.reason.localOnly" = "This works only with files on this Mac.";
 "remote.reason.notYet" = "This does not work on a server yet.";
 "remote.noConnection" = "The connection of this folder is not available on this Mac.";
-"remote.clearTextRefused" = "NSpace did not connect: this connection is not encrypted.";
 "remote.error.alreadyExists" = "The server already has an item with this name.";
 "remote.error.ambiguousName" = "Several items have this name.";
 "remote.error.authenticationFailed" = "The server refused the user name or the password.";
@@ -1453,3 +1452,6 @@
 "remote.status.untrusted" = "Server not trusted";
 "remote.status.updated" = "Updated %@";
 "remote.status.updatedNow" = "Updated less than a minute ago";
+"connections.consent.clearText" = "%1$@ may be used without encryption. Allowed on %2$@.";
+"connections.consent.clearText.remove" = "Take Back";
+"connections allowed without encryption" = "connections allowed without encryption";

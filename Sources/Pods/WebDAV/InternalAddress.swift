@@ -11,6 +11,8 @@ struct Address: Sendable {
     /// As it is written in a URL: lowercase, without the brackets of an IPv6 address
     let host: String
     let port: Int
+    /// As the connection has it, for the user: `host` can be another spelling
+    let name: String
     /// "https://example.com:8443", without a path
     let origin: String
     /// The names of the folder that is the root of the connection
@@ -18,6 +20,7 @@ struct Address: Sendable {
 
     init(_ profile: ConnectionProfile) throws {
         connection = profile.id
+        name = profile.host
         isSecure = profile.options["tls"] != "false"
         // A host that could end the authority, or hold a second one, would send the password to somebody else
         guard !profile.host.isEmpty, profile.host.unicodeScalars.allSatisfy({ !"/\\@?#[] \"<>".unicodeScalars.contains($0) && $0.value > 32 && $0.value != 127 })

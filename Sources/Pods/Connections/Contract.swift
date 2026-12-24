@@ -364,3 +364,17 @@ public struct TrustedServer: Codable, Sendable, Hashable {
     public let connection: ConnectionID?
     public let added: Date
 }
+
+/// The user agreed that one connection reaches its server without encryption. Another host, port or scheme needs a new answer.
+public struct ClearTextConsent: Codable, Sendable, Hashable {
+    public let connection: ConnectionID
+    public let host: String
+    public let port: Int
+    public let added: Date
+
+    var endpoint: ServerEndpoint { ServerEndpoint(host: host, port: port) }
+}
+
+extension SavedConnection {
+    public var endpoint: ServerEndpoint { ServerEndpoint(host: host, port: effectivePort) }
+}

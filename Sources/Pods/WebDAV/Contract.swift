@@ -11,7 +11,7 @@ import NSpaceContracts
 /// - A folder is one page, and has no version.
 /// - An upload goes to a hidden name beside its target and is then renamed. `.atomicReplace` is not claimed: the protocol lets a
 ///   server delete the old file first, and nothing tells whether it does.
-/// - A password goes over plain http only if `acceptsClearText` says that the user agreed. A digest shows none, and is always allowed.
+/// - A password goes over plain http only if the `ServerTrust` allows it. A digest shows none, and needs no answer.
 /// - Open readers and writers do not count for `maxConcurrentRequests`. Counting them could make two transfers wait for each other.
 /// - It keeps nothing on disk: no cache, no cookie, no password.
 public final class WebDAV: FileSystemProvider {
@@ -21,8 +21,8 @@ public final class WebDAV: FileSystemProvider {
     ///
     /// From `profile.options`: "tls" ("false" for http), "authentication" ("token" for a bearer token), "initialPath".
     public init(profile: ConnectionProfile, credentials: any CredentialSource, trust: any ServerTrust,
-                acceptsClearText: @escaping @Sendable () async -> Bool = { false }, patience: WebDAVPatience = WebDAVPatience()) throws {
-        client = try Client(profile, credentials: credentials, trust: trust, acceptsClearText: acceptsClearText, patience: patience)
+                patience: WebDAVPatience = WebDAVPatience()) throws {
+        client = try Client(profile, credentials: credentials, trust: trust, patience: patience)
     }
 
     public func capabilities(at location: FileLocation) async throws -> ProviderCapabilities {

@@ -17,15 +17,22 @@ private actor SignInFileSystem: FileSystemProvider {
     private var isIn = false
     private(set) var disconnections = 0
 
+    /// Asks whether its password may go unencrypted, as a provider over plain http does
+    private let asksForClearText: Bool
+
     init(_ files: InMemoryFileSystem, _ profile: ConnectionProfile, _ credentials: any CredentialSource, _ trust: any ServerTrust,
          identity: ServerIdentity?, password: String?) {
         (self.files, self.profile, self.credentials, self.trust, self.identity, self.password)
             = (files, profile, credentials, trust, identity, password)
+        asksForClearText = profile.kind == "ftp" || profile.options["tls"] == "false"
     }
 
     private func signIn() async throws {
         guard !isIn else { return }
         if let identity, await !trust.isTrusted(identity, for: profile.id) { throw FileSystemError(.untrustedServer) }
+        if asksForClearText, await !trust.allowsClearText(host: profile.host, port: profile.port ?? 21, for: profile.id) {
+            throw FileSystemError(.untrustedServer, detail: "not encrypted")
+        }
         guard let password else { return isIn = true }
         var rejected = false
         while true {
@@ -308,19 +315,83 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
 
     // MARK: Without encryption
 
-    @Test func clearTextIsAskedOnceBeforeAnythingIsMade() async throws {
+    @Test func clearTextIsAskedOncePerConnectionAndKept() async throws {
         try await with { b in
-            let saved = try await b.add("f", .ftp(FTPOptions()))
-            do { _ = try await b.center.open(saved.id); Issue.record("must fail") } catch {
-                #expect(RemoteErrorText.message(for: error) == L10n.t("remote.clearTextRefused"))
-            }
-            #expect(b.made.value.isEmpty)
+            b.password.value = "hunter2"
+            var saved = try await b.add("f", .ftp(FTPOptions()), password: "hunter2")
+            let other = try await b.add("g", .ftp(FTPOptions()), password: "hunter2")
+            #expect(await code { _ = try await b.center.open(saved.id) } == .untrustedServer)
+            #expect(try await b.trust.clearTextConsent(of: saved) == nil)
             b.later()
             b.person.answer = { _ in .yes }
             _ = try await b.center.open(saved.id)
             await b.center.disconnect(saved.id)
             _ = try await b.center.open(saved.id)
             #expect(b.person.asked == [.clearText(saved), .clearText(saved)])
+            #expect(try await TrustStore(directory: b.dir).clearTextConsent(of: saved)?.host == "example.test", "kept after a relaunch")
+            #expect(try await b.trust.clearTextConsent(of: other) == nil, "one connection only, even to the same server")
+
+            // A new name changes nothing. Another port is another server, and going back is a new question.
+            saved.name = "renamed"
+            try await b.library.save(saved)
+            await b.center.refresh()
+            #expect(try await b.trust.clearTextConsent(of: saved) != nil)
+            let before = saved
+            saved.port = 2121
+            try await b.library.save(saved)
+            await b.center.refresh()
+            saved = before
+            try await b.library.save(saved)
+            await b.center.refresh()
+            #expect(try await b.trust.clearTextConsent(of: saved) == nil)
+            b.person.asked = []
+            _ = try await b.center.open(saved.id)
+            #expect(b.person.asked == [.clearText(saved)])
+
+            try await b.center.forgetClearText(of: saved.id)
+            #expect(!b.center.isInUse(saved.id), "it ends at once")
+            #expect(try await b.trust.clearTextConsent(of: saved) == nil)
+        }
+    }
+
+    @Test func anEditedSchemeOrHostDropsWhatWasAccepted() async throws {
+        try await with { b in
+            func save(_ saved: SavedConnection) async throws { try await b.library.save(saved); await b.center.refresh() }
+            var saved = try await b.add("w", .webdav(WebDAVOptions(usesTLS: false)))
+            try await b.trust.allowClearText(to: saved.endpoint, for: saved.id)
+            saved.options = .webdav(WebDAVOptions(usesTLS: true))
+            saved.port = 80
+            try await save(saved)
+            #expect(try await b.trust.allowsClearText(to: saved.endpoint, for: saved.id) == false, "https on the same port")
+            let certificate = ServerIdentity(kind: .tlsCertificate, host: "example.test", port: 80, label: "x", sha256: Data([1]))
+            try await b.trust.trust(certificate, for: saved.id)
+            try await save(saved)
+            #expect(try await b.trust.all().count == 1)
+            saved.host = "other.test"
+            try await save(saved)
+            #expect(try await b.trust.all().isEmpty)
+        }
+    }
+
+    /// A provider that is wrong, or was sent elsewhere, gets no consent for a server the user did not type
+    @Test func clearTextIsOnlyAskedForTheServerOfTheConnection() async throws {
+        try await with { b in
+            b.person.answer = { _ in .yes }
+            let trust = Box<(any ServerTrust)?>(nil)
+            let center = ConnectionCenter(library: b.library, trust: b.trust, providers: RemoteProviders([(.webdav, { profile, _, given in
+                trust.value = given
+                return InMemoryFileSystem(connection: profile.id)
+            })]), desk: QuestionDesk(present: { b.person.reply($0) }))
+            let plain = try await b.add("p", .webdav(WebDAVOptions(usesTLS: false))), secure = try await b.add("s", .webdav(WebDAVOptions()))
+            _ = try await center.provider(for: b.root(plain))
+            let given = try #require(trust.value)
+            #expect(await !given.allowsClearText(host: "evil.test", port: 80, for: plain.id))
+            #expect(await !given.allowsClearText(host: "example.test", port: 8080, for: plain.id))
+            #expect(await !given.allowsClearText(host: "example.test", port: 443, for: secure.id))
+            #expect(await !given.allowsClearText(host: "example.test", port: 80, for: ConnectionID()))
+            #expect(b.person.asked.isEmpty)
+            #expect(await given.allowsClearText(host: "example.test", port: 80, for: plain.id))
+            #expect(b.person.asked == [.clearText(plain)])
         }
     }
 

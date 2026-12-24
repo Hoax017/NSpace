@@ -82,20 +82,27 @@ public struct SavedServerTrust: ServerTrust {
     /// Shows the fingerprint of a server never seen, and returns whether the user accepts it
     public typealias Confirm = @Sendable (ServerIdentity, ConnectionID) async -> Bool
     /// Says why a server was refused without a question: `.identityChanged`, or a store that failed
-    public typealias Report = @Sendable (ConnectionError, ServerIdentity, ConnectionID) async -> Void
+    /// The identity is nil when it was about going without encryption.
+    public typealias Report = @Sendable (ConnectionError, ServerIdentity?, ConnectionID) async -> Void
     /// Shows that a file of the user has another key for this server
     public typealias Conflict = @Sendable (HostKeyConflict, ConnectionID) async -> Void
+
+    /// Asks whether everything may travel unencrypted to this server
+    public typealias ConfirmClearText = @Sendable (ServerEndpoint, ConnectionID) async -> Bool
 
     private let store: TrustStore
     private let confirm: Confirm
     private let report: Report
     private let conflict: Conflict
+    private let confirmClearText: ConfirmClearText
 
-    public init(store: TrustStore, confirm: @escaping Confirm, report: @escaping Report, conflict: @escaping Conflict = { _, _ in }) {
+    public init(store: TrustStore, confirm: @escaping Confirm, report: @escaping Report, conflict: @escaping Conflict = { _, _ in },
+                confirmClearText: @escaping ConfirmClearText = { _, _ in false }) {
         self.store = store
         self.confirm = confirm
         self.report = report
         self.conflict = conflict
+        self.confirmClearText = confirmClearText
     }
 
     /// A list that cannot be read gives no types here, and a refusal in `isTrusted`
@@ -104,6 +111,20 @@ public struct SavedServerTrust: ServerTrust {
     }
 
     public func report(_ conflict: HostKeyConflict, for connection: ConnectionID) async { await self.conflict(conflict, connection) }
+
+    public func allowsClearText(host: String, port: Int, for connection: ConnectionID) async -> Bool {
+        let endpoint = ServerEndpoint(host: host, port: port)
+        do {
+            if try await store.allowsClearText(to: endpoint, for: connection) { return true }
+            guard await confirmClearText(endpoint, connection), !Task.isCancelled else { return false }
+            try await store.allowClearText(to: endpoint, for: connection)
+            return true
+        } catch {
+            // An answer that cannot be kept could not be shown or taken back either
+            await report(error as? ConnectionError ?? ConnectionError(.unreadableFile, "\(error.localizedDescription)"), nil, connection)
+            return false
+        }
+    }
 
     public func isTrusted(_ identity: ServerIdentity, for connection: ConnectionID) async -> Bool {
         do {

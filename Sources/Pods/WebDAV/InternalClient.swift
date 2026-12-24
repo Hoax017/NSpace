@@ -51,12 +51,13 @@ final class Client: Sendable {
         var weakTagsInOrder: [String] = []
     }
 
-    init(_ profile: ConnectionProfile, credentials: any CredentialSource, trust: any ServerTrust,
-         acceptsClearText: @escaping @Sendable () async -> Bool, patience: WebDAVPatience) throws {
+    init(_ profile: ConnectionProfile, credentials: any CredentialSource, trust: any ServerTrust, patience: WebDAVPatience) throws {
         address = try Address(profile)
         self.patience = patience
         self.trust = trust
-        signIn = SignIn(profile, isSecure: address.isSecure, credentials: credentials, acceptsClearText: acceptsClearText)
+        signIn = SignIn(profile, isSecure: address.isSecure, credentials: credentials) { [address] in
+            await trust.allowsClearText(host: profile.host, port: address.port, for: profile.id)
+        }
     }
 
     var facts: Facts { state.withLock { $0.facts } }
@@ -74,7 +75,7 @@ final class Client: Sendable {
         for wire in wires { wire.close() }
     }
 
-    private func makeWire() -> Wire { Wire(host: address.host, port: address.port, connection: address.connection, trust: trust) }
+    private func makeWire() -> Wire { Wire(host: address.host, port: address.port, name: address.name, connection: address.connection, trust: trust) }
 
     private func takeLane() -> Wire {
         state.withLock {

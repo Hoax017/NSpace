@@ -78,7 +78,7 @@ private let quick = WebDAVPatience(silence: .milliseconds(400), work: .milliseco
 private func connect(_ port: Int, _ credentials: any CredentialSource = TestCredentials(nil), user: String? = nil, token: Bool = false, clearText: Bool = false,
                      patience: WebDAVPatience = WebDAVPatience()) throws -> (WebDAV, FileLocation) {
     let profile = profile(port: port, path: "/dav", user: user, token: token)
-    return (try WebDAV(profile: profile, credentials: credentials, trust: TestTrust(false), acceptsClearText: { clearText }, patience: patience), profile.root)
+    return (try WebDAV(profile: profile, credentials: credentials, trust: TestTrust(false, clearText: clearText), patience: patience), profile.root)
 }
 
 @Suite(.timeLimit(.minutes(5))) struct HostileServerTests {
