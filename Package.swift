@@ -7,6 +7,7 @@ let pods: [String] = ["DirectoryReader", "Transfer", "PathComplete", "DirectoryW
     + ["RemoteSession", "RemoteEdits"]   // Phase 2: remote file systems
     + ["Connections"]   // Phase 2: virtual file system
     + ["LocalFiles"]   // V2: this Mac behind the file system contract
+    + ["SFTP"]   // P1: phase 3 protocols
     + ["WebDAV"]   // P3
 
 let podTargets: [Target] = pods.map {
