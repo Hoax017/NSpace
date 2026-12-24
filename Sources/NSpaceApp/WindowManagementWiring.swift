@@ -1,4 +1,5 @@
 import AppKit
+import NSpaceContracts
 import WindowRules
 
 /// The stored window options and app exclusions (L66)
@@ -90,13 +91,19 @@ extension AppDelegate {
     }
 
     /// The folder File > New Window opens at
-    func newWindowFolder() -> URL {
+    func newWindowFolder() -> FileLocation {
+        Self.newWindowFolder(current: mainWindowController(for: frontmostMainWindow)?.grid.activePane.activeTab.browser.location,
+                             options: WindowSettings.options())
+    }
+
+    static func newWindowFolder(current: FileLocation?, options: WindowOptions) -> FileLocation {
+        // A server is not asked whether the folder is still there: the new window finds out, as the present one would
+        if options.newWindow == .current, let current, current.remote != nil { return current }
         let home = FileManager.default.homeDirectoryForCurrentUser
-        let current = mainWindowController(for: frontmostMainWindow)?.grid.activePane.activeTab.model.directory
-        return WindowSettings.options().newWindowFolder(home: home, current: current) { url in
+        return FileLocation(onThisMac: options.newWindowFolder(home: home, current: current?.localURL) { url in
             var isDirectory: ObjCBool = false
             return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
-        }
+        })
     }
 }
 

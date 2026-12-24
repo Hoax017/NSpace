@@ -1,4 +1,5 @@
 import AppKit
+import NSpaceContracts
 import ScriptSupport
 
 // AppleScript support (L62). Support/NSpace.sdef names these classes and keys. Cocoa scripting calls them on the main
@@ -52,7 +53,8 @@ final class ScriptBrowserWindow: NSObject {
     }
 
     @objc var name: String {
-        FileManager.default.displayName(atPath: controller.grid.activePane.activeTab.browser.current.path)
+        let folder = controller.grid.activePane.activeTab.browser.location
+        return folder.localURL.map { FileManager.default.displayName(atPath: $0.path) } ?? WorkspaceManager.title(of: folder)
     }
 
     @objc var panes: [ScriptPane] {
@@ -103,15 +105,24 @@ final class ScriptPane: NSObject {
 
     @objc var paneNumber: Int { index + 1 }
 
-    @objc var location: URL {
-        get { pane?.activeTab.browser.current ?? URL(fileURLWithPath: "/") }
+    /// A script gets `missing value` for a folder on a server: AppleScript only knows files of this Mac
+    @objc var location: URL? {
+        get {
+            guard let pane else { return URL(fileURLWithPath: "/") }
+            return pane.activeTab.browser.location.localURL
+        }
         set {
             guard let pane = livePane() else { return }
+            guard let newValue else {
+                fail(.badValue("A pane can only show a file or folder on this Mac."))
+                return
+            }
+            let shown = pane.activeTab.browser.location.localURL?.standardizedFileURL
             switch ScriptPlan.location(for: newValue) {
             case .success(.folder(let folder)):
-                if pane.activeTab.browser.current.standardizedFileURL != folder { pane.navigate(to: folder) }
+                if shown != folder { pane.navigate(to: folder) }
             case .success(.item(let item, in: let folder)):
-                if pane.activeTab.browser.current.standardizedFileURL != folder {
+                if shown != folder {
                     pane.navigate(to: folder)
                     pane.reveal(item)
                 } else {
@@ -127,7 +138,12 @@ final class ScriptPane: NSObject {
         get { pane?.currentSelectedItems().compactMap(\.location.localURL) ?? [] }
         set {
             guard let pane = livePane() else { return }
-            switch ScriptPlan.selection(newValue, in: pane.activeTab.browser.current) {
+            guard let folder = pane.activeTab.browser.location.localURL else {
+                // Nothing on this Mac is in the folder shown, but clearing the selection needs no file
+                if let first = newValue.first { fail(.notInFolder(first.lastPathComponent)) } else { pane.selectItems([]) }
+                return
+            }
+            switch ScriptPlan.selection(newValue, in: folder) {
             case .success(let items): pane.selectItems(items)
             case .failure(let error): fail(error)
             }

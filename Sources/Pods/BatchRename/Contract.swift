@@ -119,8 +119,10 @@ public struct RenameItem: Sendable, Hashable {
         self.created = created; self.modified = modified
     }
 
-    public init(_ item: FileItem) {
-        self.init(url: item.url, isDirectory: item.isDirectory, isPackage: item.isPackage,
+    /// nil for an item that is not on this Mac
+    public init?(_ item: FileItem) {
+        guard let url = item.location.localURL else { return nil }
+        self.init(url: url, isDirectory: item.isDirectory, isPackage: item.isPackage,
                   created: item.created, modified: item.modified)
     }
 }

@@ -11,10 +11,26 @@ import OperationHistory
 /// Reveals the result of an operation (after creating an item: select it and enter rename if needed); implemented by the list and icon views (column view passes nil)
 @MainActor
 protocol FileRevealTarget: AnyObject {
-    func prepareReveal(_ url: URL, rename: Bool)
+    var pendingReveal: PendingReveal? { get set }
+}
+
+/// The item to select once its folder has loaded
+struct PendingReveal {
+    let location: FileLocation
+    let rename: Bool
+}
+
+extension FileRevealTarget {
+    func prepareReveal(_ location: FileLocation, rename: Bool) {
+        pendingReveal = PendingReveal(location: location, rename: rename)
+    }
+
     /// Takes and clears the pending reveal target. Used to "relocate" it on a view-mode switch: if the switch happens mid-read, the pending target is still on the old view,
     /// and without relocation it is lost for good and left in the old view as a time bomb that later "ghost-selects" and steals focus.
-    func takePendingReveal() -> (url: URL, rename: Bool)?
+    func takeReveal() -> PendingReveal? {
+        defer { pendingReveal = nil }
+        return pendingReveal
+    }
 }
 
 /// What a restore really did.
@@ -130,11 +146,11 @@ final class FileOpsCoordinator {
         }
         run(OperationSpec(kind: .newFile, sources: [], destination: directory,
                           newName: payload.name, contents: payload.data)) { [weak self] receipt in
-            guard let self, let url = receipt?.createdURLs.first else { return }
+            guard let self, let item = receipt?.created.first else { return }
             // Select it in the list once it lands. rename: false, because the name is derived from the content type
             // and popping a rename field would interrupt the "paste and use" flow
-            list?.prepareReveal(url, rename: false)
-            Toast.show(L10n.f("toast.pastedAsFile", url.lastPathComponent),
+            list?.prepareReveal(item, rename: false)
+            Toast.show(L10n.f("toast.pastedAsFile", item.displayName ?? ""),
                        in: self.grid?.view.window)
         }
     }
@@ -369,14 +385,14 @@ final class FileOpsCoordinator {
     func newFolder(in directory: URL, revealIn list: FileRevealTarget?) {
         run(OperationSpec(kind: .newFolder, sources: [], destination: directory,
                           newName: L10n.t("newItem.folder"))) { receipt in
-            if let url = receipt?.createdURLs.first { list?.prepareReveal(url, rename: true) }
+            if let item = receipt?.created.first { list?.prepareReveal(item, rename: true) }
         }
     }
 
     func newFile(in directory: URL, revealIn list: FileRevealTarget?) {
         run(OperationSpec(kind: .newFile, sources: [], destination: directory,
                           newName: L10n.t("newItem.file"))) { receipt in
-            if let url = receipt?.createdURLs.first { list?.prepareReveal(url, rename: true) }
+            if let item = receipt?.created.first { list?.prepareReveal(item, rename: true) }
         }
     }
 
@@ -402,7 +418,7 @@ final class FileOpsCoordinator {
 
     private func transferToOtherPane(_ urls: [URL], move: Bool) {
         guard !urls.isEmpty else { return }
-        guard let place = otherPaneLocation() else { NSSound.beep(); return }
+        guard let place = grid?.nextPane?.activeTab.browser.location else { NSSound.beep(); return }
         guard let dir = place.localURL else {
             // Transfers to a server come with V3c
             Toast.show(L10n.t("toast.otherPaneNotOnThisMac"), in: grid?.view.window)
@@ -410,14 +426,6 @@ final class FileOpsCoordinator {
         }
         // Shares one submission path with drag-and-drop and the stash shelf (no duplicate implementation)
         transfer(urls: urls, into: dir, move: move)
-    }
-
-    private func otherPaneLocation() -> FileLocation? {
-        guard let grid else { return nil }
-        let panes = grid.visiblePanes
-        guard panes.count > 1 else { return nil }
-        let next = panes[(grid.activePaneIndex + 1) % panes.count]
-        return next.activeTab.browser.location
     }
 
     // MARK: Drag and drop (shared by list/breadcrumbs/stash shelf; Finder convention: move on same volume, copy across volumes, ⌥ forces copy)

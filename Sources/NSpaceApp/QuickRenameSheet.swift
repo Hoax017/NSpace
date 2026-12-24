@@ -51,8 +51,8 @@ final class QuickRenameSheetController: NSObject, NSTextViewDelegate {
     private var work: Task<Void, Never>?
 
     static func present(items: [FileItem], ops: BatchRenameOps, in host: NSWindow) {
-        guard live == nil, host.attachedSheet == nil else { return }
-        let sheet = QuickRenameSheetController(sources: items.map(\.url), ops: ops, host: host)
+        guard live == nil, host.attachedSheet == nil, let sources = RemoteGate.localURLs(of: items) else { return }
+        let sheet = QuickRenameSheetController(sources: sources, ops: ops, host: host)
         live = sheet
         host.beginSheet(sheet.panel) { _ in }
         sheet.panel.makeFirstResponder(sheet.text)

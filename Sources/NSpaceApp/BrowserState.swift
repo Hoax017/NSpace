@@ -12,9 +12,6 @@ final class BrowserState {
         self.location = location
     }
 
-    /// For callers that still speak in URLs of this Mac (until V2f)
-    var current: URL { location.urlOnThisMac }
-
     var canGoBack: Bool { !backStack.isEmpty }
     var canGoForward: Bool { !forwardStack.isEmpty }
     var canGoUp: Bool { location.parent != nil }

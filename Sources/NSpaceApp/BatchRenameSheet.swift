@@ -27,8 +27,10 @@ final class BatchRenameSheetController: NSObject, NSTableViewDataSource, NSTable
 
     static func present(items: [FileItem], steps: [RenameStep] = [.replace(ReplaceStep(find: "", replacement: ""))],
                         ops: BatchRenameOps, store: RenameStore?, in host: NSWindow) {
-        guard live == nil, host.attachedSheet == nil else { return }
-        let sheet = BatchRenameSheetController(items: items.map(RenameItem.init), steps: steps,
+        let local = items.compactMap(RenameItem.init)
+        // Never on a part of the selection
+        guard live == nil, host.attachedSheet == nil, local.count == items.count else { return }
+        let sheet = BatchRenameSheetController(items: local, steps: steps,
                                                ops: ops, store: store, host: host)
         live = sheet
         host.beginSheet(sheet.panel) { _ in }

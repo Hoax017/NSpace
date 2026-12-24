@@ -110,6 +110,22 @@
 			<string>%ld items</string>
 		</dict>
 	</dict>
+	<key>status.leftOut</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld left out because of its name</string>
+			<key>other</key>
+			<string>%ld left out because of their names</string>
+		</dict>
+	</dict>
 	<key>status.selectedPill</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

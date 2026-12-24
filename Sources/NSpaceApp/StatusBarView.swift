@@ -1,4 +1,5 @@
 import AppKit
+import NSpaceContracts
 
 /// Pane bottom status bar (QSpace style, 24pt): "N items (M selected)" on the left, "X GB available" on the right.
 /// Volume capacity is read once per directory change/tab switch (read-only cost at statfs level), never polled: north star zero idle power.
@@ -67,6 +68,8 @@ final class StatusBarView: NSView {
 
     deinit { NotificationCenter.default.removeObserver(self) }
 
+    var testTexts: (count: String, space: String) { (countLabel.stringValue, spaceLabel.stringValue) }
+
     /// UISelfTest probe: whether the selection pill is currently visible
     var selectionPillVisible: Bool { !selectionPill.isHidden }
 
@@ -95,8 +98,10 @@ final class StatusBarView: NSView {
     }
 
     /// Counts: countLabel always shows the total "N items"; with a selection the pill shows "M selected · size", otherwise the pill is hidden
-    func update(itemCount: Int, selectedCount: Int, selectedBytes: Int64) {
+    /// `leftOut` items exist on the server and are not in the list.
+    func update(itemCount: Int, selectedCount: Int, selectedBytes: Int64, leftOut: Int = 0) {
         countLabel.stringValue = String(format: L10n.t("status.items"), itemCount)
+            + (leftOut > 0 ? " · " + L10n.f("status.leftOut", leftOut) : "")
         if selectedCount > 0 {
             let sizeStr = selectedBytes > 0 ? Formatters.size.string(fromByteCount: selectedBytes) : ""
             selectionLabel.stringValue = sizeStr.isEmpty
@@ -109,9 +114,10 @@ final class StatusBarView: NSView {
     }
 
     /// Free space on the right: reads the important-usage available capacity of the current directory's volume (read once, never polled);
-    /// left blank when unreadable or 0 (read-only volumes, DMGs, etc.) rather than showing a misleading "0 KB available"
-    func updateVolume(for url: URL) {
-        let capacity = (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+    /// left blank when unreadable or 0 (read-only volumes, DMGs, etc.) rather than showing a misleading "0 KB available".
+    /// Blank on a server too: this Mac's free space says nothing about it.
+    func updateVolume(for location: FileLocation) {
+        let capacity = (try? location.localURL?.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
             .volumeAvailableCapacityForImportantUsage ?? 0
         spaceLabel.stringValue = capacity > 0
             ? String(format: L10n.t("status.available"), Formatters.size.string(fromByteCount: capacity))

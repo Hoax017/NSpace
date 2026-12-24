@@ -12,7 +12,7 @@ import FileMetadata
 /// all file change intents go through FileOpsCoordinator, which builds an OperationSpec for the kernel.
 /// Async decoration chains (FolderSize/IconThumb) fire only for visible rows and cancel on scroll-out: the north star of zero waste.
 @MainActor
-final class FileListViewController: NSViewController, LocationRevealTarget, LocationAwareView {
+final class FileListViewController: NSViewController, FileRevealTarget, LocationAwareView {
     let model: DirectoryViewModel
     /// File-operation bridge (injected by the pane)
     weak var coordinator: FileOpsCoordinator?
@@ -77,8 +77,6 @@ final class FileListViewController: NSViewController, LocationRevealTarget, Loca
     /// Keyboard focus target (PaneGrid calls makeFirstResponder on this view when activating)
     var focusTarget: NSView { tableView }
 
-    /// Current directory (destination for new items, paste and open in terminal)
-    var currentDirectory: URL { model.directory }
     var currentLocation: FileLocation { model.location }
 
     init(model: DirectoryViewModel) {

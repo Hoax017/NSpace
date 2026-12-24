@@ -98,7 +98,10 @@ final class StashShelfController {
             store.resolve(item).map { (item.id, $0) }
         }
         guard !pairs.isEmpty, let coordinator, let grid else { NSSound.beep(); return }
-        let destination = grid.activePane.activeTab.browser.current
+        guard let destination = grid.activePane.activeTab.browser.location.localURL else {
+            RemoteGate.say(.notYet, in: grid.view.window)
+            return
+        }
         coordinator.transfer(urls: pairs.map(\.url), into: destination, move: move) { [weak self] ok in
             guard ok, move else { return }
             self?.remove(ids: pairs.map(\.id))

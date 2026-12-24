@@ -11,12 +11,23 @@ import FileInspector
 /// App-wide shared engine instances (constructed once, injected globally): FolderSize's concurrency limit (=2) and cache apply globally,
 /// and IconThumb's LRU thumbnail cache is reused across panes and tabs. Both are Sendable, so static storage is safe.
 enum Engines {
-    /// Finds the file system of a location. This Mac only, until connections exist (V4).
-    static let fileSystems: any FileSystemResolving = LocalFiles()
+    /// Finds the file system of a location
+    static let fileSystems: any FileSystemResolving = AppFileSystems()
     static let folderSize = FolderSize()
     static let iconThumb = IconThumb()
     static let metadata = FileMetadata()
     static let inspector = FileInspector()
+}
+
+/// This Mac's files. Connections come with V4c: until then a location on a server, from a tab a later version saved,
+/// gets an error that says so, which the pane shows in place of the list.
+struct AppFileSystems: FileSystemResolving {
+    private let thisMac = LocalFiles()
+
+    func provider(for location: FileLocation) async throws -> any FileSystemProvider {
+        guard location.remote != nil else { return try await thisMac.provider(for: location) }
+        throw FileSystemError(.notFound, at: location, detail: L10n.t("remote.noConnection"))
+    }
 }
 
 extension DirectoryReader {
@@ -42,8 +53,9 @@ final class DirectoryViewModel {
     private var suspendedMTime: Date?
 
     private(set) var location: FileLocation
-    var directory: URL { location.urlOnThisMac }
     private(set) var items: [FileItem] = []
+    /// Items the server listed and the pane leaves out, because their name is not safe to use. Always 0 on this Mac.
+    private(set) var unsafeNames = 0
     private(set) var isLoading = false
 
     var includeHidden = false { didSet { viewOptionsChanged() } }
@@ -167,6 +179,7 @@ final class DirectoryViewModel {
                 self.lastAppliedGeneration = snap.generation
                 if let tags { self.metadata = tags }
                 self.items = self.arranged(snap.items, metadata: self.metadata)
+                self.unsafeNames = snap.unsafeNames
                 self.isLoading = false
                 self.notifyUpdate()
                 if tags == nil { self.refreshMetadata(for: snap.items) }
@@ -175,6 +188,7 @@ final class DirectoryViewModel {
                 guard let self, !Task.isCancelled else { return }
                 self.isLoading = false
                 self.items = []
+                self.unsafeNames = 0
                 self.notifyUpdate()
                 self.notifyError(error.localizedDescription)
             }

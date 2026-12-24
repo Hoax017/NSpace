@@ -55,7 +55,7 @@ extension MainWindowController {
 
     @objc func showMergeFolders(_ sender: Any?) {
         guard localToolSelection(for: #selector(showMergeFolders(_:))) != nil else { return }
-        guard let folders = selectedFolders, folders.count > 1, let window else { NSSound.beep(); return }
+        guard let folders = selectedFolders, folders.count > 1, let urls = RemoteGate.localURLs(of: folders), let window else { NSSound.beep(); return }
         let alert = NSAlert()
         alert.messageText = L10n.f("merge.title", folders.count)
         alert.informativeText = L10n.t("merge.body")
@@ -64,7 +64,6 @@ extension MainWindowController {
         alert.accessoryView = target
         alert.addButton(withTitle: L10n.t("merge.confirm"))
         alert.addButton(withTitle: L10n.t("common.cancel"))
-        let urls = folders.map(\.url)
         alert.beginSheetModal(for: window) { [weak self] response in
             MainActor.assumeIsolated {
                 guard response == .alertFirstButtonReturn, let self else { return }
@@ -76,8 +75,10 @@ extension MainWindowController {
 
     @objc func showFlattenFolder(_ sender: Any?) {
         guard localToolSelection(for: #selector(showFlattenFolder(_:))) != nil else { return }
-        guard let folders = selectedFolders, folders.count == 1, let window else { NSSound.beep(); return }
-        let folder = folders[0].url
+        guard let folders = selectedFolders, folders.count == 1, let folder = folders[0].location.localURL, let window else {
+            NSSound.beep()
+            return
+        }
         Task {
             do {
                 let plan = try await FolderTools.plan { try FolderPlanner.flattenPlan(folder: folder) }

@@ -55,12 +55,16 @@ public actor BookmarkStore {
 
     @discardableResult
     public func add(_ location: FileLocation, name: String? = nil) async throws -> BookmarkItem {
-        guard let remote = location.remote else { return try await add(location.urlOnThisMac, name: name) }
-        await ensureLoaded()
-        let item = BookmarkItem(name: name ?? location.displayName ?? "/", remote: remote)
-        items.append(item)
-        try persist()
-        return item
+        switch location {
+        case .local(let local):
+            return try await add(local.url, name: name)
+        case .remote(let remote):
+            await ensureLoaded()
+            let item = BookmarkItem(name: name ?? location.displayName ?? "/", remote: remote)
+            items.append(item)
+            try persist()
+            return item
+        }
     }
 
     @discardableResult

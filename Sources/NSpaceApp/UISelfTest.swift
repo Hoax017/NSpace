@@ -4,6 +4,26 @@ import NSpaceContracts
 import SearchEngine
 import Frecency
 
+/// The self-test shows folders of this Mac only. Should a pane end up on a server, these name a folder no check expects.
+private extension FileLocation {
+    var selfTestURL: URL { localURL ?? URL(fileURLWithPath: "/not-on-this-mac") }
+}
+
+@MainActor
+private extension PaneViewController {
+    /// I-53: current directory (what the address bar should reflect)
+    var uiTestCurrentURL: URL { activeTab.browser.location.selfTestURL }
+
+    /// I-57: the directory the breadcrumbs currently show. "Breadcrumbs shown again" must verify content:
+    /// an assertion on !isHidden alone stays green even with breadcrumb.isHidden=false deleted.
+    var uiTestBreadcrumbURL: URL { uiTestBreadcrumb.location.selfTestURL }
+
+    /// I-59: the current directory **as the view sees it** (source of truth for copyPath's fallback with no selection).
+    /// In column view it comes from the focused column and lags the browser's location during async chain building;
+    /// assertions must watch this value, since the browser's would pass before the column chain is in place.
+    var uiTestViewCurrentDirectory: URL { contentLocation.selfTestURL }
+}
+
 /// UI self-test channel (runs automatically after launch when NSPACE_UITEST=1; not a product path, compiled into debug builds only).
 /// Needs no Accessibility or Screen Recording permission: scenarios are driven programmatically, screenshots are self-rendered (cacheDisplay),
 /// assertions are written to /tmp/nspace-ui/report.txt, and the process exits with 0/1 based on the result when done.
@@ -484,7 +504,7 @@ enum UISelfTest {
             openListVC.tableView.selectRowIndexes([idx], byExtendingSelection: false)
             openListVC.openSelected(nil)   // same path as context "Open" / ⌘O
             try? await Task.sleep(for: .milliseconds(400))
-            let landed = openPane.activeTab.browser.current.standardizedFileURL.path
+            let landed = openPane.uiTestCurrentURL.standardizedFileURL.path
             record(landed == openChild.standardizedFileURL.path,
                    "Directory context Open = in-app navigation (landed on \(landed.hasSuffix("Überordner") ? "Überordner" : landed))")
         } else {
@@ -629,19 +649,19 @@ enum UISelfTest {
         try? await Task.sleep(for: .milliseconds(200))
         pane.navigate(to: sandbox)
         try? await Task.sleep(for: .milliseconds(250))
-        record(samePath(pane.activeTab.browser.current, sandbox), "Navigation into sandbox takes effect")
+        record(samePath(pane.uiTestCurrentURL, sandbox), "Navigation into sandbox takes effect")
         pane.navigate(to: child)
         try? await Task.sleep(for: .milliseconds(250))
-        record(samePath(pane.activeTab.browser.current, child), "Navigation into subdirectory takes effect")
+        record(samePath(pane.uiTestCurrentURL, child), "Navigation into subdirectory takes effect")
         pane.goBack(nil)
         try? await Task.sleep(for: .milliseconds(250))
-        record(samePath(pane.activeTab.browser.current, sandbox), "Navigation back really returns to parent")
+        record(samePath(pane.uiTestCurrentURL, sandbox), "Navigation back really returns to parent")
         pane.goForward(nil)
         try? await Task.sleep(for: .milliseconds(250))
-        record(samePath(pane.activeTab.browser.current, child), "Navigation forward really restores the path")
+        record(samePath(pane.uiTestCurrentURL, child), "Navigation forward really restores the path")
         pane.goUpFolder(nil)
         try? await Task.sleep(for: .milliseconds(250))
-        record(samePath(pane.activeTab.browser.current, sandbox), "Navigation up really goes to parent")
+        record(samePath(pane.uiTestCurrentURL, sandbox), "Navigation up really goes to parent")
 
         // I-39: ⌘↑ auto-selects the child it came from, ⌘↓ is its inverse (selection-driven first; with no selection, falls back to the direct child from history)
         var upSelectsChild = false
@@ -658,21 +678,21 @@ enum UISelfTest {
         pane.activeTab.listVC.select(urls: [child2])
         pane.goDownFolder(nil)
         try? await Task.sleep(for: .milliseconds(250))
-        record(samePath(pane.activeTab.browser.current, child2),
+        record(samePath(pane.uiTestCurrentURL, child2),
                "I-39 ⌘↓ enters the selected folder (selection-driven, not history fallback)")
         pane.goUpFolder(nil)
         try? await Task.sleep(for: .milliseconds(250))
         pane.activeTab.listVC.select(urls: [])   // Clear selection → checks the "no selection falls back to direct child from history" path
         pane.goDownFolder(nil)
         try? await Task.sleep(for: .milliseconds(250))
-        record(samePath(pane.activeTab.browser.current, child2), "I-39 ⌘↓ with no selection falls back to the most recent direct child in history")
+        record(samePath(pane.uiTestCurrentURL, child2), "I-39 ⌘↓ with no selection falls back to the most recent direct child in history")
         pane.goUpFolder(nil)   // Back to the sandbox (later scenarios assume they start here)
         try? await Task.sleep(for: .milliseconds(250))
         // Guard truth: a disabled ⌘↓ leaking to the table view must be swallowed (the original bug = NSTableView's default jump-select);
         // send the key event straight to the table (bypassing the menu); neither selection nor path may change
         let guardTable = pane.activeTab.listVC.tableView
         let selBefore = guardTable.selectedRowIndexes
-        let pathBefore = pane.activeTab.browser.current
+        let pathBefore = pane.uiTestCurrentURL
         if let ev = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command],
                                      timestamp: 0, windowNumber: window.windowNumber, context: nil,
                                      characters: "\u{F701}", charactersIgnoringModifiers: "\u{F701}",
@@ -680,7 +700,7 @@ enum UISelfTest {
             guardTable.keyDown(with: ev)
         }
         record(guardTable.selectedRowIndexes == selBefore
-               && samePath(pane.activeTab.browser.current, pathBefore),
+               && samePath(pane.uiTestCurrentURL, pathBefore),
                "I-39 ⌘↓ reaching the table view is swallowed without jump-select (guard really works)")
 
         // M23-5: show-hidden-files toggle → really flips the model state
@@ -738,16 +758,16 @@ enum UISelfTest {
 
         // M23-8: Copy Path → assert clipboard content (through the real listVC.copyPath → coordinator.copyPaths chain)
         pane.activeTab.model.reload()
-        _ = await pollFS { pane.activeTab.model.items.contains { $0.url.lastPathComponent == "dup-src.txt" } }
+        _ = await pollFS { pane.activeTab.model.items.contains { $0.name == "dup-src.txt" } }
         window.contentView?.layoutSubtreeIfNeeded()
-        let srcItem = pane.activeTab.model.items.first { $0.url.lastPathComponent == "dup-src.txt" }
+        let srcItem = pane.activeTab.model.items.first { $0.name == "dup-src.txt" }
         if let srcItem {
-            pane.activeTab.listVC.select(urls: [srcItem.url])
+            pane.activeTab.listVC.select(urls: [srcItem.location.selfTestURL])
             try? await Task.sleep(for: .milliseconds(150))
             pane.activeTab.listVC.copyPath(nil)
             try? await Task.sleep(for: .milliseconds(150))
             let clip = NSPasteboard.general.string(forType: .string)
-            record(clip == srcItem.url.path, "Copy Path → clipboard content correct")
+            record(clip == srcItem.location.selfTestURL.path, "Copy Path → clipboard content correct")
         } else {
             record(false, "Copy Path → clipboard content correct")
         }
@@ -1676,13 +1696,13 @@ enum UISelfTest {
             let home = fs.homeDirectoryForCurrentUser
             dpane.navigate(to: home)
             _ = await pollFS { samePath(dpane.uiTestCurrentURL, home) }
-            let backBefore = dpane.backHistory.count
+            let backBefore = dpane.activeTab.browser.backHistory.count
             dpane.navigate(to: URL(fileURLWithPath: home.path + "/"))
             dpane.navigate(to: URL(fileURLWithPath: home.path + "/Downloads/.."))
             try? await Task.sleep(for: .milliseconds(200))
-            record(dpane.backHistory.count == backBefore
+            record(dpane.activeTab.browser.backHistory.count == backBefore
                      && samePath(dpane.uiTestCurrentURL, home),
-                   "I-57 different spellings of one directory do not stack in back history (back history \(backBefore)→\(dpane.backHistory.count))")
+                   "I-57 different spellings of one directory do not stack in back history (back history \(backBefore)→\(dpane.activeTab.browser.backHistory.count))")
         }
     }
 
@@ -1847,7 +1867,7 @@ enum UISelfTest {
             let victims: [URL]
             switch i32Mode {
             case .list, .icons:
-                victims = Array(pane.activeTab.model.items.prefix(2)).map(\.url)
+                victims = Array(pane.activeTab.model.items.prefix(2)).map(\.location.selfTestURL)
             case .columns:
                 victims = Array((pane.activeTab.columnVC?.uiTestFocusedColumnItemURLs ?? []).prefix(2))
             }
@@ -1953,7 +1973,7 @@ enum UISelfTest {
                let targetURL = (mid.representedObject as? FileLocation)?.localURL {
                 _ = mid.target?.perform(mid.action, with: mid)
                 try? await Task.sleep(for: .milliseconds(350))
-                record(samePath(pane.activeTab.browser.current, targetURL),
+                record(samePath(pane.uiTestCurrentURL, targetURL),
                        "I-37 clicking a collapse menu item → pane really jumps to that level (\(targetURL.lastPathComponent.prefix(16))…)")
             } else {
                 record(false, "I-37 clicking a collapse menu item → pane really jumps to that level")
@@ -2018,7 +2038,7 @@ enum UISelfTest {
 
         let listVC = pane.activeTab.listVC
         // Select two items (multi-select exposes the problem better: reloadData clears them together)
-        let victims = Array(pane.activeTab.model.items.prefix(2)).map(\.url)
+        let victims = Array(pane.activeTab.model.items.prefix(2)).map(\.location.selfTestURL)
         listVC.uiTestSelect(urls: victims)
         try? await Task.sleep(for: .milliseconds(150))
         let before = Set(listVC.selectedURLs.map(\.lastPathComponent))
@@ -2616,7 +2636,7 @@ enum UISelfTest {
                     if recorded != nil {
                         pane.setViewMode(.list)
                         pane.navigate(to: TrashLocation.userTrash)
-                        _ = await pollFS { pane.activeTab.model.items.contains { samePath($0.url, trashed) } }
+                        _ = await pollFS { pane.activeTab.model.items.contains { samePath($0.location.selfTestURL, trashed) } }
                         let list = pane.activeTab.listVC
                         list.select(urls: [trashed])
                         let table = list.tableView
@@ -3064,7 +3084,7 @@ enum UISelfTest {
 
         // ④ select an item, then re-sort across groups → selection stays by URL (I-32 semantics)
         // victim comes from "loaded real item URLs" (avoids the /var⟷/private/var symlink path mismatch; same hard rule as I-32)
-        let victim = listVC.model.items.count == 6 ? listVC.model.items[2].url : (created.count > 2 ? created[2] : box)
+        let victim = listVC.model.items.count == 6 ? listVC.model.items[2].location.selfTestURL : (created.count > 2 ? created[2] : box)
         listVC.select(urls: [victim])
         try? await Task.sleep(for: .milliseconds(150))
         let selBefore = listVC.selectedURLs
@@ -3097,7 +3117,7 @@ enum UISelfTest {
             record(iFilterOK && iRestore,
                    "M26v2 icon view show-only-this-group + pill, show all restores (only \(iFilterOK) restored \(iRestore))")
             // Selection stays by URL across rebuild (grouping map does not drop selection, I-32 semantics hold in icon view)
-            let ivictim = iconVC.model.items.count == 6 ? iconVC.model.items[0].url : box
+            let ivictim = iconVC.model.items.count == 6 ? iconVC.model.items[0].location.selfTestURL : box
             iconVC.select(urls: [ivictim])
             try? await Task.sleep(for: .milliseconds(150))
             let iSelBefore = iconVC.selectedURLs

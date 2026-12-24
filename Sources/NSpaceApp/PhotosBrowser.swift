@@ -413,7 +413,7 @@ final class PhotosBrowserWindowController: NSWindowController, NSWindowDelegate,
 extension MainWindowController {
     @objc func showPhotosLibrary(_ sender: Any?) {
         PhotosBrowserWindowController.present(library: SystemPhotoLibrary()) { [weak self] in
-            self?.grid.activePane.activeTab.browser.current
+            self?.grid.activePane.activeTab.browser.location.localURL
         }
     }
 }

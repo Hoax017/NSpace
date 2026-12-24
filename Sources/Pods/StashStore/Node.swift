@@ -62,11 +62,13 @@ public actor StashStore {
         var seen = Set(items.compactMap(location(of:)))
         var added: [StashItem] = []
         for location in locations where seen.insert(location).inserted {
-            if let remote = location.remote {
+            let url: URL
+            switch location {
+            case .local(let local): url = local.url
+            case .remote(let remote):
                 added.append(StashItem(remote: remote))
                 continue
             }
-            let url = location.urlOnThisMac
             let data: Data
             do {
                 data = try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)

@@ -37,9 +37,17 @@ final class WorkspaceManager {
     func titles() -> [String] { states.map { Self.title(of: $0) } }
 
     static func title(of w: SessionWindow) -> String {
-        if let remote = activeTab(of: w)?.location { return remote.displayName ?? "—" }
+        if let remote = activeTab(of: w)?.location { return title(of: remote) }
         guard let path = path(of: w) else { return "—" }
         return path == "/" ? "/" : (path as NSString).lastPathComponent
+    }
+
+    /// The root of a connection has no name of its own: the connection's name goes there with the connections (V4c)
+    static func title(of location: FileLocation) -> String { location.displayName ?? "—" }
+
+    /// Where the workspace's active pane opens
+    static func location(of w: SessionWindow) -> FileLocation {
+        PaneViewController.restoredLocation(of: activeTab(of: w) ?? SessionTab(path: ""))
     }
 
     /// Folder of the workspace's active pane. nil when it is not on this Mac.

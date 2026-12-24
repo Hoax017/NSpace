@@ -174,36 +174,6 @@ extension LocationAwareView {
     }
 }
 
-/// The item to select once its folder has loaded
-struct PendingReveal {
-    let location: FileLocation
-    let rename: Bool
-}
-
-/// A view that reveals items of any place. `FileRevealTarget` still speaks in URLs of this Mac, for the operations coordinator.
-@MainActor
-protocol LocationRevealTarget: FileRevealTarget {
-    var pendingReveal: PendingReveal? { get set }
-}
-
-extension LocationRevealTarget {
-    func prepareReveal(_ url: URL, rename: Bool) { prepareReveal(FileLocation(onThisMac: url), rename: rename) }
-
-    func prepareReveal(_ location: FileLocation, rename: Bool) {
-        pendingReveal = PendingReveal(location: location, rename: rename)
-    }
-
-    func takeReveal() -> PendingReveal? {
-        defer { pendingReveal = nil }
-        return pendingReveal
-    }
-
-    func takePendingReveal() -> (url: URL, rename: Bool)? {
-        guard let reveal = takeReveal(), let url = reveal.location.localURL else { return nil }
-        return (url, reveal.rename)
-    }
-}
-
 /// An item as a key of a set. A location hashes its standardized path, too slow for tens of thousands of selected rows,
 /// and items of one listing are spelled alike, so on this Mac the URL is enough.
 struct ItemKey: Hashable {

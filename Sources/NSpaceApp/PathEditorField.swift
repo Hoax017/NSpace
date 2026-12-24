@@ -17,6 +17,8 @@ final class PathEditorField: NSTextField, NSTextFieldDelegate {
     /// Base for resolving relative paths = the current browsing directory (the process CWD means nothing to a file manager).
     /// On a server it also decides what "/" means: a path typed there never names a file of this Mac.
     var baseLocation: (() -> FileLocation)?
+    /// Where a path typed on a server is looked up
+    var fileSystems: any FileSystemResolving = Engines.fileSystems
     private var remoteBase: RemoteLocation? { baseLocation?().remote }
 
     private let completer: any PathCompleting = PathCompleter()
@@ -327,8 +329,8 @@ final class PathEditorField: NSTextField, NSTextFieldDelegate {
 
     private func submit(_ raw: String, from folder: RemoteLocation) {
         resolving = true
-        Task { [weak self] in
-            let result = await Self.resolve(raw, from: folder, Engines.fileSystems)
+        Task { [weak self, fileSystems] in
+            let result = await Self.resolve(raw, from: folder, fileSystems)
             guard let self else { return }
             self.resolving = false
             guard !self.isHidden, self.stringValue == raw else { return }

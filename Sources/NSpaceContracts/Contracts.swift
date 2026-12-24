@@ -46,9 +46,6 @@ public struct FileItem: Sendable, Hashable {
         self.added = added
         self.contentTypeID = contentTypeID
     }
-
-    /// Goes in V2f. See `FileLocation.urlOnThisMac`.
-    public var url: URL { location.urlOnThisMac }
 }
 
 public struct DirectorySnapshot: Sendable {
@@ -67,9 +64,6 @@ public struct DirectorySnapshot: Sendable {
     public init(directory: URL, generation: UInt64, items: [FileItem]) {
         self.init(location: FileLocation(onThisMac: directory), generation: generation, items: items)
     }
-
-    /// Goes in V2f. See `FileLocation.urlOnThisMac`.
-    public var directory: URL { location.urlOnThisMac }
 }
 
 public struct SortSpec: Sendable, Hashable, Codable {

@@ -1,4 +1,5 @@
 import AppKit
+import NSpaceContracts
 import NSpaceKernel
 import BookmarkStore
 import StashStore
@@ -42,13 +43,14 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
 
     init(kernel: OperationKernel, frecencyStore: FrecencyStore? = nil,
          trashLedger: TrashLedger? = nil,
-         initialDirectory: URL, select: URL? = nil) {
+         initialLocation: FileLocation, select: URL? = nil,
+         fileSystems: any FileSystemResolving = Engines.fileSystems,
+         supportDirectory supportDir: URL = AppDelegate.supportDirectory) {
         self.kernel = kernel
-        self.grid = PaneGridController(initialDirectory: initialDirectory)
+        self.grid = PaneGridController(initialLocation: initialLocation, fileSystems: fileSystems)
         self.coordinator = FileOpsCoordinator(kernel: kernel, grid: grid)
         self.coordinator.frecencyStore = frecencyStore   // M28: app-wide open/enter accounting
         self.coordinator.trashLedger = trashLedger       // "Put Back" ledger (same instance app-wide)
-        let supportDir = AppDelegate.supportDirectory
         let model = SidebarModel(bookmarkStore: BookmarkStore(directory: supportDir))
         self.sidebar = SidebarViewController(model: model)
         self.stashShelf = StashShelfController(store: StashStore(directory: supportDir))
@@ -176,11 +178,11 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
             guard let pane = self?.grid.activePane else { return nil }
             return DetailSource(folder: pane.activeTab.browser.location, selection: pane.currentSelectedItems(), pane: pane)
         }
-        grid.onActiveLocationChange = { [weak self] url in
-            self?.updateTitle(for: url)
+        grid.onActiveLocationChange = { [weak self] location in
+            self?.updateTitle(for: location)
             self?.detail.noteSelectionChanged()
             // The highlight follows the pane: the old sidebar highlight only showed "what was clicked last" and went on pointing at the old location after a directory change
-            self?.sidebar.syncSelection(to: url)
+            self?.sidebar.syncSelection(to: location.localURL)
             // I-47: persist on navigation (1s debounce); otherwise the location is saved only on clean exit, and an unclean exit (force quit/
             // Mac restart/crash) goes back to home. During restore sessionReady=false, so the noteStateChanged guard prevents self-overwrite.
             (NSApp.delegate as? AppDelegate)?.noteStateChanged()
@@ -193,7 +195,7 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
 
         // Workspace manager: seed a single workspace from the current grid snapshot (grid.view has run loadView, pane pool in place)
         workspaces = WorkspaceManager(initial: grid.sessionWindow())
-        updateTitle(for: initialDirectory)
+        updateTitle(for: initialLocation)
         refreshWorkspaceTabs()
         // I-44: the item to select passed to openWindow(selecting:), located with view mode awareness (the select parameter used to be dropped outright,
         // so third-party "open file location" such as Antigravity reached the parent directory without selecting the file). The pending mechanism handles the first async directory read race.
@@ -297,15 +299,14 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
         contentColumn.layoutSubtreeIfNeeded()
     }
 
-    private func updateTitle(for url: URL) {
+    private func updateTitle(for location: FileLocation) {
         // QSpace-style title: active directory | other visible pane directories
-        let name: (URL) -> String = { $0.path == "/" ? "/" : $0.lastPathComponent }
-        var parts = [name(url)]
+        var parts = [WorkspaceManager.title(of: location)]
         for pane in grid.visiblePanes where pane !== grid.activePane {
-            parts.append(name(pane.activeTab.browser.current))
+            parts.append(WorkspaceManager.title(of: pane.activeTab.browser.location))
         }
         window?.title = parts.joined(separator: " | ")
-        window?.representedURL = url
+        window?.representedURL = location.localURL   // The proxy icon and its path menu are of this Mac's files
         syncDeck()
         refreshWorkspaceTabs()
         (NSApp.delegate as? AppDelegate)?.noteStateChanged()
@@ -503,8 +504,7 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
     func detachWorkspace(at index: Int, topLeft: NSPoint?) {
         guard workspaces.count > 1, let delegate = NSApp.delegate as? AppDelegate,
               let state = releaseWorkspace(at: index) else { return }
-        let directory = URL(fileURLWithPath: WorkspaceManager.path(of: state) ?? NSHomeDirectory())
-        let controller = delegate.openWindow(at: directory)
+        let controller = delegate.openWindow(at: WorkspaceManager.location(of: state))
         controller.restoreWorkspaces(SessionWorkspaces(workspaces: [state], activeWorkspace: 0))
         if let topLeft { controller.window?.setFrameTopLeftPoint(topLeft) }
         delegate.noteStateChanged()
@@ -681,9 +681,9 @@ extension MainWindowController: TopDeckDelegate {
         finishWorkspaceChange(restoring: true)
     }
 
-    func deckHistory(forward: Bool) -> [URL] {
-        let pane = grid.activePane
-        return forward ? pane.forwardHistory : pane.backHistory
+    func deckHistory(forward: Bool) -> [FileLocation] {
+        let browser = grid.activePane.activeTab.browser
+        return forward ? browser.forwardHistory : browser.backHistory
     }
 
     func deckJumpHistory(forward: Bool, index: Int) {
