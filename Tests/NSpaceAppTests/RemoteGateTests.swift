@@ -48,6 +48,7 @@ private enum Kind: CaseIterable { case list, icons, columns }
             let view = FileIconGridViewController(model: model)
             view.coordinator = coordinator
             _ = view.view
+            model.reload()   // The list, which a pane always has, does it there
             await eventually("listed") { model.items.count == 3 }
             return view
         case .columns:
