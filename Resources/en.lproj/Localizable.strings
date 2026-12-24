@@ -1216,6 +1216,7 @@
 "connections.field.host" = "Server";
 "connections.field.port" = "Port";
 "connections.field.user" = "User name";
+"connections.field.accessKeyID" = "Access key ID";
 "connections.field.authentication" = "Sign in with";
 "connections.field.identity" = "Private key";
 "connections.field.share" = "Share";
@@ -1239,9 +1240,9 @@
 "connections.option.pathStyle" = "Bucket name in the path";
 "connections.secret.password" = "Password";
 "connections.secret.keyPassphrase" = "Key passphrase";
-"connections.secret.accessKeyID" = "Access key ID";
-"connections.secret.secretAccessKey" = "Secret access key";
-"connections.secret.token" = "Token";
+"connections.secret.s3.password" = "Secret access key";
+"connections.secret.s3.accessToken" = "Session token";
+"connections.secret.accessToken" = "Token";
 "connections.secret.saved" = "Saved. Type to replace it.";
 "connections.secret.forget" = "Forget";
 "connections.problem.nameMissing" = "Enter a name.";
@@ -1293,7 +1294,8 @@
 "it is too large to be an SSH configuration." = "it is too large to be an SSH configuration.";
 "There is no SSH configuration at “%@”." = "There is no SSH configuration at “%@”.";
 "This server is known under another identity, so the new one was not trusted." = "This server is known under another identity, so the new one was not trusted.";
-"The saved item is damaged" = "The saved item is damaged";
+"The secret could not be saved." = "The secret could not be saved.";
+"This address cannot be used." = "This address cannot be used.";
 "The connection was saved, but its secrets were not updated." = "The connection was saved, but its secrets were not updated.";
 "The connection was not duplicated, because its secrets could not be read." = "The connection was not duplicated, because its secrets could not be read.";
 "The connection was duplicated, but not all of its secrets were." = "The connection was duplicated, but not all of its secrets were.";

@@ -1216,6 +1216,7 @@
 "connections.field.host" = "Serveur";
 "connections.field.port" = "Port";
 "connections.field.user" = "Nom d’utilisateur";
+"connections.field.accessKeyID" = "ID de clé d’accès";
 "connections.field.authentication" = "S’identifier avec";
 "connections.field.identity" = "Clé privée";
 "connections.field.share" = "Partage";
@@ -1239,9 +1240,9 @@
 "connections.option.pathStyle" = "Nom du compartiment dans le chemin";
 "connections.secret.password" = "Mot de passe";
 "connections.secret.keyPassphrase" = "Phrase secrète de la clé";
-"connections.secret.accessKeyID" = "ID de clé d’accès";
-"connections.secret.secretAccessKey" = "Clé d’accès secrète";
-"connections.secret.token" = "Jeton";
+"connections.secret.s3.password" = "Clé d’accès secrète";
+"connections.secret.s3.accessToken" = "Jeton de session";
+"connections.secret.accessToken" = "Jeton";
 "connections.secret.saved" = "Enregistré. Saisir pour remplacer.";
 "connections.secret.forget" = "Oublier";
 "connections.problem.nameMissing" = "Saisissez un nom.";
@@ -1293,7 +1294,8 @@
 "it is too large to be an SSH configuration." = "le fichier est trop volumineux pour être une configuration SSH.";
 "There is no SSH configuration at “%@”." = "Il n’y a pas de configuration SSH ici : « %@ ».";
 "This server is known under another identity, so the new one was not trusted." = "Ce serveur est connu sous une autre identité : la nouvelle n’a pas été approuvée.";
-"The saved item is damaged" = "L’élément enregistré est endommagé";
+"The secret could not be saved." = "Le secret n’a pas pu être enregistré.";
+"This address cannot be used." = "Cette adresse n’est pas utilisable.";
 "The connection was saved, but its secrets were not updated." = "La connexion a été enregistrée, mais ses secrets n’ont pas été mis à jour.";
 "The connection was not duplicated, because its secrets could not be read." = "La connexion n’a pas été dupliquée, car ses secrets n’ont pas pu être lus.";
 "The connection was duplicated, but not all of its secrets were." = "La connexion a été dupliquée, mais pas tous ses secrets.";

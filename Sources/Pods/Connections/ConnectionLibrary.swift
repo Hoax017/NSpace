@@ -1,5 +1,6 @@
 import Dispatch
 import Foundation
+import NSpaceContracts
 
 /// The saved connections and their secrets, kept in step. One per process.
 ///
@@ -37,6 +38,11 @@ public actor ConnectionLibrary {
         return list
     }
 
+    public func connection(_ id: ConnectionID) throws -> SavedConnection {
+        guard let found = try list().connections.first(where: { $0.id == id }) else { throw Self.gone }
+        return found
+    }
+
     /// Hands over, once, the report that a damaged file was moved aside
     public func takeProblem() -> ConnectionError? {
         _ = try? file.load()        // A failure stays, and `list` reports it
@@ -48,7 +54,7 @@ public actor ConnectionLibrary {
 
     /// Adds the connection at the end, or replaces the one with its id. Secrets its options no longer use are deleted.
     /// When only the Keychain fails, the error says that the connection was saved.
-    public func save(_ connection: SavedConnection, secrets: [SecretKind: SecretChange] = [:]) throws {
+    public func save(_ connection: SavedConnection, secrets: [CredentialKind: SecretChange] = [:]) throws {
         try refuseInvalid(connection)
         var list = try list()
         if let index = list.connections.firstIndex(where: { $0.id == connection.id }) {
@@ -57,13 +63,16 @@ public actor ConnectionLibrary {
             list.connections.append(connection)
         }
         try file.save(list)
+        var secrets = secrets
+        // A refresh token belongs to the sign-in the user just replaced
+        if secrets[.accessToken] != nil { secrets[.refreshToken] = .remove }
         do {
-            let usable = connection.options.secretKinds
-            for kind in SecretKind.allCases {
+            let usable = connection.options.keptSecretKinds
+            for kind in CredentialKind.allCases {
                 let account = Self.account(kind, connection.id)
                 switch secrets[kind] {
-                case .set(let secret) where usable.contains(kind) && !secret.isEmpty:
-                    try credentials.write(Data(secret.reveal().utf8), account: account)
+                case .set(let secret) where usable.contains(kind) && !secret.reveal().isEmpty:
+                    try credentials.write(secret.reveal(), account: account)
                 case .remove:
                     try credentials.delete(account: account)
                 case nil where usable.contains(kind):
@@ -89,7 +98,7 @@ public actor ConnectionLibrary {
     /// Puts a copy, with copies of the secrets, right after the original. Secrets are read first: if the Keychain refuses,
     /// nothing is created, and the caller can offer a copy without them.
     @discardableResult
-    public func duplicate(_ id: UUID, named name: String, includingSecrets: Bool = true) throws -> SavedConnection {
+    public func duplicate(_ id: ConnectionID, named name: String, includingSecrets: Bool = true) throws -> SavedConnection {
         var list = try list()
         guard let index = list.connections.firstIndex(where: { $0.id == id }) else { throw Self.gone }
         let original = list.connections[index]
@@ -119,11 +128,11 @@ public actor ConnectionLibrary {
     }
 
     /// Deletes the secrets, then the connection. If the Keychain refuses, the connection stays, so it can be tried again.
-    public func delete(_ id: UUID) throws {
+    public func delete(_ id: ConnectionID) throws {
         var list = try list()
         guard list.connections.contains(where: { $0.id == id }) else { throw Self.gone }
         do {
-            for kind in SecretKind.allCases { try credentials.delete(account: Self.account(kind, id)) }
+            for kind in CredentialKind.allCases { try credentials.delete(account: Self.account(kind, id)) }
         } catch {
             throw Self.keychainError(error, "The connection was not deleted, because its secrets could not be.")
         }
@@ -133,7 +142,7 @@ public actor ConnectionLibrary {
 
     /// One place up or down among the connections of the same folder. False at either end.
     @discardableResult
-    public func moveConnection(_ id: UUID, by step: Int) throws -> Bool {
+    public func moveConnection(_ id: ConnectionID, by step: Int) throws -> Bool {
         var list = try list()
         guard let index = list.connections.firstIndex(where: { $0.id == id }) else { throw Self.gone }
         let siblings = list.connections.indices.filter { list.connections[$0].folderID == list.connections[index].folderID }
@@ -184,30 +193,37 @@ public actor ConnectionLibrary {
     // MARK: Secrets
 
     /// Which secrets are saved, without reading any
-    public func savedSecrets(of id: UUID) throws -> Set<SecretKind> {
+    public func savedSecrets(of id: ConnectionID) throws -> Set<CredentialKind> {
         do {
-            return Set(try SecretKind.allCases.filter { try credentials.contains(account: Self.account($0, id)) })
+            return Set(try CredentialKind.allCases.filter { try credentials.contains(account: Self.account($0, id)) })
         } catch {
             throw Self.keychainError(error, "The Keychain could not be searched.")
         }
     }
 
     /// For the provider that is about to connect. nil = none saved, so ask the user.
-    public func secret(_ kind: SecretKind, of id: UUID) throws -> Secret? {
+    public func secret(_ kind: CredentialKind, of id: ConnectionID) throws -> Secret? {
         do {
-            guard let data = try credentials.read(account: Self.account(kind, id)) else { return nil }
-            guard let text = String(data: data, encoding: .utf8) else {
-                throw CredentialStoreError.failed(String(localized: "The saved item is damaged"))
-            }
-            return Secret(text)
+            return try credentials.read(account: Self.account(kind, id)).map { Secret($0) }
         } catch {
             throw Self.keychainError(error, "The saved secret could not be read.")
         }
     }
 
+    /// Keeps a secret on its own: one the user typed while connecting, or one the server renewed. Never for a connection that is
+    /// not listed, where nobody would find it to delete it.
+    public func keep(_ secret: Secret, as kind: CredentialKind, for id: ConnectionID) throws {
+        _ = try connection(id)
+        do {
+            try credentials.write(secret.reveal(), account: Self.account(kind, id))
+        } catch {
+            throw Self.keychainError(error, "The secret could not be saved.")
+        }
+    }
+
     // MARK: Helpers
 
-    private static func account(_ kind: SecretKind, _ id: UUID) -> String { "\(id.uuidString).\(kind.rawValue)" }
+    private static func account(_ kind: CredentialKind, _ id: ConnectionID) -> String { "\(id.value.uuidString).\(kind.rawValue)" }
 
     private static var gone: ConnectionError { ConnectionError(.notFound, "This connection no longer exists.", class: .logic) }
 

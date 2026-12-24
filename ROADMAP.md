@@ -298,7 +298,7 @@ Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L
 - [ ] **V2** (L) Move local file access behind the contract, with no behaviour change
 - [ ] **V3** (L) Streaming transfers between any two providers
 - [x] **V4** (M) Keychain credential store and connection manager UI
-  - Connections pod: `ConnectionLibrary` (connections and their secrets), `TrustStore` (SSH host keys and TLS exceptions, no UI yet), `SSHConfig`. Connect stays off until phase 3 brings a protocol
+  - Connections pod: `ConnectionLibrary` (connections and their secrets), `TrustStore` (SSH host keys and TLS exceptions, no UI yet), `SSHConfig`, `ConnectionAddress`. Providers get them through `SavedCredentialSource` and `SavedServerTrust`; the password and trust dialogs, the address field and "copy address" are still to do, with the first protocol. Connect stays off until phase 3 brings a protocol
 - [ ] **V5** (M) Remote listing cache, offline state and reconnect
 - [ ] **V6** (M) Edit remote files: download, watch, upload, with a dirty files panel
 - [ ] **V7** (M) Conformance test suite every provider must pass
@@ -623,6 +623,7 @@ Switch NSpace alone to French: System Settings > General > Language & Region > A
 ### Connections (V4)
 
 - [ ] Go > Connections… opens the window. Connect is off, and the text under it says why. The window and every kind of the sheet read well in light and dark mode, in English and French, with nothing cut off
+- [ ] For S3 the sheet asks for the access key ID (kept in `connections.json`, like a user name), the secret access key and the session token (both in the Keychain)
 - [ ] Add an SFTP connection with a made-up password, quit, relaunch: it is back in its folder, and Keychain Access has an item named NSpace connection. `connections.json` in Application Support/NSpace does not hold the password
 - [ ] Edit it: the password field says one is saved without showing it. Saving without typing keeps it, Forget deletes the Keychain item
 - [ ] Duplicate, then delete the original: the copy keeps its password. Delete asks first, Return cancels, and the Keychain item goes too

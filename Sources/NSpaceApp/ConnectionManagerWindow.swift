@@ -1,5 +1,6 @@
 import AppKit
 import Connections
+import NSpaceContracts
 
 /// The saved connections: a list in folders, with add, edit, duplicate, delete and import from an SSH configuration.
 /// No protocol exists yet (roadmap phase 3), so Connect is off and the window says why.
@@ -159,7 +160,7 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
         }
         func children(of folder: UUID?) -> [Row] {
             list.connections(in: folder).map {
-                let row = row($0.id)
+                let row = row($0.id.value)
                 row.connection = $0
                 return row
             }
@@ -318,7 +319,7 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
         guard let connection = row.connection else { return }
         isWorking = true
         Task {
-            var saved: Set<SecretKind> = []
+            var saved: Set<CredentialKind> = []
             var failure: (any Error)?
             do { saved = try await library.savedSecrets(of: connection.id) } catch { failure = error }
             isWorking = false
@@ -329,22 +330,22 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
         }
     }
 
-    private func present(_ form: ConnectionForm, isNew: Bool, savedSecrets: Set<SecretKind>) {
+    private func present(_ form: ConnectionForm, isNew: Bool, savedSecrets: Set<CredentialKind>) {
         guard let window, window.attachedSheet == nil else { return }
         let sheet = makeSheet(form, isNew: isNew, savedSecrets: savedSecrets)
         self.sheet = sheet
         sheet.present(in: window)
     }
 
-    func makeSheet(_ form: ConnectionForm, isNew: Bool, savedSecrets: Set<SecretKind>) -> ConnectionEditSheetController {
+    func makeSheet(_ form: ConnectionForm, isNew: Bool, savedSecrets: Set<CredentialKind>) -> ConnectionEditSheetController {
         ConnectionEditSheetController(form: form, isNew: isNew, folders: list.folders, savedSecrets: savedSecrets, save: { [weak self, library] form in
             do {
                 try await library.save(form.connection, secrets: form.secretChanges)
             } catch {
-                await self?.reload(selecting: form.id)      // The connection may be there without its secrets
+                await self?.reload(selecting: form.id.value)      // The connection may be there without its secrets
                 throw error
             }
-            await self?.reload(selecting: form.id)
+            await self?.reload(selecting: form.id.value)
         }, onClose: { [weak self] in self?.sheet = nil })
     }
 
@@ -358,13 +359,13 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
         guard !isWorking else { return }
         isWorking = true
         updateButtons()
-        var copyID: UUID?
+        var copyID: ConnectionID?
         var failure: (any Error)?
         do {
             copyID = try await library.duplicate(connection.id, named: L10n.f("connections.copyName", connection.name), includingSecrets: includingSecrets).id
         } catch { failure = error }
         isWorking = false
-        await reload(selecting: copyID ?? connection.id)
+        await reload(selecting: (copyID ?? connection.id).value)
         guard let failure else { return }
         let title = L10n.f("connections.failed.duplicate", connection.name)
         guard let error = failure as? ConnectionError, !error.connectionWasSaved,
@@ -387,7 +388,7 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
 
     func delete(_ id: UUID, isFolder: Bool, name: String) async {
         await perform(L10n.f("connections.failed.delete", name)) {
-            if isFolder { try await library.deleteFolder(id) } else { try await library.delete(id) }
+            if isFolder { try await library.deleteFolder(id) } else { try await library.delete(ConnectionID(id)) }
             return nil
         }
     }
@@ -401,7 +402,7 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
             return list.folders.firstIndex { $0.id == row.id }.map { list.folders.indices.contains($0 + step) } ?? false
         }
         let siblings = list.connections(in: row.connection?.folderID)
-        return siblings.firstIndex { $0.id == row.id }.map { siblings.indices.contains($0 + step) } ?? false
+        return siblings.firstIndex { $0.id.value == row.id }.map { siblings.indices.contains($0 + step) } ?? false
     }
 
     private func moveSelected(by step: Int) {
@@ -409,7 +410,7 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
         let id = row.id, isFolder = row.folder != nil
         Task {
             await perform(L10n.t("connections.failed.save"), selecting: id) {
-                if isFolder { try await library.moveFolder(id, by: step) } else { try await library.moveConnection(id, by: step) }
+                if isFolder { try await library.moveFolder(id, by: step) } else { try await library.moveConnection(ConnectionID(id), by: step) }
                 return nil
             }
         }
@@ -472,7 +473,7 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
     }
 
     func add(_ plan: SSHImportPlan) async {
-        await perform(L10n.t("connections.failed.import"), selecting: plan.new.first?.id) {
+        await perform(L10n.t("connections.failed.import"), selecting: plan.new.first?.id.value) {
             try await library.add(plan.new)
             return nil
         }

@@ -1,5 +1,6 @@
 import AppKit
 import Connections
+import NSpaceContracts
 
 /// Adds or edits one connection. Problems show in the sheet, which stays open until the connection is saved.
 @MainActor
@@ -8,7 +9,7 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
 
     private(set) var form: ConnectionForm
     private let folders: [ConnectionFolder]
-    private let savedSecrets: Set<SecretKind>
+    private let savedSecrets: Set<CredentialKind>
     private let save: Save
     private let onClose: @MainActor () -> Void
     let panel = ToolUI.panel(width: 480, height: 400)
@@ -19,11 +20,11 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
     private lazy var cancelButton = ToolUI.button(L10n.t("common.cancel"), target: self, action: #selector(cancelTapped))
     private var texts: [(field: NSTextField, path: WritableKeyPath<ConnectionForm, String>)] = []
     private var checks: [(button: NSButton, path: WritableKeyPath<ConnectionForm, Bool>)] = []
-    private var secretFields: [(field: NSTextField, kind: SecretKind)] = []
-    private var forgetButtons: [(button: NSButton, kind: SecretKind)] = []
+    private var secretFields: [(field: NSTextField, kind: CredentialKind)] = []
+    private var forgetButtons: [(button: NSButton, kind: CredentialKind)] = []
     private var isSaving = false
 
-    init(form: ConnectionForm, isNew: Bool, folders: [ConnectionFolder], savedSecrets: Set<SecretKind>, save: @escaping Save,
+    init(form: ConnectionForm, isNew: Bool, folders: [ConnectionFolder], savedSecrets: Set<CredentialKind>, save: @escaping Save,
          onClose: @escaping @MainActor () -> Void = {}) {
         self.form = form
         self.folders = folders
@@ -77,9 +78,8 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
             textRow("connections.field.host", \.host, placeholder: L10n.t(form.kind == .s3 ? "connections.placeholder.s3Host" : "connections.placeholder.host")),
             textRow("connections.field.port", \.port, placeholder: String(form.options.defaultPort)),
         ]
-        if form.kind != .s3 {
-            rows.append(textRow("connections.field.user", \.user, placeholder: form.kind == .sftp ? "" : L10n.t("connections.placeholder.guest")))
-        }
+        rows.append(textRow(form.kind == .s3 ? "connections.field.accessKeyID" : "connections.field.user", \.user,
+                            placeholder: form.kind == .sftp ? "" : L10n.t("connections.placeholder.guest")))
         switch form.kind {
         case .sftp:
             rows.append(popupRow("connections.field.authentication", SFTPOptions.Authentication.allCases.map { L10n.t("connections.auth.\($0.rawValue)") },
@@ -155,10 +155,9 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
         return [row[0], Self.pair(field, choose)]
     }
 
-    private func secretRow(_ kind: SecretKind) -> [NSView] {
-        let key = "connections.secret.\(kind.rawValue)"
-        // An access key ID is a name, which people need to see to check it. It still goes to the Keychain only.
-        let field: NSTextField = kind == .accessKeyID ? NSTextField() : NSSecureTextField()
+    private func secretRow(_ kind: CredentialKind) -> [NSView] {
+        let key = ConnectionText.secretKey(kind, for: form.kind)
+        let field = NSSecureTextField()
         field.stringValue = form.secrets[kind] ?? ""
         field.controlSize = .small
         field.font = .systemFont(ofSize: 11)

@@ -1,5 +1,6 @@
 import AppKit
 import Connections
+import NSpaceContracts
 import NSpaceTestSupport
 import Testing
 @testable import NSpaceApp
@@ -28,7 +29,7 @@ private final class RefusingCredentialStore: CredentialStore, @unchecked Sendabl
             .webdav(WebDAVOptions(authentication: .token)), .smb(SMBOptions(share: "s", domain: "d")), .s3(S3Options(region: "r", bucket: "b")),
         ]
         for option in options {
-            let connection = SavedConnection(name: "n", folderID: UUID(), host: "h", port: 1, user: option.kind == .s3 ? "" : "u", initialPath: "/p", options: option)
+            let connection = SavedConnection(name: "n", folderID: UUID(), host: "h", port: 1, user: "u", initialPath: "/p", options: option)
             #expect(ConnectionForm(connection).connection == connection)
             #expect(ConnectionForm(connection).problems.isEmpty)
             #expect(ConnectionForm(connection).secretChanges.isEmpty)
@@ -50,11 +51,14 @@ private final class RefusingCredentialStore: CredentialStore, @unchecked Sendabl
 
     @Test func onlySecretsTheKindUsesAreChangedAndTakenAsTyped() {
         var form = ConnectionForm()
-        form.secrets = [.password: " pw ", .token: "t"]
+        form.secrets = [.password: " pw ", .accessToken: "t"]
         form.forgotten = [.keyPassphrase]
-        #expect(form.secretChanges == [.password: .set(Secret(" pw "))])
+        #expect(form.secretChanges.count == 1)
+        guard case .set(let secret) = form.secretChanges[.password] else { Issue.record("must be set"); return }
+        #expect(secret.reveal() == Data(" pw ".utf8))
         form.sftp.authentication = .key
-        #expect(form.secretChanges == [.keyPassphrase: .remove])
+        #expect(form.secretChanges.count == 1)
+        guard case .remove = form.secretChanges[.keyPassphrase] else { Issue.record("must be removed"); return }
         form.sftp.authentication = .agent
         #expect(form.secretChanges.isEmpty)
     }
@@ -84,9 +88,14 @@ private final class RefusingCredentialStore: CredentialStore, @unchecked Sendabl
             let url = root.appendingPathComponent("Resources/en.lproj/Localizable.\(kind)")
             all.merge(try #require(NSDictionary(contentsOf: url) as? [String: Any])) { $1 }
         }
+        let all: [ConnectionOptions] = SFTPOptions.Authentication.allCases.map { .sftp(SFTPOptions(authentication: $0)) }
+            + WebDAVOptions.Authentication.allCases.map { .webdav(WebDAVOptions(authentication: $0)) }
+            + [.ftp(FTPOptions()), .ftps(FTPSOptions()), .smb(SMBOptions()), .s3(S3Options())]
+        #expect(Set(all.map(\.kind)) == Set(ConnectionKind.allCases))
+        let secrets = all.flatMap { option in option.secretKinds.map { ConnectionText.secretKey($0, for: option.kind) } }
         let keys = ConnectionKind.allCases.map { "connections.kind.\($0.rawValue)" }
             + ConnectionProblem.allCases.map { "connections.problem.\($0.rawValue)" }
-            + SecretKind.allCases.map { "connections.secret.\($0.rawValue)" }
+            + secrets
             + SFTPOptions.Authentication.allCases.map { "connections.auth.\($0.rawValue)" }
             + WebDAVOptions.Authentication.allCases.map { "connections.auth.\($0.rawValue)" }
         for key in keys { #expect(table[key] != nil, "\(key)") }
@@ -178,7 +187,7 @@ private final class RefusingCredentialStore: CredentialStore, @unchecked Sendabl
             var form = ConnectionForm()
             form.kind = kind
             form.sftp.authentication = .key
-            let sheet = manager.makeSheet(form, isNew: false, savedSecrets: Set(SecretKind.allCases))
+            let sheet = manager.makeSheet(form, isNew: false, savedSecrets: Set(CredentialKind.allCases))
             let views = descendants(try #require(sheet.panel.contentView))
             let controls = views.filter { ($0 as? NSTextField)?.isEditable == true || $0 is NSPopUpButton }
             #expect(controls.count >= 6)
@@ -205,11 +214,11 @@ private final class RefusingCredentialStore: CredentialStore, @unchecked Sendabl
         let one = connection("One")
         try await library.save(one, secrets: [.password: .set(Secret("pw"))])
         store.refuse(.locked)
-        await manager.delete(one.id, isFolder: false, name: one.name)
+        await manager.delete(one.id.value, isFolder: false, name: one.name)
         #expect(manager.lastProblem?.message == L10n.t("connections.error.keychainLocked"))
         #expect(manager.list.connections == [one])
         store.refuse(nil)
-        await manager.delete(one.id, isFolder: false, name: one.name)
+        await manager.delete(one.id.value, isFolder: false, name: one.name)
         #expect(manager.list.connections.isEmpty)
         #expect(store.accounts.isEmpty)
     }

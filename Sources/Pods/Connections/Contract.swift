@@ -5,6 +5,9 @@ import NSpaceContracts
 // of servers the user decided to trust. Nothing here opens a connection: a saved connection is plain data that a protocol
 // provider reads later.
 //
+// What a provider sees is in NSpaceContracts: `ConnectionProfile`, `CredentialSource` and `ServerTrust`. This pod stores what is
+// behind them, and `SavedCredentialSource` and `SavedServerTrust` put the user's answer in between.
+//
 // Secrets live in the Keychain and nowhere else. `SavedConnection` has no field for one, and `Secret` is not Codable and
 // prints as a placeholder, so neither a file, a log nor an error message can carry one by accident. A provider must hand a
 // secret to its library in memory or through a pipe, never in an argument list, which every process on the Mac can read.
@@ -147,8 +150,9 @@ public enum ConnectionOptions: Sendable, Hashable {
         }
     }
 
-    /// The secrets this connection can use, in the order a form asks for them
-    public var secretKinds: [SecretKind] {
+    /// The secrets this connection can use, in the order a form asks for them. For S3 the secret access key is the password and
+    /// the session token the access token; the access key ID is the user name.
+    public var secretKinds: [CredentialKind] {
         switch self {
         case .sftp(let options):
             switch options.authentication {
@@ -157,14 +161,19 @@ public enum ConnectionOptions: Sendable, Hashable {
             case .agent: []
             }
         case .ftp, .ftps, .smb: [.password]
-        case .webdav(let options): options.authentication == .token ? [.token] : [.password]
-        case .s3: [.accessKeyID, .secretAccessKey, .token]
+        case .webdav(let options): options.authentication == .token ? [.accessToken] : [.password]
+        case .s3: [.password, .accessToken]
         }
+    }
+
+    /// The above, and what a server may renew without the user
+    var keptSecretKinds: [CredentialKind] {
+        if case .webdav(let options) = self, options.authentication == .token { secretKinds + [.refreshToken] } else { secretKinds }
     }
 }
 
 public struct SavedConnection: Sendable, Hashable, Identifiable {
-    public let id: UUID
+    public let id: ConnectionID
     public var name: String
     /// nil = at the top level
     public var folderID: UUID?
@@ -172,13 +181,13 @@ public struct SavedConnection: Sendable, Hashable, Identifiable {
     public var host: String
     /// nil = the usual port of the kind
     public var port: Int?
-    /// Empty = guest or anonymous
+    /// Empty = guest or anonymous. The access key ID for S3.
     public var user: String
     /// Where browsing starts. Empty = wherever the server puts the user.
     public var initialPath: String
     public var options: ConnectionOptions
 
-    public init(id: UUID = UUID(), name: String, folderID: UUID? = nil, host: String, port: Int? = nil, user: String = "",
+    public init(id: ConnectionID = ConnectionID(), name: String, folderID: UUID? = nil, host: String, port: Int? = nil, user: String = "",
                 initialPath: String = "", options: ConnectionOptions) {
         self.id = id
         self.name = name
@@ -192,6 +201,21 @@ public struct SavedConnection: Sendable, Hashable, Identifiable {
 
     public var kind: ConnectionKind { options.kind }
     public var effectivePort: Int { port ?? options.defaultPort }
+
+    /// What a provider gets. The keys of `options` are part of the contract with the provider pods; a flag is "true" or "false".
+    public var profile: ConnectionProfile {
+        var settings: [String: String] = switch options {
+        case .sftp(let sftp): ["authentication": sftp.authentication.rawValue, "identityPath": sftp.identityPath]
+        case .ftp(let ftp): ["passive": String(ftp.passive)]
+        case .ftps(let ftps): ["passive": String(ftps.passive), "implicitTLS": String(ftps.implicit)]
+        case .webdav(let webdav): ["tls": String(webdav.usesTLS), "authentication": webdav.authentication.rawValue]
+        case .smb(let smb): ["share": smb.share, "domain": smb.domain]
+        case .s3(let s3): ["region": s3.region, "bucket": s3.bucket, "pathStyle": String(s3.pathStyle), "tls": String(s3.usesTLS)]
+        }
+        settings["initialPath"] = initialPath
+        return ConnectionProfile(id: id, name: name, kind: kind.rawValue, host: host, port: port, user: user.isEmpty ? nil : user,
+                                 options: settings.filter { !$0.value.isEmpty })
+    }
 }
 
 public struct ConnectionFolder: Codable, Sendable, Hashable, Identifiable {
@@ -233,24 +257,7 @@ public enum ConnectionProblem: String, Sendable, Equatable, CaseIterable {
 
 // MARK: - Secrets
 
-public enum SecretKind: String, Sendable, CaseIterable, Hashable {
-    case password, keyPassphrase, accessKeyID, secretAccessKey
-    /// A bearer token for WebDAV, a session token for S3
-    case token
-}
-
-/// A secret in memory. It prints, dumps and interpolates as a placeholder; only `reveal` gives the text.
-public struct Secret: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
-    private let value: String
-    public init(_ value: String) { self.value = value }
-    public func reveal() -> String { value }
-    public var isEmpty: Bool { value.isEmpty }
-    public var description: String { "<secret>" }
-    public var debugDescription: String { "<secret>" }
-    public var customMirror: Mirror { Mirror(self, children: []) }
-}
-
-public enum SecretChange: Sendable, Equatable {
+public enum SecretChange: Sendable {
     case set(Secret)
     case remove
 }
@@ -300,7 +307,7 @@ public final class MemoryCredentialStore: CredentialStore, @unchecked Sendable {
 
 // MARK: - Server identities
 
-public struct ServerEndpoint: Codable, Sendable, Hashable {
+public struct ServerEndpoint: Sendable, Hashable {
     public let host: String
     public let port: Int
 
@@ -312,54 +319,18 @@ public struct ServerEndpoint: Codable, Sendable, Hashable {
     }
 }
 
-/// The public key or certificate a server presented. Nothing in it is secret.
-public struct ServerIdentity: Codable, Sendable, Hashable {
-    public enum Kind: String, Codable, Sendable { case sshHostKey, tlsCertificate }
-    public let kind: Kind
-    /// Such as ssh-ed25519 for a host key. Empty for a certificate.
-    public let algorithm: String
-    /// The key blob in SSH wire format, or the certificate in DER
-    public let data: Data
-
-    private init(kind: Kind, algorithm: String, data: Data) {
-        self.kind = kind
-        self.algorithm = algorithm
-        self.data = data
-    }
-
-    public static func hostKey(algorithm: String, blob: Data) -> ServerIdentity {
-        ServerIdentity(kind: .sshHostKey, algorithm: algorithm, data: blob)
-    }
-
-    public static func certificate(der: Data) -> ServerIdentity {
-        ServerIdentity(kind: .tlsCertificate, algorithm: "", data: der)
-    }
-}
-
-/// A server that no longer shows the identity the user trusted: a reinstalled server, or someone in the middle.
-/// Only `TrustStore.check` makes one, and `replaceIdentity` needs it, so a changed key can never be accepted as a new one.
-public struct ChangedIdentity: Sendable, Equatable {
-    public let endpoint: ServerEndpoint
-    public let trusted: [ServerIdentity]
-    public let presented: ServerIdentity
-
-    init(endpoint: ServerEndpoint, trusted: [ServerIdentity], presented: ServerIdentity) {
-        self.endpoint = endpoint
-        self.trusted = trusted
-        self.presented = presented
-    }
-}
-
 public enum TrustVerdict: Sendable, Equatable {
     case trusted
     /// Never seen: ask the user, showing `fingerprint`
     case unknown
-    /// Refuse to connect, and say so loudly
-    case changed(ChangedIdentity)
+    /// The server no longer shows an identity the user trusted: it was reinstalled, or someone is in the middle. Refuse, and say
+    /// so loudly. The only way on is to `forget` the old identity in the connection's settings.
+    case changed(trusted: [ServerIdentity])
 }
 
 public struct TrustedServer: Codable, Sendable, Hashable {
-    public let endpoint: ServerEndpoint
     public let identity: ServerIdentity
+    /// An SSH host key counts for every connection to its server, and an exception for a certificate for this one only
+    public let connection: ConnectionID?
     public let added: Date
 }

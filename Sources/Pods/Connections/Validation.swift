@@ -1,5 +1,5 @@
-import CryptoKit
 import Foundation
+import NSpaceContracts
 
 // Private concern: which values are safe to keep and to hand to a protocol later. A control character could smuggle a second
 // FTP command, a leading dash an option for ssh, and a pasted URL a password that would end up in the connections file.
@@ -86,16 +86,15 @@ extension String {
 }
 
 extension ServerIdentity {
-    /// SHA-256 as people compare it: base64 without padding for a host key, as ssh prints it, and hex pairs for a certificate
+    /// The SHA-256 as people compare it: base64 without padding for a host key, as ssh prints it, and hex pairs for a certificate
     public var fingerprint: String {
-        let digest = SHA256.hash(data: data)
         switch kind {
-        case .sshHostKey:
-            return "SHA256:" + Data(digest).base64EncodedString().replacingOccurrences(of: "=", with: "")
-        case .tlsCertificate:
-            return digest.map { String(format: "%02X", $0) }.joined(separator: ":")
+        case .sshHostKey: "SHA256:" + sha256.base64EncodedString().replacingOccurrences(of: "=", with: "")
+        case .tlsCertificate: sha256.map { String(format: "%02X", $0) }.joined(separator: ":")
         }
     }
+
+    public var endpoint: ServerEndpoint { ServerEndpoint(host: host, port: port) }
 }
 
 // MARK: - File format
@@ -113,7 +112,7 @@ extension SavedConnection: Codable {
         case .smb: .smb(try box.decode(SMBOptions.self, forKey: .options))
         case .s3: .s3(try box.decode(S3Options.self, forKey: .options))
         }
-        self.init(id: try box.decode(UUID.self, forKey: .id),
+        self.init(id: try box.decode(ConnectionID.self, forKey: .id),
                   name: try box.decode(String.self, forKey: .name),
                   folderID: try box.decodeIfPresent(UUID.self, forKey: .folderID),
                   host: try box.decode(String.self, forKey: .host),

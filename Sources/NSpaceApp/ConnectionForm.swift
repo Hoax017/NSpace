@@ -1,11 +1,12 @@
 import Connections
+import NSpaceContracts
 import Foundation
 
 /// What the connection sheet holds while the user types, free of AppKit. Options of every kind are kept side by side, so that
 /// switching the kind and back loses nothing. Secrets stay here only until the sheet closes.
 struct ConnectionForm {
     /// Kept when editing, so the saved secrets still belong to it
-    let id: UUID
+    let id: ConnectionID
     var kind: ConnectionKind = .sftp
     var name = ""
     var folderID: UUID?
@@ -19,12 +20,12 @@ struct ConnectionForm {
     var webdav = WebDAVOptions()
     var smb = SMBOptions()
     var s3 = S3Options()
-    var secrets: [SecretKind: String] = [:]
+    var secrets: [CredentialKind: String] = [:]
     /// Saved secrets the user asked to forget
-    var forgotten: Set<SecretKind> = []
+    var forgotten: Set<CredentialKind> = []
 
     init(folderID: UUID? = nil) {
-        id = UUID()
+        id = ConnectionID()
         self.folderID = folderID
     }
 
@@ -62,9 +63,8 @@ struct ConnectionForm {
     var connection: SavedConnection {
         let options = options
         let host = Self.trimmed(host), name = Self.trimmed(name)
-        // S3 signs in with keys, so a user name left from another kind is dropped
         return SavedConnection(id: id, name: name.isEmpty ? host : name, folderID: folderID, host: host, port: Int(Self.trimmed(port)),
-                               user: kind == .s3 ? "" : Self.trimmed(user), initialPath: Self.trimmed(initialPath), options: options)
+                               user: Self.trimmed(user), initialPath: Self.trimmed(initialPath), options: options)
     }
 
     var problems: [ConnectionProblem] {
@@ -77,8 +77,8 @@ struct ConnectionForm {
     }
 
     /// Only what the user typed or asked to forget. Passwords are taken as typed, spaces included.
-    var secretChanges: [SecretKind: SecretChange] {
-        var changes: [SecretKind: SecretChange] = [:]
+    var secretChanges: [CredentialKind: SecretChange] {
+        var changes: [CredentialKind: SecretChange] = [:]
         for kind in options.secretKinds {
             if let text = secrets[kind], !text.isEmpty {
                 changes[kind] = .set(Secret(text))
@@ -116,6 +116,11 @@ struct SSHImportPlan: Equatable {
 
 /// Texts about connections
 enum ConnectionText {
+    /// S3 calls its password and token by other names
+    static func secretKey(_ secret: CredentialKind, for kind: ConnectionKind) -> String {
+        kind == .s3 ? "connections.secret.s3.\(secret.rawValue)" : "connections.secret.\(secret.rawValue)"
+    }
+
     static func kind(_ kind: ConnectionKind) -> String { L10n.t("connections.kind.\(kind.rawValue)") }
 
     static func problem(_ problem: ConnectionProblem) -> String { L10n.t("connections.problem.\(problem.rawValue)") }

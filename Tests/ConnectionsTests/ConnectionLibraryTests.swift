@@ -1,5 +1,6 @@
 import Connections
 import Foundation
+import NSpaceContracts
 import NSpaceTestSupport
 import Security
 import Testing
@@ -76,7 +77,7 @@ private func reason(_ body: () async throws -> Void) async -> ConnectionError.Re
         try await library.save(connection, secrets: [.password: .set(Secret("hunter2"))])
         #expect(!String(decoding: try Data(contentsOf: file), as: UTF8.self).contains("hunter2"))
         #expect(store.values == ["hunter2"])
-        #expect(try await library.secret(.password, of: connection.id)?.reveal() == "hunter2")
+        #expect(try await library.secret(.password, of: connection.id)?.reveal() == Data("hunter2".utf8))
         #expect(try await library.savedSecrets(of: connection.id) == [.password])
     }
 
@@ -107,6 +108,24 @@ private func reason(_ body: () async throws -> Void) async -> ConnectionError.Re
         try await library.save(connection, secrets: [.password: .set(Secret("pw"))])
         connection.options = .sftp(SFTPOptions(authentication: .agent))
         try await library.save(connection, secrets: [.password: .set(Secret("ignored"))])
+        #expect(store.values.isEmpty)
+    }
+
+    @Test func aNewTokenDropsTheOldRefreshToken() async throws {
+        let library = library()
+        var connection = sftp("One")
+        connection.options = .webdav(WebDAVOptions(authentication: .token))
+        try await library.save(connection, secrets: [.accessToken: .set(Secret("t1"))])
+        try await library.keep(Secret("r1"), as: .refreshToken, for: connection.id)
+        connection.name = "Renamed"
+        try await library.save(connection)
+        #expect(store.values == ["r1", "t1"])
+        try await library.save(connection, secrets: [.accessToken: .set(Secret("t2"))])
+        #expect(store.values == ["t2"])
+    }
+
+    @Test func aSecretIsNotKeptForAConnectionThatIsGone() async throws {
+        #expect(await reason { try await library().keep(Secret("pw"), as: .password, for: ConnectionID()) } == .notFound)
         #expect(store.values.isEmpty)
     }
 
@@ -151,7 +170,7 @@ private func reason(_ body: () async throws -> Void) async -> ConnectionError.Re
         #expect(try await library.list().connections.map(\.name) == ["One", "One copy", "Last"])
         #expect(copy.id != one.id)
         try await library.delete(one.id)
-        #expect(try await library.secret(.password, of: copy.id)?.reveal() == "a")
+        #expect(try await library.secret(.password, of: copy.id)?.reveal() == Data("a".utf8))
     }
 
     @Test func aDeniedReadDuplicatesNothingUnlessAskedWithoutSecrets() async throws {
@@ -188,7 +207,7 @@ private func reason(_ body: () async throws -> Void) async -> ConnectionError.Re
         let library = library()
         store.fail(.read, Chatty())
         do {
-            _ = try await library.secret(.password, of: UUID())
+            _ = try await library.secret(.password, of: ConnectionID())
             Issue.record("must fail")
         } catch {
             #expect(!"\(error) \(error.localizedDescription)".contains("hunter2"))
@@ -315,7 +334,7 @@ private func reason(_ body: () async throws -> Void) async -> ConnectionError.Re
         let copy = try await library.duplicate(one.id, named: "Copy")
         #expect(try await library.savedSecrets(of: copy.id) == [.password])
         try await library.delete(one.id)
-        #expect(try await library.secret(.password, of: copy.id)?.reveal() == "test value")
+        #expect(try await library.secret(.password, of: copy.id)?.reveal() == Data("test value".utf8))
         try await library.delete(copy.id)
         #expect(try await library.savedSecrets(of: copy.id).isEmpty)
     }
