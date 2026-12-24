@@ -327,6 +327,10 @@ Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L
 Each provider is its own pod and can run in parallel. Depends on V7. Dependency reviews come first: no library goes in unread, given the audit history of this project.
 
 - [ ] **P1** (L) SFTP, through the system's `/usr/bin/ssh`. Decided on 2026-12-24
+  - [x] Pod `SFTP`: the provider. It passes the conformance suite against macOS's own `sftp-server`, with and without OpenSSH's extensions. Hostile, silent and dying servers are scripted, and ssh is tested against a private sshd on the loopback address. See 3.10 of `docs/design/virtual-file-system.md`
+  - [ ] Wiring: a connection opens it, with the password and trust dialogs (V4c)
+  - [ ] Tried against real servers: another SSH server than OpenSSH, a NAS, a slow line
+  - [ ] One-time codes and security keys, which need a question the contract does not have
 - [ ] **P2** (M) FTP and FTPS
 - [ ] **P3** (M) WebDAV
 - [ ] **P4** (M) SMB, mounted by macOS: connect, save and reconnect a share, no SMB client of our own. Decided on 2026-12-24
@@ -681,6 +685,14 @@ With the first protocol (phase 3):
 - [ ] Copy Path is called Copy Address on a server, in the menu bar and the context menu. The copied text opens the same place when pasted into the address field
 - [ ] Relaunch with two panes on the same server: one password question, not two. Refusing it leaves both panes empty, with the reason
 - [ ] All dialogs with the keyboard only, and with VoiceOver: the warning is read when the dialog opens, and each fingerprint and field has its name
+
+### SFTP (after V4c)
+
+- [ ] Connect with a password to a server that is not in `~/.ssh/known_hosts`: the fingerprint is shown once, and `known_hosts` does not change
+- [ ] Connect to a server that only `~/.ssh/config` describes, with a key in the agent, and through a `ProxyJump`
+- [ ] A server with a changed key is refused, with the reason
+- [ ] Turn off Wi-Fi during a copy: it ends with an error within a minute, and Activity Monitor shows no `ssh` of NSpace left
+- [ ] List a folder of 10,000 files on a distant server: the list comes in seconds
 
 ### Overall feel
 

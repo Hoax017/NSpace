@@ -363,6 +363,13 @@ enum FormatProblem: Error, Equatable {
         "All Photos",                                                               // the app shows its own title for this album
         "%K CONTAINS[cd] %@",                                                       // Spotlight predicate
         " link to ", "Enter passphrase:", "incorrect passphrase", "tar: Error exit delayed",    // read from tar
+        "Enter passphrase for key '", "HOST IDENTIFICATION HAS CHANGED", "REVOKED HOST KEY", "is revoked", "marked as revoked",  // read from ssh
+        "Host key verification failed", "host key is known for", "strict checking", "has changed and you have requested strict checking",
+        "Permission denied (", "Too many authentication failures", "No more authentication methods", "subsystem request failed",
+        "Could not resolve hostname", "Can't assign requested address", "Connection refused", "Connection closed", "Connection reset",
+        "Broken pipe", "Host is down", "Network is down", "Network is unreachable", "No route to host", "timed out", "not responding",
+        "no such file", "permission denied", "bad message", "operation unsupported",    // what OpenSSH calls its SFTP errors
+        "%@ %@ %@", "Include %@", "SFTP %@",                                        // lines for ssh, and a protocol version
         "on run argv", "set theComment to item 1 of argv", "tell application \"Finder\"", "repeat with thePath in rest of argv",
         "set comment of (POSIX file (thePath as text) as alias) to theComment", "end repeat", "end tell", "end run",
         "not a setting value",                                                      // decoding detail, replaced by a message
