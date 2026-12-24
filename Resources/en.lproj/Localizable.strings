@@ -964,6 +964,14 @@
 "reveal.notRestored" = "Could not restore Finder: Reveal is still set to %@.";
 
 /* Messages from the pods and the kernel, keyed by their English text (L68). See "Error text" in DESIGN.md */
+"An edited file could not be read (%@). It was kept at %@." = "An edited file could not be read (%@). It was kept at %@.";
+"Other files were saved next to “%@”: %@" = "Other files were saved next to “%@”: %@";
+"Part of “%@” may still be on the server." = "Part of “%@” may still be on the server.";
+"The files being edited could not be read: %@" = "The files being edited could not be read: %@";
+"The local copy of “%@” could not be read or saved: %@" = "The local copy of “%@” could not be read or saved: %@";
+"The local copy of “%@” is gone." = "The local copy of “%@” is gone.";
+"There is no conflict to settle for this file." = "There is no conflict to settle for this file.";
+"This file is no longer open for editing." = "This file is no longer open for editing.";
 "\"%@\" could not be read as a picture" = "\"%@\" could not be read as a picture";
 "\"%@\" is no longer there" = "\"%@\" is no longer there";
 "\"%@\" is no longer there." = "\"%@\" is no longer there.";
@@ -1176,3 +1184,5 @@
 "trash requires at least one source" = "trash requires at least one source";
 "“%@” could not be read: %@" = "“%@” could not be read: %@";
 "“%@” could not be saved: %@" = "“%@” could not be saved: %@";
+"“%@” has changes that are not on the server." = "“%@” has changes that are not on the server.";
+"“%@” is still being transferred." = "“%@” is still being transferred.";

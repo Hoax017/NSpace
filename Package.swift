@@ -4,7 +4,7 @@ import PackageDescription
 // Pod list: adding a capability = append a name here + create a Sources/Pods/<name>/ directory (the single explicit point of BG-11 incremental addition)
 let pods: [String] = ["DirectoryReader", "Transfer", "PathComplete", "DirectoryWatch", "FolderSize", "IconThumb", "LocalOps", "VolumeInfo", "BookmarkStore", "SessionStore", "StashStore", "SearchEngine", "ArchiveEngine", "Frecency", "Eraser", "TrashLedger", "FileMetadata", "BatchRename", "FileHash", "ImageConvert", "Scheduler", "OperationHistory", "FolderSync", "FileTemplates", "ArchivePasswords", "SidePanel", "FileInspector", "ViewStyles", "HiddenRules", "KeyboardSelection", "PhotoLibrary", "TabNavigation", "QuickLocations", "QuickLauncher", "SidebarColors", "TabDrag", "DragShake", "ContextMenuLayout", "PreferencesTransfer", "WindowRules"]
     + ["ExtensionBridge", "ScriptSupport", "ServiceRequests"]   // Lane 7: system integration
-    + ["RemoteSession"]   // Phase 2: remote file systems
+    + ["RemoteSession", "RemoteEdits"]   // Phase 2: remote file systems
 
 let podTargets: [Target] = pods.map {
     .target(name: $0, dependencies: ["NSpaceContracts"], path: "Sources/Pods/\($0)")

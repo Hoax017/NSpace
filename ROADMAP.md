@@ -302,6 +302,8 @@ Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L
   - [x] V5a: pod `RemoteSession`, a provider around another one, with the cache, repeated reads, polling, and the state of the connection
   - [ ] V5b: age and offline mark in the pane, disabled commands, Reconnect. After V4c
 - [ ] **V6** (M) Edit remote files: download, watch, upload, with a dirty files panel
+  - [x] V6a: pod `RemoteEdits`. Unsent changes survive a crash, a failed upload and a changed remote file. The server's file is replaced only if it is still the one that was opened, or when the user says so
+  - [ ] V6b: open a remote file, the panel of unsent changes, a question at quit. After V3c
 - [ ] **V7** (M) Conformance test suite every provider must pass
   - [x] V7a: one function per rule (`Tests/NSpaceTestSupport/ProviderConformance.swift`), passed by every in-memory profile. A provider with one planted mistake fails each time
   - [ ] V7a on `LocalFiles`: when V2a is merged

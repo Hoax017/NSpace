@@ -964,6 +964,14 @@
 "reveal.notRestored" = "Impossible de restaurer le Finder : l’affichage reste confié à %@.";
 
 /* Messages from the pods and the kernel, keyed by their English text (L68). See "Error text" in DESIGN.md */
+"An edited file could not be read (%@). It was kept at %@." = "Un fichier en cours de modification n’a pas pu être lu (%@). Il a été conservé ici : %@.";
+"Other files were saved next to “%@”: %@" = "D’autres fichiers ont été enregistrés à côté de « %@ » : %@";
+"Part of “%@” may still be on the server." = "Une partie de « %@ » est peut-être restée sur le serveur.";
+"The files being edited could not be read: %@" = "Les fichiers en cours de modification n’ont pas pu être lus : %@";
+"The local copy of “%@” could not be read or saved: %@" = "La copie locale de « %@ » n’a pas pu être lue ou enregistrée : %@";
+"The local copy of “%@” is gone." = "La copie locale de « %@ » n’existe plus.";
+"There is no conflict to settle for this file." = "Il n’y a aucun conflit à régler pour ce fichier.";
+"This file is no longer open for editing." = "Ce fichier n’est plus en cours de modification.";
 "\"%@\" could not be read as a picture" = "« %@ » n’a pas pu être lu comme une image";
 "\"%@\" is no longer there" = "« %@ » n’existe plus";
 "\"%@\" is no longer there." = "« %@ » n’existe plus.";
@@ -1176,3 +1184,5 @@
 "trash requires at least one source" = "La mise à la corbeille nécessite au moins un élément";
 "“%@” could not be read: %@" = "« %@ » n’a pas pu être lu : %@";
 "“%@” could not be saved: %@" = "« %@ » n’a pas pu être enregistré : %@";
+"“%@” has changes that are not on the server." = "« %@ » contient des modifications qui ne sont pas sur le serveur.";
+"“%@” is still being transferred." = "Le transfert de « %@ » n’est pas terminé.";
