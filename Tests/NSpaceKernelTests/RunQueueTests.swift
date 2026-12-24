@@ -80,7 +80,7 @@ private actor Panel: ConflictArbiter {
     private var open = 0
     private(set) var most = 0
 
-    func arbitrate(operation id: UUID, conflicts: [FileConflict]) async -> [URL: ConflictDecision]? {
+    func arbitrate(operation id: UUID, conflicts: [FileConflict]) async -> [FileLocation: ConflictDecision]? {
         open += 1
         most = max(most, open)
         try? await Task.sleep(for: .milliseconds(20))

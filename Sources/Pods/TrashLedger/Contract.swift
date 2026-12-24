@@ -19,12 +19,24 @@ public struct TrashLedgerEntry: Sendable, Hashable, Codable {
     /// Volume that holds the Trash item, to tell "deleted" from "volume not mounted".
     /// nil for ledgers written by older versions and for volumes without a UUID.
     public let volumeUUID: String?
+    /// Set when the item is in a provider's own trash. Both paths are then empty: a remote place is never written as
+    /// a path, and an older version, which reads only the paths, finds nothing to restore.
+    public let remote: TrashedEntry?
+
+    public init(remote: TrashedEntry, recordedAt: Date) {
+        trashedPath = ""
+        originalPath = ""
+        self.recordedAt = recordedAt
+        volumeUUID = nil
+        self.remote = remote
+    }
 
     public init(trashedPath: String, originalPath: String, recordedAt: Date, volumeUUID: String? = nil) {
         self.trashedPath = trashedPath
         self.originalPath = originalPath
         self.recordedAt = recordedAt
         self.volumeUUID = volumeUUID
+        self.remote = nil
     }
 }
 
@@ -95,7 +107,7 @@ public enum TrashRestorePolicy {
                             landedWasOccupied: Bool) -> TrashRestoreStep {
         // Skip also ends cleanly, so the receipt alone cannot prove the item left the Trash
         guard let receipt, receipt.failures.isEmpty, !isOccupied(item.trashed),
-              let landed = receipt.createdURLs.first else { return .notRestored }
+              let landed = receipt.created.first?.localURL else { return .notRestored }
         if landedWasOccupied {
             return .restored(at: landed == landedURL(of: item) ? nil : landed)
         }

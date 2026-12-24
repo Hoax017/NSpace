@@ -63,7 +63,7 @@ public actor OperationKernel {
     private var nodes: [OperationSpec.Kind: any OperationNode] = [:]
     private var arbiter: (any ConflictArbiter)?
     private var runs: [UUID: Run] = [:]
-    /// Retained node receipts for successful terminal states (createdURLs / trashedItems for UI selection and undo; purely derived archive, not a state machine branch)
+    /// Retained node receipts for successful terminal states (created / trashed for UI selection and undo; purely derived archive, not a state machine branch)
     private var receipts: [UUID: OperationReceipt] = [:]
     private var order: [UUID] = []
     private var observers: [UUID: AsyncStream<OperationProjection>.Continuation] = [:]
@@ -134,7 +134,7 @@ public actor OperationKernel {
                                    currentPath: r.currentPath)
     }
 
-    /// Receipt of a successful terminal state (createdURLs / trashedItems); nil when unfinished or unsuccessful
+    /// Receipt of a successful terminal state (created / trashed); nil when unfinished or unsuccessful
     public func receipt(_ id: UUID) -> OperationReceipt? { receipts[id] }
 
     // MARK: Internals: scheduling and state commits
@@ -206,11 +206,11 @@ public actor OperationKernel {
         pump()
     }
 
-    private func arbitrateConflicts(id: UUID, conflicts: [FileConflict]) async -> [URL: ConflictDecision]? {
+    private func arbitrateConflicts(id: UUID, conflicts: [FileConflict]) async -> [FileLocation: ConflictDecision]? {
         guard let arbiter else { return [:] }  // no arbiter = no conflict policy; by default everything is skipped and left to the node
         commit(id) { $0.state = .awaitingConflict }
         let previous = arbitrationTail
-        let turn = Task { () -> [URL: ConflictDecision]? in
+        let turn = Task { () -> [FileLocation: ConflictDecision]? in
             await previous?.value
             return await arbiter.arbitrate(operation: id, conflicts: conflicts)
         }

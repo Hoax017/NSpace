@@ -1,5 +1,6 @@
 import AppKit
 import NSpaceContracts
+import UniformTypeIdentifiers
 
 // MARK: - Decision state machine (pure-logic seam shared by the UI and UISelfTest; no AppKit dependency, can be asserted headless)
 
@@ -7,7 +8,7 @@ import NSpaceContracts
 /// one decision applies to all unresolved conflicts in the current conflict's folder; other folders are decided separately (the panel reappears per folder).
 struct ConflictDecisionMachine {
     let conflicts: [FileConflict]
-    private(set) var decisions: [URL: ConflictDecision] = [:]
+    private(set) var decisions: [FileLocation: ConflictDecision] = [:]
     private(set) var cancelled = false
 
     init(_ conflicts: [FileConflict]) { self.conflicts = conflicts }
@@ -18,11 +19,9 @@ struct ConflictDecisionMachine {
     }
     var isComplete: Bool { cancelled || currentConflict == nil }
     /// nil = the user cancelled the whole operation (contract: ConflictArbiter returns nil)
-    var result: [URL: ConflictDecision]? { cancelled ? nil : decisions }
+    var result: [FileLocation: ConflictDecision]? { cancelled ? nil : decisions }
 
-    private func folderKey(_ c: FileConflict) -> String {
-        c.existing.deletingLastPathComponent().standardizedFileURL.path
-    }
+    private func folderKey(_ c: FileConflict) -> FileLocation? { c.existing.parent }
 
     /// Decides only the current conflict (checkbox off)
     mutating func decideCurrent(_ d: ConflictDecision) {
@@ -47,12 +46,19 @@ struct ConflictDecisionMachine {
 
 /// Stateless → thread-safe (@unchecked Sendable; touches UI only on the MainActor).
 final class ConflictSheet: ConflictArbiter, @unchecked Sendable {
-    func arbitrate(operation id: UUID, conflicts: [FileConflict]) async -> [URL: ConflictDecision]? {
-        await withCheckedContinuation { (cont: CheckedContinuation<[URL: ConflictDecision]?, Never>) in
+    func arbitrate(operation id: UUID, conflicts: [FileConflict]) async -> [FileLocation: ConflictDecision]? {
+        await withCheckedContinuation { (cont: CheckedContinuation<[FileLocation: ConflictDecision]?, Never>) in
             Task { @MainActor in
                 ConflictSheetController.present(conflicts) { cont.resume(returning: $0) }
             }
         }
+    }
+
+    /// Date and size of one side, from the entry alone. What is unknown shows as a dash.
+    @MainActor
+    static func details(_ entry: FileEntry) -> String {
+        let size = entry.kind == .folder ? nil : entry.size.map { Formatters.size.string(fromByteCount: $0) }
+        return "\(entry.modified.map { Formatters.relativeDate($0) } ?? "—") · \(size ?? "—")"
     }
 
     // MARK: UISelfTest headless seam (never shows a real modal, which would hang the watchdog; only drives the state machine to verify batching/advancing/cancelling)
@@ -60,7 +66,7 @@ final class ConflictSheet: ConflictArbiter, @unchecked Sendable {
     /// Drives the state machine action by action and returns the final decisions; actions: ("item", d) decide current / ("folder", d) batch this folder / ("cancel", _)
     @MainActor
     static func uiTestResolve(_ conflicts: [FileConflict],
-                              actions: [(String, ConflictDecision?)]) -> [URL: ConflictDecision]? {
+                              actions: [(String, ConflictDecision?)]) -> [FileLocation: ConflictDecision]? {
         var m = ConflictDecisionMachine(conflicts)
         for (kind, decision) in actions where !m.isComplete {
             switch kind {
@@ -98,7 +104,7 @@ private final class ConflictSheetController: NSObject {
     private let panel: NSPanel
     private let hostWindow: NSWindow
     private var machine: ConflictDecisionMachine
-    private let completion: ([URL: ConflictDecision]?) -> Void
+    private let completion: ([FileLocation: ConflictDecision]?) -> Void
 
     // Content controls (reconfigured for each conflict)
     private let titleLabel = NSTextField(labelWithString: "")
@@ -110,9 +116,10 @@ private final class ConflictSheetController: NSObject {
     private let applyFolderCheck = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private var mergeButton: NSButton?
     private var keepBothButton: NSButton?
+    private var replaceButton: NSButton?
 
     static func present(_ conflicts: [FileConflict],
-                        completion: @escaping ([URL: ConflictDecision]?) -> Void) {
+                        completion: @escaping ([FileLocation: ConflictDecision]?) -> Void) {
         guard let host = NSApp.keyWindow ?? NSApp.mainWindow, !conflicts.isEmpty else {
             completion(conflicts.isEmpty ? [:] : nil); return
         }
@@ -122,7 +129,7 @@ private final class ConflictSheetController: NSObject {
     }
 
     private init(conflicts: [FileConflict], host: NSWindow,
-                 completion: @escaping ([URL: ConflictDecision]?) -> Void) {
+                 completion: @escaping ([FileLocation: ConflictDecision]?) -> Void) {
         self.hostWindow = host
         self.machine = ConflictDecisionMachine(conflicts)
         self.completion = completion
@@ -150,25 +157,29 @@ private final class ConflictSheetController: NSObject {
     // MARK: Per-conflict reconfiguration
 
     private func configure(for conflict: FileConflict) {
-        titleLabel.stringValue = L10n.f("conflict.title", conflict.existing.lastPathComponent)
+        titleLabel.stringValue = L10n.f("conflict.title", conflict.existing.displayName ?? "/")
         messageLabel.stringValue = L10n.t("conflict.message")
-        configureRow(icon: srcIcon, label: srcLabel, title: L10n.t("conflict.source"), url: conflict.source)
-        configureRow(icon: dstIcon, label: dstLabel, title: L10n.t("conflict.existing"), url: conflict.existing)
+        configureRow(icon: srcIcon, label: srcLabel, title: L10n.t("conflict.source"), entry: conflict.sourceEntry)
+        configureRow(icon: dstIcon, label: dstLabel, title: L10n.t("conflict.existing"), entry: conflict.existingEntry)
         // Merging only makes sense when both sides are directories; disabled for file conflicts (keeps the button layout stable; disabled is honestly unclickable)
         mergeButton?.isEnabled = conflict.bothDirectories
+        replaceButton?.isEnabled = conflict.canReplace
         keepBothButton?.isEnabled = true   // Files and folders can both be renamed to coexist
         // Reset the checkbox each time the panel appears (per folder): checking it is an explicit batch choice for "this folder, this time"
         applyFolderCheck.state = .off
     }
 
-    private func configureRow(icon: NSImageView, label: NSTextField, title: String, url: URL) {
-        icon.image = NSWorkspace.shared.icon(forFile: url.path)
+    private func configureRow(icon: NSImageView, label: NSTextField, title: String, entry: FileEntry) {
+        icon.image = Self.icon(for: entry)
         icon.image?.size = NSSize(width: 20, height: 20)
-        let vals = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey, .isDirectoryKey])
-        let sizeStr: String = (vals?.isDirectory == true)
-            ? "—" : (vals?.fileSize).map { Formatters.size.string(fromByteCount: Int64($0)) } ?? "—"
-        let dateStr = vals?.contentModificationDate.map { Formatters.relativeDate($0) } ?? "—"
-        label.stringValue = "\(title)   \(dateStr) · \(sizeStr)"
+        label.stringValue = "\(title)   \(ConflictSheet.details(entry))"
+    }
+
+    /// A remote item has no path to ask macOS about, so its name decides
+    private static func icon(for entry: FileEntry) -> NSImage {
+        if let url = entry.location.localURL { return NSWorkspace.shared.icon(forFile: url.path) }
+        let ext = ((entry.location.displayName ?? "") as NSString).pathExtension
+        return NSWorkspace.shared.icon(for: entry.kind == .folder ? .folder : UTType(filenameExtension: ext) ?? .data)
     }
 
     // MARK: Actions (checkbox on → batch this folder; otherwise decide only the current one)
@@ -185,7 +196,7 @@ private final class ConflictSheetController: NSObject {
         if let next = machine.currentConflict { configure(for: next) } else { finish(machine.result) }
     }
 
-    private func finish(_ decisions: [URL: ConflictDecision]?) {
+    private func finish(_ decisions: [FileLocation: ConflictDecision]?) {
         hostWindow.endSheet(panel)
         panel.orderOut(nil)
         completion(decisions)
@@ -219,7 +230,7 @@ private final class ConflictSheetController: NSObject {
         let mergeB = makeButton("conflict.merge", #selector(onMerge)); mergeButton = mergeB
         let keepBothB = makeButton("conflict.keepBoth", #selector(onKeepBoth)); keepBothButton = keepBothB
         keepBothB.keyEquivalent = "\r"
-        let replaceB = makeButton("conflict.replace", #selector(onReplace))
+        let replaceB = makeButton("conflict.replace", #selector(onReplace)); replaceButton = replaceB
         let buttonStack = NSStackView(views: [cancelB, mergeB, keepBothB, replaceB])
         buttonStack.orientation = .horizontal
         buttonStack.spacing = 8

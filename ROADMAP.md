@@ -299,7 +299,7 @@ Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L
   - [x] V2a `LocalFiles`, the provider for this Mac
   - [x] V2b `FileItem` and `DirectorySnapshot` carry a location, and DirectoryReader reads through the contract
   - [x] V2c Navigation and saved state use locations
-  - [ ] V2d Operations, conflicts, trash and history use locations
+  - [x] V2d Operations, conflicts, trash and history use locations. An operation, or an undo, that names a server is refused with a message until V3c
   - [ ] V2e Local-only features are disabled, with a reason, away from this Mac
   - [ ] V2f `FileItem.url` is gone, and connections may open
 - [ ] **V3** (L) Streaming transfers between any two providers
@@ -372,6 +372,8 @@ Things only a person can judge in the running app. Use `~/nspace-test` files onl
 - [ ] Type a path in the address bar: a folder opens, a file is selected in its folder, and a wrong path shows a message
 - [ ] Open a folder without permission: the message is the same as before
 - [ ] Open a folder with many thousands of items: it appears as fast as before
+- [ ] Copy over an existing file, then over an existing folder: the conflict panel shows the same icons, dates, sizes and buttons as before
+- [ ] Start with the operation history and a Trash filled by the previous version: undo an old line, and Put Back an old item
 
 ### Drag and drop
 

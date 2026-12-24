@@ -130,9 +130,9 @@ import NSpaceTestSupport
         let arbiter = Arbiter(answer: .keepBoth)
         _ = try await Self.extract(archive, into: out, context: arbiter.context)
 
-        let byName = Dictionary(uniqueKeysWithValues: arbiter.conflicts.map { ($0.existing.lastPathComponent, $0) })
+        let byName = Dictionary(uniqueKeysWithValues: arbiter.conflicts.map { ($0.existing.localURL?.lastPathComponent, $0) })
         #expect(byName.count == 2)
-        #expect(byName["a.txt"]?.existing == out.appendingPathComponent("a.txt"))
+        #expect(byName["a.txt"]?.existing.localURL == out.appendingPathComponent("a.txt"))
         #expect(byName["a.txt"]?.bothDirectories == false)
         #expect(byName["tree"]?.bothDirectories == true)
     }

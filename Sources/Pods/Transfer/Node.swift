@@ -12,6 +12,9 @@ public struct TransferNode: OperationNode {
 
     public func execute(_ spec: OperationSpec, context: NodeContext) async throws -> OperationReceipt {
         let started = Date()
+        guard let spec = spec.onThisMac else {
+            throw TransferError(.logic, "This only works with items on this Mac.")
+        }
         let plan = try makePlan(spec)
         try rejectSelfNesting(plan)
 

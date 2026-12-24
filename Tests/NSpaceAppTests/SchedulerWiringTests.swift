@@ -8,7 +8,7 @@ import Transfer
 @testable import NSpaceApp
 
 private struct SkipEverything: ConflictArbiter {
-    func arbitrate(operation id: UUID, conflicts: [FileConflict]) async -> [URL: ConflictDecision]? {
+    func arbitrate(operation id: UUID, conflicts: [FileConflict]) async -> [FileLocation: ConflictDecision]? {
         Dictionary(uniqueKeysWithValues: conflicts.map { ($0.source, .skip) })
     }
 }

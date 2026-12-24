@@ -59,7 +59,7 @@ extension FileOpsCoordinator {
     }
 
     private nonisolated static func historyNames(_ spec: OperationSpec) -> [String] {
-        let names = spec.sources.prefix(3).map(\.lastPathComponent)
+        let names = spec.sources.prefix(3).map { $0.displayName ?? "/" }
         return names.isEmpty ? [spec.newName].compactMap { $0 } : names
     }
 
@@ -89,7 +89,7 @@ extension FileOpsCoordinator {
             }
         case .moveBack(let current, let original):
             let spec = OperationSpec(kind: .move, sources: [current], destination: original.deletingLastPathComponent())
-            guard let receipt = await runUnrecorded(spec), receipt.failures.isEmpty, let landed = receipt.createdURLs.first else {
+            guard let receipt = await runUnrecorded(spec), receipt.failures.isEmpty, let landed = receipt.created.first?.localURL else {
                 return false
             }
             guard landed.lastPathComponent != original.lastPathComponent else { return true }

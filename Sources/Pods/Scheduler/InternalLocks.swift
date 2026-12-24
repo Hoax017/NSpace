@@ -1,9 +1,18 @@
 import Darwin
 import Foundation
+import NSpaceContracts
 
 /// Path spelling used for locks: real location, whatever links led to it, and without regard to case, since the
 /// default APFS treats those names as one item. Two different paths folded together wait for each other, which is safe.
 enum LockPath {
+    /// A remote key never starts with "/", so it cannot meet a local one, and no link of this Mac is looked at for it.
+    static func key(_ location: FileLocation) -> String {
+        switch location {
+        case .local(let local): key(local.url)
+        case .remote(let remote): remote.overlapKey
+        }
+    }
+
     static func key(_ url: URL) -> String {
         real(url.standardizedFileURL.path).precomposedStringWithCanonicalMapping.lowercased()
     }

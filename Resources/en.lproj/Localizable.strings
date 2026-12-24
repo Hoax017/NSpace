@@ -198,6 +198,7 @@
 "toolbar.trash" = "Trash";
 "toolbar.trash.help" = "Open Trash (drop files here to move them to Trash)";
 "toast.notIntoTrash" = "Items cannot be copied or moved into the Trash. Use Move to Trash instead.";
+"toast.otherPaneNotOnThisMac" = "The folder in the other pane is not on this Mac, so nothing was copied or moved.";
 "toast.alreadyInTrash" = "Already in Trash; permanent delete not supported yet — drag out to restore";
 "toast.ejected" = "%@ ejected";
 "toast.copiedPath" = "Path copied";
@@ -700,6 +701,7 @@
 "history.state.cancelled" = "Cancelled";
 "history.undone" = "Undone.";
 "history.stopped" = "Undo stopped part way. What was already taken back stays that way.";
+"history.refused.notOnThisMac" = "Nothing was undone: %@ is not on this Mac.";
 "history.group.folders" = "Merge or Flatten";
 
 /* Folder sync (L43) */
@@ -1163,6 +1165,8 @@
 "macOS kept the old default app" = "macOS kept the old default app";
 "macOS refused the change: %@" = "macOS refused the change: %@";
 "no node registered for %@" = "no node registered for %@";
+"This only works with items on this Mac." = "This only works with items on this Mac.";
+"“%@” is not on this Mac, and this cannot be done there." = "“%@” is not on this Mac, and this cannot be done there.";
 "rename log" = "rename log";
 "rename presets" = "rename presets";
 "rename requires a non-empty new name" = "rename requires a non-empty new name";

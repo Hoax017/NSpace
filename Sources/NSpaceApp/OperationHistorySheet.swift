@@ -108,6 +108,7 @@ final class OperationHistorySheetController: NSObject, NSTableViewDataSource, NS
             switch blockers.first {
             case .missing(let path): return L10n.f("history.refused.missing", blockers.count, path)
             case .occupied(let path): return L10n.f("history.refused.occupied", blockers.count, path)
+            case .notOnThisMac(let path): return L10n.f("history.refused.notOnThisMac", path)
             case nil: return ""
             }
         }

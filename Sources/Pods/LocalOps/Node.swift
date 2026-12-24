@@ -7,6 +7,9 @@ public struct LocalOpsNode: OperationNode {
 
     public func execute(_ spec: OperationSpec, context: NodeContext) async throws -> OperationReceipt {
         let started = Date()
+        guard let spec = spec.onThisMac else {
+            throw LocalOpsError(.logic, "This only works with items on this Mac.")
+        }
         switch spec.kind {
         case .rename:
             return try renameEntry(spec, context: context, started: started)

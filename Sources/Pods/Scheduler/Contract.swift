@@ -29,35 +29,48 @@ public struct PathClaims: Sendable, Equatable {
     public let writes: Set<String>
 
     public init(reads: [URL] = [], writes: [URL] = []) {
-        self.reads = Set(reads.map(LockPath.key))
-        self.writes = Set(writes.map(LockPath.key))
+        self.reads = Set(reads.map { LockPath.key($0) })
+        self.writes = Set(writes.map { LockPath.key($0) })
+    }
+
+    public init(readingAt reads: [FileLocation] = [], writingAt writes: [FileLocation]) {
+        self.reads = Set(reads.map { LockPath.key($0) })
+        self.writes = Set(writes.map { LockPath.key($0) })
     }
 
     /// What a kind of operation touches. A destination folder is locked whole: Transfer and ArchiveEngine pick
     /// unique names and sweep leftovers there, which two operations must not do at once.
     public init(spec: OperationSpec) {
-        let parents = spec.sources.map { $0.deletingLastPathComponent() }
+        let parents = spec.sources.map { $0.parent ?? $0 }
         let destination = spec.destination.map { [$0] } ?? []
         switch spec.kind {
         case .copy:
-            self.init(reads: spec.sources, writes: destination)
+            self.init(readingAt: spec.sources, writingAt: destination)
         case .duplicate:
-            self.init(reads: spec.sources, writes: parents)
+            self.init(readingAt: spec.sources, writingAt: parents)
         case .move:
-            self.init(writes: spec.sources + destination)
+            self.init(writingAt: spec.sources + destination)
         case .trash, .delete:
-            self.init(writes: spec.sources)
+            self.init(writingAt: spec.sources)
         case .rename:
-            let targets = spec.newName.map { name in parents.map { $0.appendingPathComponent(name) } } ?? []
-            self.init(writes: spec.sources + targets)
+            let targets = spec.newName.map { name in parents.map { Self.item(named: name, in: $0) } } ?? []
+            self.init(writingAt: spec.sources + targets)
         case .newFolder, .newFile:
-            let named = spec.newName.map { name in destination.map { $0.appendingPathComponent(name) } }
-            self.init(writes: named ?? destination)
+            let named = spec.newName.map { name in destination.map { Self.item(named: name, in: $0) } }
+            self.init(writingAt: named ?? destination)
         case .compress:
-            self.init(reads: spec.sources, writes: destination.isEmpty ? parents : destination)
+            self.init(readingAt: spec.sources, writingAt: destination.isEmpty ? parents : destination)
         case .extract:
-            let into = spec.archiveOptions?.extractInto.map { [$0] }
-            self.init(reads: spec.sources, writes: into ?? (destination.isEmpty ? parents : destination))
+            let into = spec.archiveOptions?.extractInto.map { [FileLocation(onThisMac: $0)] }
+            self.init(readingAt: spec.sources, writingAt: into ?? (destination.isEmpty ? parents : destination))
+        }
+    }
+
+    /// A name the server cannot hold claims the whole folder: waiting too much is safe
+    private static func item(named name: String, in folder: FileLocation) -> FileLocation {
+        switch folder {
+        case .local(let local): FileLocation(onThisMac: local.url.appendingPathComponent(name))
+        case .remote(let remote): RemoteName(name).map { .remote(remote.appending($0)) } ?? folder
         }
     }
 

@@ -7,8 +7,23 @@ import NSpaceContracts
 /// Self-pruning: on read, drops stale entries whose item no longer exists in Trash, shrinking the file accordingly.
 /// A ledger that cannot notice it is out of date is worse than no ledger: it hands out overturned facts as established ones.
 public actor TrashLedger {
+    /// Where a trashed item is. A remote place is not a string, so it cannot equal a path of this Mac.
+    private enum Key: Hashable {
+        case path(String)
+        case remote(RemoteLocation)
+
+        init(_ location: FileLocation) {
+            switch location {
+            case .local(let local): self = .path(local.path)
+            case .remote(let remote): self = .remote(remote)
+            }
+        }
+
+        init(_ url: URL) { self = .path(url.standardizedFileURL.path) }
+    }
+
     private let fileURL: URL
-    private var entries: [String: TrashLedgerEntry] = [:]   // trashedPath → entry
+    private var entries: [Key: TrashLedgerEntry] = [:]
     private var loaded = false
     /// Why the file at fileURL could not be loaded, while it still sits there: it must be moved aside before any write
     private var unusableFileReason: LocalizedStringResource?
@@ -23,9 +38,14 @@ public actor TrashLedger {
 
     /// Original path of this Trash item (no record = nil; the caller grays out the menu item)
     public func origin(of trashedURL: URL) async -> URL? {
+        await origins(of: [trashedURL])[trashedURL]
+    }
+
+    /// The same for any place. Put Back of a remote item is its provider's `restore`.
+    public func origin(of trashed: FileLocation) async -> FileLocation? {
         await ensureLoaded()
-        guard let e = entries[Self.key(trashedURL)] else { return nil }
-        return URL(fileURLWithPath: e.originalPath)
+        guard let e = entries[Key(trashed)] else { return nil }
+        return e.remote?.original ?? FileLocation(onThisMac: URL(fileURLWithPath: e.originalPath))
     }
 
     /// Batch lookup (for menu validation: "Put Back" is allowed only when every item has a record)
@@ -33,7 +53,7 @@ public actor TrashLedger {
         await ensureLoaded()
         var out: [URL: URL] = [:]
         for u in trashedURLs {
-            if let e = entries[Self.key(u)] { out[u] = URL(fileURLWithPath: e.originalPath) }
+            if let e = entries[Key(u)], e.remote == nil { out[u] = URL(fileURLWithPath: e.originalPath) }
         }
         return out
     }
@@ -52,13 +72,23 @@ public actor TrashLedger {
 
     // MARK: Mutations
 
+    /// Records what a receipt says went to a trash, on this Mac or elsewhere.
+    public func record(_ trashed: [TrashedEntry], now: Date = Date()) async {
+        await record(trashed.compactMap(TrashedItem.init).map { (original: $0.original, trashed: $0.trashed) }, now: now)
+        let remote = trashed.filter { TrashedItem($0) == nil }
+        guard !remote.isEmpty else { return }
+        await ensureLoaded()
+        for entry in remote { entries[Key(entry.trashed)] = TrashLedgerEntry(remote: entry, recordedAt: now) }
+        persist()
+    }
+
     /// Records a batch of "original path → Trash location" pairs. Repeat records for the same location keep the latest.
     public func record(_ pairs: [(original: URL, trashed: URL)], now: Date = Date()) async {
         guard !pairs.isEmpty else { return }
         await ensureLoaded()
         for p in pairs {
-            let k = Self.key(p.trashed)
-            entries[k] = TrashLedgerEntry(trashedPath: k,
+            let path = p.trashed.standardizedFileURL.path
+            entries[.path(path)] = TrashLedgerEntry(trashedPath: path,
                                           originalPath: p.original.standardizedFileURL.path,
                                           recordedAt: now,
                                           volumeUUID: Self.volumeUUID(of: p.trashed))
@@ -67,19 +97,23 @@ public actor TrashLedger {
     }
 
     /// Forgets these locations (call after a successful put-back or a permanent delete)
-    public func forget(_ trashedURLs: [URL]) async {
-        guard !trashedURLs.isEmpty else { return }
+    public func forget(_ trashedURLs: [URL]) async { await forget(keys: trashedURLs.map { Key($0) }) }
+
+    public func forget(_ trashed: [FileLocation]) async { await forget(keys: trashed.map { Key($0) }) }
+
+    private func forget(keys: [Key]) async {
+        guard !keys.isEmpty else { return }
         await ensureLoaded()
         var changed = false
-        for u in trashedURLs where entries.removeValue(forKey: Self.key(u)) != nil { changed = true }
+        for key in keys where entries.removeValue(forKey: key) != nil { changed = true }
         if changed { persist() }
     }
 
     /// Forgets what a permanent delete really removed. Items the receipt lists as failed are still in the
     /// Trash, so they keep their record and stay eligible for Put Back.
     public func forgetErased(_ victims: [URL], receipt: OperationReceipt) async {
-        let failed = Set(receipt.failures.map { Self.key($0.url) })
-        await forget(victims.filter { !failed.contains(Self.key($0)) })
+        let failed = Set(receipt.failures.map { Key($0.location) })
+        await forget(victims.filter { !failed.contains(Key($0)) })
     }
 
     /// Closes the record of a restore attempt: dropped only once the item has left the Trash,
@@ -90,8 +124,6 @@ public actor TrashLedger {
     }
 
     // MARK: Internals
-
-    private static func key(_ url: URL) -> String { url.standardizedFileURL.path }
 
     private func ensureLoaded() async {
         guard !loaded else { return }
@@ -112,14 +144,24 @@ public actor TrashLedger {
             setAsideUnusableFile(because: "the file is damaged")
             return
         }
-        var kept: [String: TrashLedgerEntry] = [:]
+        var kept: [Key: TrashLedgerEntry] = [:]
         var dropped = false
         for e in list {
+            // Nothing on this Mac can tell whether a remote item is still there, so its record stays until it is settled
+            if let remote = e.remote {
+                kept[Key(remote.trashed)] = e
+                continue
+            }
+            // What an older version leaves of a remote record. An empty path would stand for the working folder.
+            guard e.trashedPath.hasPrefix("/"), e.originalPath.hasPrefix("/") else {
+                dropped = true
+                continue
+            }
             // Self-pruning: the item is no longer in Trash (emptied / deleted by another app / already put back), so the entry is void.
             // An item on an unmounted volume is only out of reach: its Put Back must work again after remounting.
             // lstat, because a trashed dangling link is still in the Trash
             if TrashRestorePolicy.isOccupied(URL(fileURLWithPath: e.trashedPath)) || Self.isOnOfflineVolume(e) {
-                kept[e.trashedPath] = e
+                kept[.path(e.trashedPath)] = e
             } else {
                 dropped = true
             }

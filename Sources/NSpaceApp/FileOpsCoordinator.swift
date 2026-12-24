@@ -265,15 +265,15 @@ final class FileOpsCoordinator {
         run(OperationSpec(kind: .trash, sources: urls), recorded: recorded) { [weak self] receipt in
             defer { onComplete?(receipt) }
             guard let self, let receipt else { return }
+            // Undo moves back what is in the Trash of this Mac. The ledger keeps every record.
             let items = receipt.trashedItems
             // What actually landed must be undoable, even if the whole run was marked .failed because of other items
-            if !items.isEmpty {
-                self.registerRestoreUndo(items)
+            if !items.isEmpty { self.registerRestoreUndo(items) }
+            if !receipt.trashed.isEmpty {
                 // Record in the ledger: cross-session Put Back depends on it (UndoManager lives only in this window for this session)
-                let pairs = items.map { (original: $0.original, trashed: $0.trashed) }
                 if let led = self.trashLedger {
                     Task {
-                        await led.record(pairs)
+                        await led.record(receipt.trashed)
                         ProblemAlert.show(await led.takeProblem())
                     }
                 }
@@ -281,10 +281,10 @@ final class FileOpsCoordinator {
             // The old version gave **no feedback** on this path (copy/move had toasts, trash didn't); users only saw rows vanish.
             // On partial failure it's even more important to say how many succeeded, how many didn't, and the first reason.
             if receipt.failures.isEmpty {
-                guard !items.isEmpty else { return }
-                Toast.show(L10n.f("toast.trashedN", items.count), in: self.grid?.view.window)
+                guard !receipt.trashed.isEmpty else { return }
+                Toast.show(L10n.f("toast.trashedN", receipt.trashed.count), in: self.grid?.view.window)
             } else {
-                Toast.show(L10n.f("toast.trashedPartial", items.count,
+                Toast.show(L10n.f("toast.trashedPartial", receipt.trashed.count,
                                   receipt.failures.count, receipt.failures[0].message),
                            in: self.grid?.view.window)
             }
@@ -402,17 +402,22 @@ final class FileOpsCoordinator {
 
     private func transferToOtherPane(_ urls: [URL], move: Bool) {
         guard !urls.isEmpty else { return }
-        guard let dir = otherPaneDirectory() else { NSSound.beep(); return }
+        guard let place = otherPaneLocation() else { NSSound.beep(); return }
+        guard let dir = place.localURL else {
+            // Transfers to a server come with V3c
+            Toast.show(L10n.t("toast.otherPaneNotOnThisMac"), in: grid?.view.window)
+            return
+        }
         // Shares one submission path with drag-and-drop and the stash shelf (no duplicate implementation)
         transfer(urls: urls, into: dir, move: move)
     }
 
-    private func otherPaneDirectory() -> URL? {
+    private func otherPaneLocation() -> FileLocation? {
         guard let grid else { return nil }
         let panes = grid.visiblePanes
         guard panes.count > 1 else { return nil }
         let next = panes[(grid.activePaneIndex + 1) % panes.count]
-        return next.activeTab.browser.current
+        return next.activeTab.browser.location
     }
 
     // MARK: Drag and drop (shared by list/breadcrumbs/stash shelf; Finder convention: move on same volume, copy across volumes, ⌥ forces copy)
