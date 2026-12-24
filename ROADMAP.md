@@ -77,7 +77,7 @@ Already in place, inherited from NSpace 0.19.27:
 Done in the fork:
 
 - [x] Self-updater removed
-- [x] Repository in English, renamed to NSpace
+- [x] Repository in English
 - [x] Unit tests build with Command Line Tools
 
 ## Phase 0: Safety baseline
