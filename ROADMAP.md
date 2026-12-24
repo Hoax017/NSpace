@@ -286,7 +286,7 @@ Build step, no Xcode needed: each extension is a plain SwiftPM executable whose 
 - [x] **L66** (M) Workspace and window management options, app exclusions
 - [x] ~~**L67** (M) Desktop mode, if it is still useful on macOS 26~~ **Dropped** (2026-11-08). A desktop mode means a borderless NSpace window at desktop level in place of Finder's desktop icons. On macOS 26 it would fight the system rather than help: hiding Finder's icons means writing Finder's own preferences and relaunching it; the window would cover desktop widgets; "Click wallpaper to reveal desktop" and Stage Manager move ordinary windows aside to show Finder's desktop, not ours; and each display and Space needs its own window, kept in step forever. What it offers is already here: Desktop is a sidebar place, the global hotkey and Bring to Active Space (L35) put a window in front from any Space, and the drag-shake summons the stash shelf for a drop. Revisit only if macOS gives apps a supported desktop layer.
 - [x] **L68** (M) French localization
-  - Known gaps: about 150 error messages from the pods stay in English, plurals are not handled ("1 éléments"), and the AppleScript dictionary has no localization mechanism
+  - Known gap: the AppleScript dictionary has no localization mechanism, so its terms and descriptions stay in English
 
 **Gate 1:** all local items closed or explicitly dropped below.
 
@@ -615,6 +615,8 @@ Switch NSpace alone to French: System Settings > General > Language & Region > A
 - [ ] The Photos permission prompt and the Desktop, Documents and Downloads prompts show the French text (reset them first with `tccutil reset Photos com.nspace.NSpace` if they were already answered)
 - [ ] With the whole Mac in French: Finder's right-click > Services shows the four NSpace entries in French (after `/System/Library/CoreServices/pbs -update`), the Share menu says Réserve NSpace, and the Finder extension menu and badge tooltip are in French. Extensions follow the system language, not the per-app setting
 - [ ] Set NSpace to a language it does not have, such as Deutsch: it shows in English
+- [ ] Counts read right in both languages: select one item, then two (status bar), copy one item, open an empty folder ("0 élément", "0 items")
+- [ ] Errors read in French: rename an item to a name already taken, open an archive with a wrong password, and copy into a folder without permission. The part macOS supplies follows the app's language too
 - [ ] VoiceOver reads the French labels with a French voice
 
 ### Overall feel

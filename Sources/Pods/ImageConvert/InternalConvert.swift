@@ -32,7 +32,7 @@ func isEncodable(_ format: ImageFormat) -> Bool {
     return writable.contains(format.type.identifier)
 }
 
-private func failure(_ message: String, _ url: URL) -> ImageConvertError {
+private func failure(_ message: LocalizedStringResource, _ url: URL) -> ImageConvertError {
     ImageConvertError(.external, message, path: url.path)
 }
 
@@ -164,7 +164,7 @@ func convertStream(_ sources: [URL], options: ImageConvertOptions,
                     } catch let error as ImageConvertError {
                         return .failure(error)
                     } catch {
-                        return .failure(failure(error.localizedDescription, url))
+                        return .failure(failure("\(error.localizedDescription)", url))
                     }
                 }
                 continuation.yield(.finished(ImageConvertOutcome(source: url, result: result)))

@@ -10,7 +10,7 @@ public actor SessionStore {
     /// Whether the file on disk has been looked at: a write must never come before that
     private var fileChecked = false
     /// Why the file at fileURL could not be loaded, while it still sits there: it must be moved aside before any write
-    private var unusableFileReason: String?
+    private var unusableFileReason: LocalizedStringResource?
     /// Failure no call could throw to its caller, waiting for takeProblem()
     private var problem: SessionError?
 
@@ -35,7 +35,7 @@ public actor SessionStore {
         } catch CocoaError.fileReadNoSuchFile {
             return nil
         } catch {
-            setAsideUnusableFile(because: error.localizedDescription)
+            setAsideUnusableFile(because: "\(error.localizedDescription)")
             return nil
         }
         do {
@@ -76,7 +76,7 @@ public actor SessionStore {
     /// Moves a file that cannot be loaded to `<name>.corrupt-<UUID>` so that no later write replaces it.
     /// Returns the error while the file stays in place: nothing may be written then, and the next write retries.
     @discardableResult
-    private func setAsideUnusableFile(because reason: String? = nil) -> SessionError? {
+    private func setAsideUnusableFile(because reason: LocalizedStringResource? = nil) -> SessionError? {
         guard let reason = reason ?? unusableFileReason else { return nil }
         unusableFileReason = reason
         let kept = fileURL.appendingPathExtension("corrupt-\(UUID().uuidString)")

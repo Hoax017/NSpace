@@ -13,7 +13,7 @@ public actor HistoryStore {
     private var contents = Contents()
     private var loaded = false
     /// Why the file could not be loaded, while it still sits there: it must be moved aside before any write
-    private var unusableFileReason: String?
+    private var unusableFileReason: LocalizedStringResource?
     private var problem: HistoryError?
 
     /// `limit` counts entries. Whole oldest groups go first, so that a group is never left half remembered.
@@ -85,7 +85,7 @@ public actor HistoryStore {
         } catch CocoaError.fileReadNoSuchFile {
             return
         } catch {
-            unusableFileReason = error.localizedDescription
+            unusableFileReason = "\(error.localizedDescription)"
             setAsideUnusableFile()
             return
         }

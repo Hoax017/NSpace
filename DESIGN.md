@@ -267,6 +267,17 @@ Constrained by official SF Symbols and semantic colors, each component's shape, 
 - Leaf rows: 16×16 icon (accent tint, Finder-blue style) + 13pt title + optional 10pt `tertiaryLabelColor` capacity subtitle + eject button (`eject.fill`, SF10, shown only for ejectable volumes). Missing targets are grayed to `tertiaryLabelColor`.
 - Errors use an in-place banner (dismisses after 3s), never a modal.
 
+## Error text
+
+Pods own their messages and stay independent of the app and of each other. The mechanism is Foundation's own:
+
+- Every pod error takes a `LocalizedStringResource`. The code holds the English text, interpolations included, and that text is the key in `Localizable.strings` (`"Could not move \(name): \(reason)"` is `Could not move %@: %@`). It is looked up in the running bundle's tables, app or extension, and a missing key shows the English text.
+- `localizedDescription` is what the user reads. `technicalDescription` is the same message in English: use it in logs. A nested system or pod error keeps the language it was made in.
+- Text from macOS or from a tool such as `tar` is passed through as `"\(text)"` and never translated.
+- A message that is not an error of its own (`OperationFailure.message`, the kernel's run state) uses `String(localized:)`.
+- A text that counts something goes in `Localizable.stringsdict`, for the app and the pods alike, with every plural form in every language. French uses `one` for 0.
+- `LocalizationTests` reads the sources and the tables: a pod sentence with no translation, a missing plural form or a count outside the stringsdict fails. Text in a pod that is not a message is listed there.
+
 ## Do's and Don'ts
 
 Notes for contributors adding UI. **Any new UI must pass both `grid-lint` and the principles below.**

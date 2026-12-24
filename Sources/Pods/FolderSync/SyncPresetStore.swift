@@ -16,7 +16,7 @@ public actor SyncPresetStore {
     private let fileURL: URL
     private var presets: [SyncPreset] = []
     private var loaded = false
-    private var unusableFileReason: String?
+    private var unusableFileReason: LocalizedStringResource?
     private var problem: SyncError?
 
     public init(directory: URL) {
@@ -58,7 +58,7 @@ public actor SyncPresetStore {
         } catch CocoaError.fileReadNoSuchFile {
             return
         } catch {
-            unusableFileReason = error.localizedDescription
+            unusableFileReason = "\(error.localizedDescription)"
             setAsideUnusableFile()
             return
         }

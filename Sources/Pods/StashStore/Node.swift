@@ -8,7 +8,7 @@ public actor StashStore {
     private var items: [StashItem] = []
     private var loaded = false
     /// Why the file at fileURL could not be loaded, while it still sits there: it must be moved aside before any write
-    private var unusableFileReason: String?
+    private var unusableFileReason: LocalizedStringResource?
     /// Failure no call could throw to its caller, waiting for takeProblem()
     private var problem: StashError?
 
@@ -87,7 +87,7 @@ public actor StashStore {
         } catch CocoaError.fileReadNoSuchFile {
             return
         } catch {
-            setAsideUnusableFile(because: error.localizedDescription)
+            setAsideUnusableFile(because: "\(error.localizedDescription)")
             return
         }
         do {
@@ -100,7 +100,7 @@ public actor StashStore {
     /// Moves a file that cannot be loaded to `<name>.corrupt-<UUID>` so that no later write replaces it.
     /// Returns the error while the file stays in place: nothing may be written then, and the next write retries.
     @discardableResult
-    private func setAsideUnusableFile(because reason: String? = nil) -> StashError? {
+    private func setAsideUnusableFile(because reason: LocalizedStringResource? = nil) -> StashError? {
         guard let reason = reason ?? unusableFileReason else { return nil }
         unusableFileReason = reason
         let kept = fileURL.appendingPathExtension("corrupt-\(UUID().uuidString)")
@@ -125,7 +125,7 @@ public actor StashStore {
             // Atomic replace: crash-safe (spec fault matrix: on persistence failure keep in-memory state; the thrown error is shown in place by the caller)
             try data.write(to: fileURL, options: .atomic)
         } catch {
-            throw StashError(.external, "Could not save stash shelf:\(error.localizedDescription)")
+            throw StashError(.external, "Could not save stash shelf: \(error.localizedDescription)")
         }
     }
 }

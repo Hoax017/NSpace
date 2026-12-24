@@ -3,14 +3,20 @@ import NSpaceContracts
 
 // FolderSize pod's sole public contract surface (Axiom 3): directory URL → recursive allocated bytes (backfills FileItem.size on demand).
 
-public struct FolderSizeError: ClassifiedError {
+public struct FolderSizeError: ClassifiedError, LocalizedError {
     public let errorClass: ErrorClass
     public let localizedDescription: String
+    /// The same message in English, whatever the app's language: for logs
+    public let technicalDescription: String
+    public var errorDescription: String? { localizedDescription }
     public let underlying: (any Error)?
 
-    init(_ cls: ErrorClass, _ message: String, underlying: (any Error)? = nil) {
+    init(_ cls: ErrorClass, _ message: LocalizedStringResource, underlying: (any Error)? = nil) {
         self.errorClass = cls
-        self.localizedDescription = message
+        var english = message
+        english.locale = Locale(identifier: "en")
+        self.localizedDescription = String(localized: message)
+        self.technicalDescription = String(localized: english)
         self.underlying = underlying
     }
 }

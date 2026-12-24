@@ -53,7 +53,7 @@ public struct VolumeInfo: Sendable {
         do {
             try NSWorkspace.shared.unmountAndEjectDevice(at: url)
         } catch {
-            throw VolumeError(.external, error.localizedDescription)
+            throw VolumeError(.external, "\(error.localizedDescription)")
         }
     }
 }

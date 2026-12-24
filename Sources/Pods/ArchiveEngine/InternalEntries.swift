@@ -10,7 +10,7 @@ extension ArchiveEngineNode {
     func extractEntries(_ entries: [ArchiveEntry], from archive: URL, into directory: URL,
                         password: String? = nil) async throws -> [URL] {
         guard let format = ArchiveFormat.detect(archive) else {
-            throw ArchiveError(.logic, "Unrecognized archive format:\(archive.lastPathComponent)", path: archive.path)
+            throw ArchiveError(.logic, "Unrecognized archive format: \(archive.lastPathComponent)", path: archive.path)
         }
         if let unsafe = entries.first(where: { !$0.isSafe }) {
             throw ArchiveError(.logic, "Unsafe path in the archive: \(unsafe.path)", path: archive.path)

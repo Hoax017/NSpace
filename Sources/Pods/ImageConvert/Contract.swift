@@ -4,14 +4,20 @@ import NSpaceContracts
 // ImageConvert pod's sole public contract surface (Axiom 3): image format conversion and resizing with ImageIO.
 // Always writes a new file: a source is never modified, and an existing name is never replaced.
 
-public struct ImageConvertError: ClassifiedError {
+public struct ImageConvertError: ClassifiedError, LocalizedError {
     public let errorClass: ErrorClass
     public let localizedDescription: String
+    /// The same message in English, whatever the app's language: for logs
+    public let technicalDescription: String
+    public var errorDescription: String? { localizedDescription }
     public let path: String?
 
-    init(_ cls: ErrorClass, _ message: String, path: String? = nil) {
+    init(_ cls: ErrorClass, _ message: LocalizedStringResource, path: String? = nil) {
         self.errorClass = cls
-        self.localizedDescription = message
+        var english = message
+        english.locale = Locale(identifier: "en")
+        self.localizedDescription = String(localized: message)
+        self.technicalDescription = String(localized: english)
         self.path = path
     }
 }

@@ -28,7 +28,7 @@ public struct ArchiveEngineNode: OperationNode {
         case .extract:
             return try await extract(spec, context: context, started: started)
         default:
-            throw ArchiveError(.logic, "ArchiveEngineNode does not handle\(spec.kind.rawValue)")
+            throw ArchiveError(.logic, "ArchiveEngineNode does not handle \(spec.kind.rawValue)")
         }
     }
 }

@@ -47,7 +47,9 @@ extension KeychainSecretStore {
     }
 
     private static func failure(_ status: OSStatus) -> PasswordListError {
-        let reason = SecCopyErrorMessageString(status, nil) as String? ?? "error \(status)"
+        guard let reason = SecCopyErrorMessageString(status, nil) as String? else {
+            return PasswordListError(.external, "Keychain: error \(Int(status))")
+        }
         return PasswordListError(.external, "Keychain: \(reason)")
     }
 }

@@ -8,12 +8,17 @@ import NSpaceContracts
 public struct PreferencesTransferError: ClassifiedError, LocalizedError, Equatable {
     public let errorClass: ErrorClass
     public let localizedDescription: String
+    /// The same message in English, whatever the app's language: for logs
+    public let technicalDescription: String
     /// What `localizedDescription` gives on `any Error`, which is how the app receives it
     public var errorDescription: String? { localizedDescription }
 
-    init(_ cls: ErrorClass, _ message: String) {
+    init(_ cls: ErrorClass, _ message: LocalizedStringResource) {
         self.errorClass = cls
-        self.localizedDescription = message
+        var english = message
+        english.locale = Locale(identifier: "en")
+        self.localizedDescription = String(localized: message)
+        self.technicalDescription = String(localized: english)
     }
 }
 
@@ -190,7 +195,7 @@ public enum PreferencesFile {
         }
     }
 
-    private static func refused(_ why: String) -> PreferencesTransferError {
+    private static func refused(_ why: LocalizedStringResource) -> PreferencesTransferError {
         PreferencesTransferError(.external, "Nothing was imported, because \(why).")
     }
 

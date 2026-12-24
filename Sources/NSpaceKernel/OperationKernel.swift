@@ -152,7 +152,7 @@ public actor OperationKernel {
             return
         }
         guard let node = nodes[run.spec.kind] else {
-            run.state = .failed(message: "no node registered for \(run.spec.kind.rawValue)", errorClass: .logic)
+            run.state = .failed(message: String(localized: "no node registered for \(run.spec.kind.rawValue)"), errorClass: .logic)
             runs[id] = run; publish(id)
             queue.finished(id)
             pump()
@@ -189,7 +189,7 @@ public actor OperationKernel {
                     run.state = .failed(
                         message: receipt.failures.count == 1
                             ? first.message
-                            : "\(first.message) (\(receipt.failures.count - 1) more failed)",
+                            : String(localized: "\(first.message) (\(receipt.failures.count - 1) more failed)"),
                         errorClass: first.errorClass)
                 } else {
                     run.state = .completed

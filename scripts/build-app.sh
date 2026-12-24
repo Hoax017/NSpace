@@ -55,10 +55,10 @@ for EXT_DIR in Support/Extensions/*/; do
   plutil -replace CFBundleShortVersionString -string "$VERSION" "$EXT/Contents/Info.plist"
   plutil -replace CFBundleVersion -string "$BUILD_NUM" "$EXT/Contents/Info.plist"
   plutil -lint "$EXT/Contents/Info.plist" >/dev/null
-  # The app's strings table in every language, then the extension's own InfoPlist.strings (its display name)
+  # The app's strings and plurals tables in every language, then the extension's own InfoPlist.strings (its display name)
   for LPROJ in Resources/*.lproj; do
     mkdir -p "$EXT/Contents/Resources/$(basename "$LPROJ")"
-    cp "$LPROJ/Localizable.strings" "$EXT/Contents/Resources/$(basename "$LPROJ")/"
+    cp "$LPROJ"/Localizable.strings "$LPROJ"/Localizable.stringsdict "$EXT/Contents/Resources/$(basename "$LPROJ")/"
   done
   for LPROJ in "$EXT_DIR"*.lproj; do
     [ -d "$LPROJ" ] || continue

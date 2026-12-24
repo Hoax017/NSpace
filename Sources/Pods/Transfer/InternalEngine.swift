@@ -125,7 +125,7 @@ extension TransferNode {
 
         if mode == .move {
             do { try fm.removeItem(at: entry.source) } catch {
-                throw TransferError(.external, "Could not remove source after move:\(error.localizedDescription)",
+                throw TransferError(.external, "Could not remove source after move: \(error.localizedDescription)",
                                     path: entry.source.path)
             }
         }
@@ -138,7 +138,7 @@ extension TransferNode {
         }
         let staged = stagingURL(for: dst)
         guard rename(src.path, staged.path) == 0 else {
-            throw TransferError(.external, "Move failed:\(String(cString: strerror(errno)))", path: src.path)
+            throw TransferError(.external, "Move failed: \(String(cString: strerror(errno)))", path: src.path)
         }
         do {
             try swapIn(staged, over: dst)
@@ -156,14 +156,14 @@ extension TransferNode {
         let fm = FileManager.default
         // lstat view: a symlink is copied as a link and never followed, so link cycles and dangling links need no special case
         guard itemExists(src) else {
-            throw TransferError(.external, "Source not found:\(src.lastPathComponent)", path: src.path)
+            throw TransferError(.external, "Source not found: \(src.lastPathComponent)", path: src.path)
         }
 
         if isRealDirectory(src), !isPackageTreatedAsFile(src) {
             // Only a merge may enter an existing folder: outside one, it appeared after the conflict check and is not ours
             if !merge || !itemExists(dst) {
                 do { try fm.createDirectory(at: dst, withIntermediateDirectories: false) } catch {
-                    throw TransferError(.external, "Could not create folder:\(error.localizedDescription)", path: dst.path)
+                    throw TransferError(.external, "Could not create folder: \(error.localizedDescription)", path: dst.path)
                 }
                 run.noteFolder(src, dst)
             }
@@ -172,7 +172,7 @@ extension TransferNode {
             do {
                 children = try fm.contentsOfDirectory(atPath: src.path).map { src.appendingPathComponent($0) }
             } catch {
-                throw TransferError(.external, "Could not read folder:\(error.localizedDescription)", path: src.path)
+                throw TransferError(.external, "Could not read folder: \(error.localizedDescription)", path: src.path)
             }
             run.manifest?.record(src, dst)
             for child in children {
@@ -296,7 +296,7 @@ private func copyFolderMetadata(from src: URL, to dst: URL) throws {
         try fm.setAttributes(attributes.filter { $0.key == .creationDate || $0.key == .modificationDate },
                              ofItemAtPath: dst.path)
     } catch {
-        throw TransferError(.external, "Could not keep the folder's attributes:\(error.localizedDescription)", path: src.path)
+        throw TransferError(.external, "Could not keep the folder's attributes: \(error.localizedDescription)", path: src.path)
     }
 }
 
@@ -310,8 +310,8 @@ final class CopyManifest: @unchecked Sendable {
     func destination(of src: URL) -> URL? { lock.lock(); defer { lock.unlock() }; return destinations[src.path] }
 }
 
-private func verificationFailure(_ reason: String, _ src: URL) -> TransferError {
-    TransferError(.external, "Move stopped and the source was kept:\(reason)", path: src.path)
+private func verificationFailure(_ reason: LocalizedStringResource, _ src: URL) -> TransferError {
+    TransferError(.external, "Move stopped and the source was kept: \(reason)", path: src.path)
 }
 
 /// Walks the source as it is now: every item must have been copied and must match its copy.
@@ -321,7 +321,7 @@ private func verifyItem(_ src: URL, against manifest: CopyManifest, flag: Cancel
         throw verificationFailure("\(src.lastPathComponent) appeared during the move", src)
     }
     var srcInfo = stat(), dstInfo = stat()
-    guard lstat(src.path, &srcInfo) == 0 else { throw verificationFailure(String(cString: strerror(errno)), src) }
+    guard lstat(src.path, &srcInfo) == 0 else { throw verificationFailure("\(String(cString: strerror(errno)))", src) }
     guard lstat(dst.path, &dstInfo) == 0 else { throw verificationFailure("the copy of \(src.lastPathComponent) is missing", src) }
     guard srcInfo.st_mode & S_IFMT == dstInfo.st_mode & S_IFMT else {
         throw verificationFailure("the copy of \(src.lastPathComponent) has a different type", src)
@@ -349,7 +349,7 @@ private func verifyItem(_ src: URL, against manifest: CopyManifest, flag: Cancel
     } catch is CancellationError {
         throw CancellationError()
     } catch {
-        throw verificationFailure(error.localizedDescription, src)
+        throw verificationFailure("\(error.localizedDescription)", src)
     }
 }
 
@@ -423,7 +423,7 @@ private func renameExclusive(_ src: URL, to dst: URL) throws {
         }
     }
     guard failure == 0 else {
-        throw TransferError(.external, "Could not finish:\(String(cString: strerror(failure)))", path: dst.path)
+        throw TransferError(.external, "Could not finish: \(String(cString: strerror(failure)))", path: dst.path)
     }
 }
 
@@ -432,22 +432,22 @@ private func swapIn(_ staged: URL, over target: URL) throws {
     if renamex_np(staged.path, target.path, UInt32(RENAME_SWAP)) == 0 { return }
     let swapErrno = errno
     guard swapErrno == ENOTSUP || swapErrno == EINVAL else {
-        throw TransferError(.external, "Could not replace destination:\(String(cString: strerror(swapErrno)))",
+        throw TransferError(.external, "Could not replace destination: \(String(cString: strerror(swapErrno)))",
                             path: target.path)
     }
     // File systems without RENAME_SWAP (exFAT, SMB): same result through three renames, restoring on failure
     let aside = stagingURL(for: target)
     guard rename(target.path, aside.path) == 0 else {
-        throw TransferError(.external, "Could not replace destination:\(String(cString: strerror(errno)))",
+        throw TransferError(.external, "Could not replace destination: \(String(cString: strerror(errno)))",
                             path: target.path)
     }
     guard rename(staged.path, target.path) == 0 else {
         let message = String(cString: strerror(errno))
         guard rename(aside.path, target.path) == 0 else {
-            throw TransferError(.external, "Replace failed, and the old item is now at a temporary name:\(message)",
+            throw TransferError(.external, "Replace failed, and the old item is now at a temporary name: \(message)",
                                 path: aside.path)
         }
-        throw TransferError(.external, "Could not replace destination:\(message)", path: target.path)
+        throw TransferError(.external, "Could not replace destination: \(message)", path: target.path)
     }
     guard rename(aside.path, staged.path) == 0 else {
         throw TransferError(.external, "Replaced, but the old item remains at a temporary name.", path: aside.path)
@@ -456,7 +456,7 @@ private func swapIn(_ staged: URL, over target: URL) throws {
 
 private func discardReplaced(_ leftover: URL) throws {
     do { try FileManager.default.removeItem(at: leftover) } catch {
-        throw TransferError(.external, "Replaced, but the old item could not be removed:\(error.localizedDescription)",
+        throw TransferError(.external, "Replaced, but the old item could not be removed: \(error.localizedDescription)",
                             path: leftover.path)
     }
 }
@@ -473,7 +473,7 @@ private func discardStaged(_ staged: URL) throws {
         }
     }
     do { try FileManager.default.removeItem(at: staged) } catch {
-        throw TransferError(.external, "Stopped, but partial output could not be removed:\(error.localizedDescription)",
+        throw TransferError(.external, "Stopped, but partial output could not be removed: \(error.localizedDescription)",
                             path: staged.path)
     }
 }
@@ -529,7 +529,7 @@ private func copyOneFileSync(from src: URL, to dst: URL,
         if savedErrno != EEXIST { try? FileManager.default.removeItem(at: dst) }
         if flag.isSet || savedErrno == ECANCELED { throw CancellationError() }
         let msg = String(cString: strerror(savedErrno))
-        throw TransferError(.external, "Copy failed:\(msg)", path: src.path)
+        throw TransferError(.external, "Copy failed: \(msg)", path: src.path)
     }
 
     var size: off_t = 0

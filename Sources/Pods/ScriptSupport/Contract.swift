@@ -8,9 +8,9 @@ public struct ScriptError: Error, Equatable, Sendable {
     public let code: Int
     public let message: String
 
-    public init(code: Int, message: String) {
+    public init(code: Int, message: LocalizedStringResource) {
         self.code = code
-        self.message = message
+        self.message = String(localized: message)
     }
 
     /// fnfErr: the item named does not exist
@@ -19,7 +19,7 @@ public struct ScriptError: Error, Equatable, Sendable {
     }
 
     /// paramErr: the value is not something NSpace can use
-    public static func badValue(_ message: String) -> ScriptError {
+    public static func badValue(_ message: LocalizedStringResource) -> ScriptError {
         ScriptError(code: -50, message: message)
     }
 

@@ -56,7 +56,7 @@ extension ArchiveEngineNode {
     func runWithPassword(_ tool: String, _ arguments: [String], password: String, archive: URL) async throws {
         try Self.checkPassword(password)
         guard FileManager.default.isExecutableFile(atPath: tool) else {
-            throw ArchiveError(.external, "System tool missing:\(tool)", path: tool)
+            throw ArchiveError(.external, "System tool missing: \(tool)", path: tool)
         }
         try Task.checkCancellation()
         let input = Pipe()
@@ -85,7 +85,8 @@ extension ArchiveEngineNode {
             throw ArchiveError(wrongPasswordFor: archive)
         }
         let summary = Self.lastMessage(output, hiding: password)
-        throw ArchiveError(.external, "tar failed:\(summary.isEmpty ? "exit code\(status)" : summary)", path: archive.path)
+        let tail: LocalizedStringResource = summary.isEmpty ? "exit code \(Int(status))" : "\(summary)"
+        throw ArchiveError(.external, "tar failed: \(tail)", path: archive.path)
     }
 
     private static func lastMessage(_ output: String, hiding secret: String) -> String {
@@ -121,7 +122,7 @@ extension ArchiveEngineNode {
         var pid: pid_t = 0
         let result = posix_spawn(&pid, tool, &actions, &attributes, argv, envp)
         guard result == 0 else {
-            throw ArchiveError(.external, "Could not launch tool\(tool): \(String(cString: strerror(result)))", path: tool)
+            throw ArchiveError(.external, "Could not launch tool \(tool): \(String(cString: strerror(result)))", path: tool)
         }
         return Child(pid: pid)
     }

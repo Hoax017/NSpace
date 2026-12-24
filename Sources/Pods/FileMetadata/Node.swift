@@ -107,7 +107,7 @@ public struct FileMetadata: Sendable {
             do {
                 try await pusher.push(comment: comment, to: members)
             } catch {
-                return error as? MetadataError ?? MetadataError(.transient, error.localizedDescription)
+                return error as? MetadataError ?? MetadataError(.transient, "\(error.localizedDescription)")
             }
         }
         return nil
@@ -166,7 +166,7 @@ public struct FileMetadata: Sendable {
             }
         }
         guard let first = stuck.first else { return }
-        throw MetadataError(.external, "Cancelled, but \(stuck.count) item(s) kept the change, starting with \"\(first)\"")
+        throw MetadataError(.external, "Cancelled, but \(stuck.count) items kept the change, starting with \"\(first)\"")
     }
 
     private func failure(_ error: any Error, _ url: URL) -> OperationFailure {

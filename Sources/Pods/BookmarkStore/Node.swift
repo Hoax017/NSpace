@@ -10,7 +10,7 @@ public actor BookmarkStore {
     /// Whether start-location seeds have been injected (persisted in Archive; one-time, so a user's clearing is not re-seeded)
     private var seeded = false
     /// Why the file at fileURL could not be loaded, while it still sits there: it must be moved aside before any write
-    private var unusableFileReason: String?
+    private var unusableFileReason: LocalizedStringResource?
     /// Failure no call could throw to its caller, waiting for takeProblem()
     private var problem: BookmarkError?
 
@@ -150,7 +150,7 @@ public actor BookmarkStore {
         } catch CocoaError.fileReadNoSuchFile {
             return
         } catch {
-            setAsideUnusableFile(because: error.localizedDescription)
+            setAsideUnusableFile(because: "\(error.localizedDescription)")
             return
         }
         // New structure (Archive) first; fall back to the old plain array: non-empty items count as seeded (backward compatible)
@@ -168,7 +168,7 @@ public actor BookmarkStore {
     /// Moves a file that cannot be loaded to `<name>.corrupt-<UUID>` so that no later write replaces it.
     /// Returns the error while the file stays in place: nothing may be written then, and the next write retries.
     @discardableResult
-    private func setAsideUnusableFile(because reason: String? = nil) -> BookmarkError? {
+    private func setAsideUnusableFile(because reason: LocalizedStringResource? = nil) -> BookmarkError? {
         guard let reason = reason ?? unusableFileReason else { return nil }
         unusableFileReason = reason
         let kept = fileURL.appendingPathExtension("corrupt-\(UUID().uuidString)")

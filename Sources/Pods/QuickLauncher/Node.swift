@@ -7,7 +7,7 @@ public final class CommandHistoryStore: CommandHistoryStoring, @unchecked Sendab
     private let capacity: Int
     private let lock = NSLock()
     private var ids: [String] = []
-    private var unusableFileReason: String?
+    private var unusableFileReason: LocalizedStringResource?
     private var problem: LauncherError?
 
     public init(directory: URL, capacity: Int = 32) {
@@ -50,7 +50,7 @@ public final class CommandHistoryStore: CommandHistoryStoring, @unchecked Sendab
         } catch CocoaError.fileReadNoSuchFile {
             return
         } catch {
-            setAside(because: error.localizedDescription)
+            setAside(because: "\(error.localizedDescription)")
             return
         }
         do {
@@ -63,7 +63,7 @@ public final class CommandHistoryStore: CommandHistoryStoring, @unchecked Sendab
     /// Moves a file that cannot be loaded out of the way, so no later write replaces it.
     /// While it stays in place, nothing may be written: the next write retries.
     @discardableResult
-    private func setAside(because reason: String? = nil) -> LauncherError? {
+    private func setAside(because reason: LocalizedStringResource? = nil) -> LauncherError? {
         guard let reason = reason ?? unusableFileReason else { return nil }
         unusableFileReason = reason
         let kept = fileURL.appendingPathExtension("corrupt-\(UUID().uuidString)")

@@ -5,14 +5,20 @@ import NSpaceContracts
 // the list of passwords to try on encrypted archives. It lives in the Keychain and nowhere else: one item holding the whole
 // list, so that one approval covers it. Nothing here writes a password to a file or a log, and a saved password prints as its label.
 
-public struct PasswordListError: ClassifiedError {
+public struct PasswordListError: ClassifiedError, LocalizedError {
     public let errorClass: ErrorClass
     public let localizedDescription: String
+    /// The same message in English, whatever the app's language: for logs
+    public let technicalDescription: String
+    public var errorDescription: String? { localizedDescription }
     public let path: String? = nil
 
-    init(_ cls: ErrorClass, _ message: String) {
+    init(_ cls: ErrorClass, _ message: LocalizedStringResource) {
         self.errorClass = cls
-        self.localizedDescription = message
+        var english = message
+        english.locale = Locale(identifier: "en")
+        self.localizedDescription = String(localized: message)
+        self.technicalDescription = String(localized: english)
     }
 }
 
