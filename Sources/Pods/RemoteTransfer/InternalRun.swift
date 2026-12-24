@@ -55,27 +55,74 @@ actor TransferRun {
 
     func run() async -> RemoteTransferReceipt {
         reportTotals()
-        // An item is finished before the next, so that stopping a move leaves whole items on one side or the other
-        for index in plan.items.indices { await transfer(index) }
+        var next = 0
+        while next < plan.items.count {
+            let group = groupStarting(at: next)
+            next = group.upperBound
+            await transfer(group)
+        }
         for index in plan.items.indices { summarize(index) }
         return receipt
     }
 
     // MARK: Order of work
 
-    private func transfer(_ index: Int) async {
-        guard case .transfer = plan.items[index].way else { return }
+    private func isSmallFile(_ item: PlannedItem) -> Bool {
+        guard case .transfer = item.way, item.steps.count == 1 else { return false }
+        return isSmall(item.steps[0].entry)
+    }
+
+    private func isSmall(_ entry: FileEntry) -> Bool {
+        entry.kind == .file && (entry.size.map { $0 <= node.limits.chunkSize } ?? false)
+    }
+
+    /// Small files chosen side by side go together. Any other item is finished before the next, so that stopping a move
+    /// leaves whole items on one side or the other.
+    private func groupStarting(at first: Int) -> Range<Int> {
+        var end = first + 1
+        guard isSmallFile(plan.items[first]) else { return first..<end }
+        let connection = plan.items[first].source.remote?.connection
+        while end < plan.items.count, end - first < 64, isSmallFile(plan.items[end]),
+              plan.items[end].source.remote?.connection == connection { end += 1 }
+        return first..<end
+    }
+
+    private func transfer(_ group: Range<Int>) async {
+        for index in group {
+            if case .serverMove = plan.items[index].way { await moveWhole(index) }
+        }
+        let items = group.filter { if case .transfer = plan.items[$0].way { true } else { false } }
         func steps(_ matches: (FileEntry) -> Bool) -> [StepID] {
-            plan.items[index].steps.indices.filter {
-                !plan.items[index].steps[$0].isDropped && matches(plan.items[index].steps[$0].entry)
-            }.map { StepID(item: index, step: $0) }
+            items.flatMap { item in
+                plan.items[item].steps.indices.filter {
+                    !plan.items[item].steps[$0].isDropped && matches(plan.items[item].steps[$0].entry)
+                }.map { StepID(item: item, step: $0) }
+            }
         }
 
         for id in steps({ $0.kind == .folder }) { await makeFolder(id) }
-        for id in steps({ $0.kind == .file }) { await sendFile(id) }
+        await together(steps(isSmall)) { await self.sendFile($0) }
+        for id in steps({ $0.kind == .file && !self.isSmall($0) }) { await sendFile(id) }
         // Links come last: nothing is ever written through a link that this transfer made
         for id in steps({ if case .symlink = $0.kind { true } else { false } }) { await makeLink(id) }
-        if isMove { await removeOriginals(index) }
+        if isMove { for index in items { await removeOriginals(index) } }
+    }
+
+    /// Runs small jobs side by side, within what both servers find useful
+    private func together(_ ids: [StepID], _ job: @escaping @Sendable (StepID) async -> Void) async {
+        guard let first = ids.first, let origin = plan.items[first.item].origin else { return }
+        let requests = min(origin.capabilities.maxConcurrentRequests, target.capabilities.maxConcurrentRequests)
+        // On one server a file that is read and written at once takes two
+        let isOneServer = origin.location.isSameFileSystem(as: target.location)
+        let width = max(1, min(8, isOneServer ? requests / 2 : requests))
+        await withTaskGroup(of: Void.self) { group in
+            var rest = ids[...]
+            for id in rest.prefix(width) { group.addTask { await job(id) } }
+            rest = rest.dropFirst(width)
+            while await group.next() != nil {
+                if let id = rest.popFirst() { group.addTask { await job(id) } }
+            }
+        }
     }
 
     // MARK: Steps
@@ -86,7 +133,7 @@ actor TransferRun {
     }
 
     /// Makes a new item, under the next free name when the planned one was taken since
-    private func placing(_ id: StepID, _ make: (FileLocation, WriteDisposition) async throws(ChangeFailure) -> FileEntry)
+    private func placing(_ id: StepID, isNew: Bool = true, _ make: (FileLocation, WriteDisposition) async throws(ChangeFailure) -> FileEntry)
         async throws(ChangeFailure) -> FileEntry? {
         let step = plan.items[id.item].steps[id.step]
         guard goesOn, let folder = folder(for: id) else { return nil }
@@ -110,7 +157,7 @@ actor TransferRun {
             for _ in 0..<100 {
                 do {
                     let made = try await make(folder.child(name), .createNew)
-                    receipt.created.append(made)
+                    if isNew { receipt.created.append(made) }
                     return made
                 } catch {
                     guard orNumbered, error.error?.code == .alreadyExists, !error.isUnconfirmed else { throw error }
@@ -123,7 +170,7 @@ actor TransferRun {
         }
     }
 
-    private var targetSide: ServerSide { ServerSide(provider: target.provider) }
+    private var targetSide: ServerSide { ServerSide(provider: target.provider, chunk: node.limits.chunkSize) }
 
     private func makeFolder(_ id: StepID) async {
         let entry = plan.items[id.item].steps[id.step].entry
@@ -153,11 +200,57 @@ actor TransferRun {
     private func sendFile(_ id: StepID) async {
         guard let origin = plan.items[id.item].origin else { return }
         let entry = plan.items[id.item].steps[id.step].entry
+        let isOneServer = origin.location.isSameFileSystem(as: target.location)
         do {
+            if isOneServer, isMove, origin.supports(.serverMove), target.supports(.serverMove),
+               try await moveFile(id, entry) { return }
+            if isOneServer, origin.supports(.serverCopy), target.supports(.serverCopy),
+               try await copyFile(id, entry) { return }
             try await streamFile(id, entry, from: origin)
         } catch {
             inFlight[id] = nil
             note(error, id)
+        }
+    }
+
+    /// false: this server cannot move that file, for example to another share
+    private func moveFile(_ id: StepID, _ entry: FileEntry) async throws(ChangeFailure) -> Bool {
+        let side = targetSide
+        do throws(ChangeFailure) {
+            guard let made = try await placing(id, isNew: false, { (location, disposition) throws(ChangeFailure) in
+                try await side.move(entry, to: location, disposition: disposition)
+            }) else { return true }
+            receipt.moved.append(.init(from: entry.location, to: made))
+            progress[id.item].isGone[id.step] = true
+            finish(id, made: made, copied: entry, bytes: entry.size ?? 0)
+            return true
+        } catch {
+            guard error.error?.code == .unsupported else { throw error }
+            return false
+        }
+    }
+
+    /// false: this server cannot copy that file, for example because of its size
+    private func copyFile(_ id: StepID, _ entry: FileEntry) async throws(ChangeFailure) -> Bool {
+        let side = targetSide
+        var original = entry
+        if isMove {
+            // Taken before the copy: a change made during it is then noticed by the delete
+            do { original = try await target.provider.stat(entry.location) } catch { throw ChangeFailure(error) }
+        }
+        let copied = original
+        do throws(ChangeFailure) {
+            guard let made = try await placing(id, { (location, disposition) throws(ChangeFailure) in
+                try await side.copy(copied, to: location, disposition: disposition)
+            }) else { return true }
+            if isMove, let size = copied.size, let there = made.size, size != there {
+                throw ChangeFailure(FileSystemError(.changed, at: entry.location))
+            }
+            finish(id, made: made, copied: copied, bytes: made.size ?? copied.size ?? 0)
+            return true
+        } catch {
+            guard error.error?.code == .unsupported else { throw error }
+            return false
         }
     }
 
@@ -179,14 +272,41 @@ actor TransferRun {
 
     // MARK: Moves
 
+    private func moveWhole(_ index: Int) async {
+        let id = StepID(item: index, step: 0)
+        let entry = plan.items[index].steps[0].entry
+        let side = targetSide
+        do throws(ChangeFailure) {
+            guard let made = try await placing(id, isNew: false, { (location, disposition) throws(ChangeFailure) in
+                try await side.move(entry, to: location, disposition: disposition)
+            }) else { return }
+            receipt.moved.append(.init(from: entry.location, to: made))
+            progress[index].isGone[0] = true
+            finish(id, made: made, copied: entry, bytes: entry.size ?? 0)
+        } catch {
+            guard error.error?.code == .unsupported else { return note(error, id) }
+            // Between two shares of one server. It has to be copied after all.
+            do {
+                var item = plan.items[index]
+                var planner = planner
+                try await planner.expand(&item, target: target)
+                planner.refuseNames(&item, target: target)
+                item.way = .transfer
+                plan.items[index] = item
+                progress[index] = Progress(steps: item.steps.count)
+                reportTotals()
+            } catch { note(ChangeFailure(error), id) }
+        }
+    }
+
     /// Last part of a move. Nothing goes unless everything in the item was copied.
     private func removeOriginals(_ index: Int) async {
         let item = plan.items[index]
         guard goesOn, !item.isIncomplete, let origin = item.origin,
               progress[index].targets.allSatisfy({ $0 != nil }) else { return }
-        let side = ServerSide(provider: origin.provider)
+        let side = ServerSide(provider: origin.provider, chunk: node.limits.chunkSize)
         let originals = item.steps.indices.filter { item.steps[$0].entry.kind != .folder && !progress[index].isGone[$0] }
-        for step in originals { await removeOriginal(StepID(item: index, step: step), side) }
+        await together(originals.map { StepID(item: index, step: $0) }) { await self.removeOriginal($0, side) }
         for step in item.steps.indices.reversed() where item.steps[step].entry.kind == .folder {
             let holdsSomething = item.steps.indices.contains { item.steps[$0].parent == step && !progress[index].isGone[$0] }
             guard goesOn, !holdsSomething else { continue }
@@ -264,7 +384,7 @@ actor TransferRun {
         for item in plan.items {
             if case .none = item.way { continue }
             for step in item.steps where !step.isDropped {
-                if step.entry.kind == .folder { continue }
+                if case .transfer = item.way, step.entry.kind == .folder { continue }
                 files += 1
                 bytes = adding(bytes, step.entry.size)
             }

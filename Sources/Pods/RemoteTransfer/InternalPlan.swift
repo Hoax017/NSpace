@@ -53,6 +53,8 @@ struct Step: Sendable {
 struct PlannedItem: Sendable {
     enum Way: Sendable {
         case transfer
+        /// The server moves it whole, contents unseen
+        case serverMove
         case none(RemoteTransferReceipt.Outcome)
     }
 
@@ -237,7 +239,7 @@ struct Planner: Sendable {
                     plan.items[index].steps[0].placement = .new(orNumbered: true)
                 } else if entry.location.itemName == step.name {
                     plan.items[index].way = .none(.skipped)
-                } else {
+                } else if !target.supports(.serverMove) {
                     // Only the letter case changes, and a copy would land on the original
                     plan.items[index].way = .none(.notTransferred)
                     plan.items[index].fail(.fileSystem(FileSystemError(.unsupported, at: entry.location)))
@@ -262,6 +264,7 @@ struct Planner: Sendable {
             }
         }
 
+        for index in plan.items.indices { chooseWay(&plan.items[index], target: target) }
     }
 
     private func apply(_ decision: ConflictDecision, to question: RemoteTransferQuestion, matches: [FileEntry],
@@ -318,6 +321,14 @@ struct Planner: Sendable {
         // Two protocols on one disk give different versions, but the same date
         guard let date = source.modified, let other = existing.modified else { return true }
         return abs(date.timeIntervalSince(other)) < 2
+    }
+
+    private func chooseWay(_ item: inout PlannedItem, target: Place) {
+        guard case .transfer = item.way, let origin = item.origin, request.mode == .move,
+              origin.location.isSameFileSystem(as: target.location),
+              origin.supports(.serverMove), target.supports(.serverMove) else { return }
+        if case .merge = item.steps[0].placement { return }
+        item.way = .serverMove
     }
 
     // MARK: Inside folders
@@ -432,6 +443,14 @@ struct Planner: Sendable {
         default:
             item.drop(step, .nameRefused)
         }
+    }
+
+    /// For an item found too late to ask: refused names are reported instead
+    func refuseNames(_ item: inout PlannedItem, target: Place) {
+        for step in item.steps.indices where item.steps[step].refused != nil && !item.steps[step].isDropped {
+            item.drop(step, .nameRefused)
+        }
+        dropOrphans(&item)
     }
 
     private func dropOrphans(_ item: inout PlannedItem) {

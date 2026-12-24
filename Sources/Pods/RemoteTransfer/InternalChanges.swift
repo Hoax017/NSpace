@@ -187,6 +187,45 @@ struct FileStream: Sendable {
 /// Changes that stay on one server
 struct ServerSide: Sendable {
     let provider: any FileSystemProvider
+    let chunk: Int
+
+    func move(_ item: FileEntry, to destination: FileLocation, disposition: WriteDisposition) async throws(ChangeFailure) -> FileEntry {
+        do {
+            return try await provider.move(item.location, to: destination, disposition: disposition)
+        } catch {
+            guard mayHaveHappened(error) else { throw ChangeFailure(error) }
+            let unconfirmed = ChangeFailure(error, isUnconfirmed: true)
+            let before: FileEntry?, after: FileEntry?
+            do {
+                before = try await look(at: item.location, on: provider)
+                after = try await look(at: destination, on: provider)
+            } catch { throw unconfirmed }
+            // After a change of letter case only, the old name still finds the item, under its new name
+            if let before, before.location == item.location { throw ChangeFailure(withoutEffect(error)) }
+            guard let after, after.kind == item.kind, after.size == item.size else { throw unconfirmed }
+            return after
+        }
+    }
+
+    func copy(_ file: FileEntry, to destination: FileLocation, disposition: WriteDisposition) async throws(ChangeFailure) -> FileEntry {
+        do {
+            return try await provider.copy(file.location, to: destination, disposition: disposition)
+        } catch {
+            guard mayHaveHappened(error) else { throw ChangeFailure(error) }
+            let unconfirmed = ChangeFailure(error, isUnconfirmed: true)
+            let found: FileEntry?
+            do { found = try await look(at: destination, on: provider) } catch { throw unconfirmed }
+            guard let found else { throw ChangeFailure(withoutEffect(error)) }
+            guard !(error is CancellationError), found.kind == .file, found.size == file.size else { throw unconfirmed }
+            do {
+                let original = try await digest(of: file.location, on: provider, chunk: chunk)
+                guard try await digest(of: found.location, on: provider, chunk: chunk) == original else { throw unconfirmed }
+            } catch {
+                throw unconfirmed
+            }
+            return found
+        }
+    }
 
     func createFolder(_ folder: FileLocation) async throws(ChangeFailure) -> FileEntry {
         do {

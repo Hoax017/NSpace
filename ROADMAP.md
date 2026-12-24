@@ -298,7 +298,7 @@ Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L
 - [ ] **V2** (L) Move local file access behind the contract, with no behaviour change
 - [ ] **V3** (L) Streaming transfers between any two providers
   - [x] V3a: pod `RemoteTransfer`, one file at a time, and moves that keep the original until its copy is confirmed. Tested against the in-memory servers only
-  - [ ] V3b: moves and copies done by the server itself, small files side by side
+  - [x] V3b: moves and copies done by the server itself, small files side by side
   - [ ] V3c: wiring in the app. Waits for V2f
 - [ ] **V4** (M) Keychain credential store and connection manager UI
 - [ ] **V5** (M) Remote listing cache, offline state and reconnect

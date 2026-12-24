@@ -8,6 +8,7 @@ import NSpaceContracts
 // - A file shows under its final name only once it is complete. That is the provider's staging, checked here.
 // - A move deletes an original only after its copy is confirmed, only if it is still the version that was copied,
 //   and only once everything in the same source was copied.
+//   A file the server moves by itself changes place in one step, so it does not wait for the others.
 // - Nothing is replaced unless the user chose Replace, or Merge for a file of exactly the same name.
 // - A change whose answer was lost is looked at, never repeated.
 
@@ -136,7 +137,7 @@ public struct RemoteTransferReceipt: Sendable {
     public internal(set) var items: [Item] = []
     /// New items made at the target, parents first, with the version the transfer left. Undoing a copy removes only these.
     public internal(set) var created: [FileEntry] = []
-    /// Files whose original is gone, so this is where they are now: undo moves them back and never deletes them
+    /// Items whose original is gone, so this is where they are now: undo moves them back and never deletes them
     public internal(set) var moved: [Moved] = []
     /// Files that took the place of another one. This cannot be undone.
     public internal(set) var replaced: [FileEntry] = []
