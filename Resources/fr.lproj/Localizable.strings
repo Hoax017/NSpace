@@ -1401,7 +1401,7 @@
 "remote.error.authenticationRequired" = "Le serveur demande de vous identifier.";
 "remote.error.changed" = "L’élément a changé entre-temps sur le serveur.";
 "remote.error.cursorExpired" = "La liste a changé pendant sa lecture. Réessayez.";
-"remote.error.detail" = "Réponse du serveur : %@";
+"remote.error.detail" = "Détails : %@";
 "remote.error.effectUnknown" = "NSpace ne sait pas si la modification a été faite.";
 "remote.error.fileTooLarge" = "Le fichier est trop volumineux pour ce serveur.";
 "remote.error.folderNotEmpty" = "Le dossier n’est pas vide.";
@@ -1423,7 +1423,6 @@
 "The answer of the server does not follow the SFTP protocol." = "La réponse du serveur ne respecte pas le protocole SFTP.";
 "The key of this server is not the one in your known_hosts file. Someone may be in between, or the server was set up again." = "La clé de ce serveur n’est pas celle de votre fichier known_hosts. Quelqu’un s’est peut-être interposé, ou le serveur a été réinstallé.";
 "The key of this server was revoked." = "La clé de ce serveur a été révoquée.";
-"The server also asks for “%@”, which NSpace cannot answer yet." = "Le serveur demande aussi « %@ », à quoi NSpace ne sait pas encore répondre.";
 "The server sent text where SFTP should begin. A startup file there, such as .bashrc, may print something." = "Le serveur a envoyé du texte là où SFTP devait commencer. Un fichier de démarrage, comme .bashrc, affiche peut-être quelque chose.";
 "The server wants the password to be changed first." = "Le serveur demande d’abord de changer le mot de passe.";
 "This folder holds too many items to be listed." = "Ce dossier contient trop d’éléments pour être affiché.";

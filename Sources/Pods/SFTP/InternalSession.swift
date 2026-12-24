@@ -71,7 +71,7 @@ final class Session: @unchecked Sendable {
         let errors = Duplex(child.errors, on: queue, received: { [weak self] in self?.dialog?.receive($0) }, ended: {})
         self.errors = errors
         dialog = SSHDialog(context, pid: child.pid, reply: { [weak self] in self?.reply($0) },
-                           ask: { [weak self] in self?.ask($0, rejected: $1, context) },
+                           ask: { [weak self] in self?.ask($0, rejected: $1, prompt: $2, context) },
                            refuse: { [weak self] in self?.finish($0) })
         channel = Duplex(child.channel, on: queue, received: { [weak self] in self?.receive($0) },
                          ended: { [weak self] in self?.windDown() })
@@ -99,12 +99,12 @@ final class Session: @unchecked Sendable {
 
     private func reply(_ line: String) { errors?.write(Data("\(line)\n".utf8)) }
 
-    private func ask(_ kind: CredentialKind, rejected: Bool, _ context: SSHContext?) {
+    private func ask(_ kind: CredentialKind, rejected: Bool, prompt: ServerPrompt?, _ context: SSHContext?) {
         guard let context else { return reply("-") }
         openQuestions += 1
         questions.append(Task { [weak self] in
             let result: Result<Secret?, any Error>
-            do { result = .success(try await context.secret(kind, rejected)) } catch { result = .failure(error) }
+            do { result = .success(try await context.secret(kind, rejected, prompt)) } catch { result = .failure(error) }
             self?.answered(result)
         })
     }

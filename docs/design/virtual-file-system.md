@@ -244,7 +244,7 @@ Pod `SFTP`. It speaks SFTP version 3 itself over the standard input and output o
 | A named socket or FIFO for the script | any process of the user could connect and ask |
 | A file, removed after use | it stays when NSpace is killed |
 
-Messages of ssh come on the same socket, so a random word per connection marks the questions of the script. Only the ssh of this connection gets the secret, which its process id tells: the one for a jump host is refused. A passphrase goes only to the connection's own key. A server that asks for something other than a password, such as a one-time code, is reported as `.authenticationRequired` with the question as `detail`.
+Messages of ssh come on the same socket, so a random word per connection marks the questions of the script. Only the ssh of this connection gets the secret, which its process id tells: the one for a jump host is refused. A passphrase goes only to the connection's own key. A server that asks for something other than a password, such as a one-time code, gets a dialog with its own words, cleaned and marked as a quotation. The answer is a `.oneTimeCode`, which is never kept. A password or passphrase that was typed and not saved stays in memory until the connection is closed, so a reconnect does not ask again.
 
 **Host keys.** known_hosts decides first. ssh runs with strict checking and reports the key it saw. Three outcomes:
 
@@ -252,7 +252,11 @@ Messages of ssh come on the same socket, so a random word per connection marks t
 |---|---|
 | In known_hosts | goes on without a question |
 | Known to neither | ssh stops before any secret is sent. `ServerTrust` is asked. On yes, ssh starts again and `KnownHostsCommand` gives it this one key |
-| Differs from known_hosts, or revoked | `.untrustedServer` with a `detail`. `ServerTrust` is not asked, since a yes there must not outvote known_hosts |
+| Differs from known_hosts, or revoked | `.untrustedServer` with a `detail`. `ServerTrust` is not asked, since a yes there must not outvote known_hosts. For a key that differs it is told the new fingerprint, and the file, line, key type and host name of the old one, which a dialog shows without offering to change the file |
+
+ssh asks a server for the key types NSpace has on record first, so that a server which gained another type does not look changed. The identity of the connection's own server carries the host and port of the profile, not what `~/.ssh/config` makes of them, so that its settings find it again. A jump host keeps the name ssh gives.
+
+Known gap: when known_hosts has only another key type for the server, ssh calls the server unknown, and so does the question.
 
 So a server that only NSpace knows costs a second start of ssh, once for each provider object. Rejected: writing accepted keys to `~/.ssh/known_hosts`, and answering ssh's yes or no question, which would make ssh write there.
 

@@ -1401,7 +1401,7 @@
 "remote.error.authenticationRequired" = "The server asks you to sign in.";
 "remote.error.changed" = "The item changed on the server in the meantime.";
 "remote.error.cursorExpired" = "The list changed while NSpace read it. Try again.";
-"remote.error.detail" = "The server said: %@";
+"remote.error.detail" = "Details: %@";
 "remote.error.effectUnknown" = "NSpace does not know whether the change was made.";
 "remote.error.fileTooLarge" = "The file is too large for this server.";
 "remote.error.folderNotEmpty" = "The folder is not empty.";
@@ -1423,7 +1423,6 @@
 "The answer of the server does not follow the SFTP protocol." = "The answer of the server does not follow the SFTP protocol.";
 "The key of this server is not the one in your known_hosts file. Someone may be in between, or the server was set up again." = "The key of this server is not the one in your known_hosts file. Someone may be in between, or the server was set up again.";
 "The key of this server was revoked." = "The key of this server was revoked.";
-"The server also asks for “%@”, which NSpace cannot answer yet." = "The server also asks for “%@”, which NSpace cannot answer yet.";
 "The server sent text where SFTP should begin. A startup file there, such as .bashrc, may print something." = "The server sent text where SFTP should begin. A startup file there, such as .bashrc, may print something.";
 "The server wants the password to be changed first." = "The server wants the password to be changed first.";
 "This folder holds too many items to be listed." = "This folder holds too many items to be listed.";

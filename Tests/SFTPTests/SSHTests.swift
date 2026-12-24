@@ -51,7 +51,7 @@ private func arguments(_ profile: ConnectionProfile) throws -> [String] {
     }
 
     @Test func theFilesArePrivateHoldNoSecretAndGo() throws {
-        let launch = try SSHCommand.launch(profile(), tool: SSHTool(), approved: [:]) { _, _ in nil }
+        let launch = try SSHCommand.launch(profile(), tool: SSHTool(), approved: [:]) { _, _, _ in nil }
         let folder = try #require(launch.ssh?.folder)
         defer { FaultFixture.remove(folder) }
         var info = stat()
@@ -71,12 +71,12 @@ private func arguments(_ profile: ConnectionProfile) throws -> [String] {
 
     private static func context(_ authentication: SSHContext.Authentication?, approved: [String: HostKey] = [:]) -> SSHContext {
         SSHContext(folder: URL(fileURLWithPath: "/nonexistent"), mark: "MARK", approved: approved, authentication: authentication,
-                   identityPath: "/k/id", secret: { _, _ in nil })
+                   identityPath: "/k/id", secret: { _, _, _ in nil })
     }
 
     private static func dialog(_ context: SSHContext) -> (SSHDialog, Log) {
         let log = Log()
-        return (SSHDialog(context, pid: 7, reply: { log.replies.append($0) }, ask: { log.asked.append("\($0) \($1)") },
+        return (SSHDialog(context, pid: 7, reply: { log.replies.append($0) }, ask: { log.asked.append("\($0) \($1)" + ($2.map { " " + $0.text } ?? "")) },
                           refuse: { log.refused.append($0) }), log)
     }
 
@@ -112,7 +112,7 @@ private func arguments(_ profile: ConnectionProfile) throws -> [String] {
         #expect(request("Enter passphrase for key '/k/id': ", .password) == .skip)
         #expect(request("ann@server's password: ", .agent) == .skip)
         #expect(request("Enter PIN for 'token': ", .password) == .skip)
-        guard case .refuse = request("(ann@server) Verification code: ", .password) else { Issue.record("a code is not a password"); return }
+        #expect(request("(ann@server) Verification code: ", .password) == ServerPrompt("Verification code:").map(SSHDialog.Request.code))
         guard case .refuse = request("(ann@server) New password: ", .password) else { Issue.record("a new password"); return }
     }
 
@@ -133,7 +133,7 @@ private func arguments(_ profile: ConnectionProfile) throws -> [String] {
 
     @Test func theLastWordsOfSSHBecomeAnError() throws {
         let key = try #require(HostKey(host: "h", type: "ssh-ed25519", base64: Self.key))
-        func code(_ text: String) -> FileSystemError.Code? { (SSHDialog.reason(text, lastKey: key) as? FileSystemError)?.code }
+        func code(_ text: String) -> FileSystemError.Code? { (SSHDialog.reason(text, lastKey: SeenKey(key: key, isOwn: true)) as? FileSystemError)?.code }
         #expect(code("ann@h: Permission denied (publickey,password).") == .authenticationFailed)
         #expect(code("ssh: Could not resolve hostname h: nodename nor servname provided, or not known") == .offline)
         #expect(code("ssh: connect to host h port 22: Connection refused") == .offline)
@@ -142,9 +142,42 @@ private func arguments(_ profile: ConnectionProfile) throws -> [String] {
         #expect(code("subsystem request failed on channel 0") == .unsupported)
         #expect(code("/c line 1: Bad configuration option: x") == .serverFailure)
         let unknown = "No ED25519 host key is known for h and you have requested strict checking.\nHost key verification failed."
-        #expect((SSHDialog.reason(unknown, lastKey: key) as? UnknownHostKey)?.key == key)
+        #expect((SSHDialog.reason(unknown, lastKey: SeenKey(key: key, isOwn: true)) as? UnknownHostKey)?.seen.key == key)
         // A changed key never leads to a question, whatever else was said
-        #expect(code("@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\n" + unknown) == .untrustedServer)
+        let changed = "@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nOffending RSA key in /Users/a b/.ssh/known_hosts:12\nHost key for [h]:2222 has changed and you have requested strict checking.\n"
+        let found = try #require(SSHDialog.reason(changed + unknown, lastKey: SeenKey(key: key, isOwn: true)) as? ChangedHostKey)
+        #expect(found.host == "[h]:2222")
+        #expect(found.records == [.init(type: "RSA", file: "/Users/a b/.ssh/known_hosts", line: 12)])
+        #expect((SSHDialog.reason(changed, lastKey: nil) as? FileSystemError)?.code == .untrustedServer)
+    }
+
+    @Test func aCodeIsAskedWithTheServersWordsAndCountsAsWrongWhenAskedAgain() {
+        let (dialog, log) = Self.dialog(Self.context(.password))
+        dialog.receive(Self.ask("(ann@server) Verification\ncode: "))
+        dialog.receive(Self.ask("(ann@server) Verification\ncode: "))
+        dialog.receive(Self.ask("(ann@server) Token: "))
+        #expect(log.asked == ["oneTimeCode false Verification code:", "oneTimeCode true Verification code:", "oneTimeCode false Token:"])
+        dialog.receive(Self.ask("(ann@server) Token: "))
+        #expect(log.refused.map(\.code) == [.authenticationFailed])
+    }
+
+    @Test func theConnectionsOwnServerGoesByItsNameThere() throws {
+        let key = try #require(HostKey(host: "[10.0.0.1]:2222", type: "ssh-ed25519", base64: Self.key))
+        #expect(key.identity(of: ("work", 22)).host == "work" && key.identity(of: ("work", 22)).port == 22)
+        #expect(key.identity(of: nil).host == "10.0.0.1" && key.identity(of: nil).port == 2222)
+        let log = Log()
+        let dialog = SSHDialog(Self.context(nil), pid: 7, reply: { log.replies.append($0) }, ask: { _, _, _ in }, refuse: { _ in })
+        let unknown = "No ED25519 host key is known for h and you have requested strict checking.\n"
+        for (pid, isOwn) in [(7, true), (8, false)] {
+            dialog.receive(Data("MARK key \(pid) HOSTNAME h ssh-ed25519 \(Self.key)\n\(unknown)".utf8))
+            #expect((dialog.reason() as? UnknownHostKey)?.seen.isOwn == isOwn)
+        }
+    }
+
+    @Test func theTypesOnRecordAreAskedForFirst() {
+        #expect(SSHCommand.preferredKeys([]).isEmpty)
+        #expect(SSHCommand.preferredKeys(["-oProxyCommand=x", "new-type"]).isEmpty, "only names ssh knows")
+        #expect(SSHCommand.preferredKeys(["ssh-rsa", "ssh-ed25519"]) == ["-o", "HostKeyAlgorithms=^rsa-sha2-512,rsa-sha2-256,ssh-ed25519"])
     }
 }
 
@@ -319,6 +352,11 @@ private func withPrivateServer(_ body: (PrivateServer) async throws -> Void) asy
             #expect(error?.code == .untrustedServer)
             #expect(error?.detail?.contains("known_hosts") == true)
             #expect(await trust.asked.isEmpty)
+            let conflict = try #require(await trust.conflicts.first)
+            #expect(conflict.records == [.init(type: "ED25519", file: known.path, line: 1)])
+            #expect(conflict.recordedHost == "[127.0.0.1]:\(server.port)")
+            let shown = try #require(Data(base64Encoded: String(try server.hostKeyLine().split(whereSeparator: \.isWhitespace)[2])))
+            #expect(conflict.identity.sha256 == Data(SHA256.hash(data: shown)), "the key it shows now")
             #expect(await credentials.asked.isEmpty)
         }
     }
@@ -356,6 +394,16 @@ private func withPrivateServer(_ body: (PrivateServer) async throws -> Void) asy
             let pid = try #require(session.processID)
             await files.disconnect()
             #expect(await eventually { killpg(pid, 0) != 0 }, "the ssh to the jump host ends as well")
+        }
+    }
+
+    /// ssh takes our preference, with a type the server has and with one it does not have
+    @Test(arguments: [["ssh-ed25519"], ["ssh-rsa"]]) func aServerIsReachedWithTheTypesOnRecord(_ types: [String]) async throws {
+        try await withPrivateServer { server in
+            let trust = Trust(true, types: types), files = server.files(Credentials(Self.passphrase), trust)
+            _ = try await files.stat(files.root)
+            #expect(await trust.asked.map(\.label) == ["ssh-ed25519"])
+            await files.disconnect()
         }
     }
 

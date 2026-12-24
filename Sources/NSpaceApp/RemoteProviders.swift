@@ -1,5 +1,6 @@
 import Connections
 import NSpaceContracts
+import SFTP
 
 /// Which file system opens which kind of connection. A protocol adds its line to `app` and nothing else in the app changes:
 /// Connect, the sidebar, the address field and saved tabs follow. A kind without a line stays disabled, and says why.
@@ -9,7 +10,7 @@ struct RemoteProviders: Sendable {
     typealias Make = @Sendable (ConnectionProfile, any CredentialSource, any ServerTrust) throws -> any FileSystemProvider
 
     static let app = RemoteProviders([
-        // One line per protocol: (.sftp, { SFTPFiles(profile: $0, credentials: $1, trust: $2) }),
+        (.sftp, { SFTPFileSystem(profile: $0, credentials: $1, trust: $2) }),
     ])
 
     private let makers: [ConnectionKind: Make]

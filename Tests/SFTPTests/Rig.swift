@@ -13,11 +13,13 @@ let serverPath = "/usr/libexec/sftp-server"
 actor Credentials: CredentialSource {
     private var answers: [Secret?]
     private(set) var asked: [(kind: CredentialKind, rejected: Bool)] = []
+    private(set) var prompts: [String] = []
 
     init(_ answers: Secret?...) { self.answers = answers }
 
     func secret(_ kind: CredentialKind, for connection: ConnectionID, rejected: Bool, prompt: ServerPrompt?) async throws -> Secret? {
         asked.append((kind, rejected))
+        if let prompt { prompts.append(prompt.text) }
         return answers.isEmpty ? nil : answers.removeFirst()
     }
 
@@ -26,9 +28,17 @@ actor Credentials: CredentialSource {
 
 actor Trust: ServerTrust {
     private let answer: Bool
+    private let types: [String]
     private(set) var asked: [ServerIdentity] = []
+    private(set) var conflicts: [HostKeyConflict] = []
 
-    init(_ answer: Bool) { self.answer = answer }
+    init(_ answer: Bool, types: [String] = []) {
+        self.answer = answer
+        self.types = types
+    }
+
+    func hostKeyTypes(host: String, port: Int) async -> [String] { types }
+    func report(_ conflict: HostKeyConflict, for connection: ConnectionID) async { conflicts.append(conflict) }
 
     func isTrusted(_ identity: ServerIdentity, for connection: ConnectionID) async -> Bool {
         asked.append(identity)
