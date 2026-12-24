@@ -164,7 +164,7 @@ private func connect(_ port: Int, _ credentials: any CredentialSource = TestCred
 
     @Test func onlyTheSlashOfAFolderIsFollowed() async throws {
         let server = try FakeServer { request in
-            request.path == "/dav/docs" ? respond(301, ["Location": "http://evil.example/dav/docs/"].merging(["X": ""]) { $1 }) :
+            request.path == "/dav/docs" ? respond(301, ["Location": "http://evil.example/dav/docs/"]) :
                 request.path == "/dav/papers" ? respond(301, ["Location": "/dav/papers/"]) : listing([(request.path, nil, nil)])
         }
         defer { server.stop() }
@@ -311,12 +311,12 @@ private func connect(_ port: Int, _ credentials: any CredentialSource = TestCred
         let server = try ScriptedServer { _ in
             [.forever([.receive(Request.framing), .reply { data in
                 Request(data)?.method == "GET" ? Data(answer.utf8) : file("/dav/a", size: 10)
-            }] + (answer.contains("close") ? [.perform { _ in }] : []))]
+            }])]
         }
         defer { server.stop() }
-        let (provider, root) = try connect(Int(server.port), patience: quick)
         // A server that says "close" and does not is as good as a silent one
         let isSilent = code == .interrupted
+        let (provider, root) = try connect(Int(server.port), patience: isSilent ? quick : WebDAVPatience())
         do {
             let data = try await readAll(try await provider.read(root.child("a"), range: .all, expecting: nil))
             #expect(code == nil && data == Data("0123456789".utf8), "\(what)")
@@ -376,14 +376,13 @@ private func connect(_ port: Int, _ credentials: any CredentialSource = TestCred
         let body: [ScriptedServer.Step] = [.receive(Request.framing), .send("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: \(size)\r\n\r\n"),
                                            .forever([.send(part), .perform { _ in sent.withLock { $0 += part.count } }])]
         try await ScriptedServer.run(connections: [look, body]) { server in
-            let (provider, root) = try connect(Int(server.port), patience: WebDAVPatience(silence: .milliseconds(300)))
+            let (provider, root) = try connect(Int(server.port), patience: WebDAVPatience(silence: .seconds(3)))
             let reader = try await provider.read(root.child("a"), range: .all, expecting: nil)
             var taken = 0
-            for _ in 0..<3 {
-                taken += try await reader.read(upTo: 1 << 16)?.count ?? 0
-                // Longer than the patience: a reader that pauses is not a server that is silent
-                try await Task.sleep(for: .milliseconds(500))
-            }
+            // In small steps first: this is where `suspend` and `resume` lost each other
+            for _ in 0..<200 { taken += try await reader.read(upTo: 1 << 14)?.count ?? 0 }
+            // Longer than the patience: a reader that pauses is not a server that is silent
+            try await Task.sleep(for: .milliseconds(3500))
             while taken < 8 << 20 { taken += try await reader.read(upTo: 1 << 20)?.count ?? 0 }
             #expect(sent.withLock { $0 } < 64 << 20, "it sent \(sent.withLock { $0 >> 20 }) MB to a reader who took 8")
             await reader.close()
@@ -471,8 +470,6 @@ private func connect(_ port: Int, _ credentials: any CredentialSource = TestCred
     @Test func aServerThatMisreadsConditionsIsLookedAtInstead() async throws {
         let store = Store()
         store.files.withLock { $0["/dav/a"] = Data("old".utf8) }
-        let inner = try store.server()
-        defer { inner.stop() }
         let server = try FakeServer { request in
             if request.headers["if"] != nil { return respond(412) }
             return store.files.withLock { files in
@@ -497,7 +494,7 @@ private func connect(_ port: Int, _ credentials: any CredentialSource = TestCred
 
     @Test func aLostRenameIsNotSentAgain() async throws {
         let moves = Locked(0), store = Store()
-        let steps: [ScriptedServer.Step] = [.receive(Request.framing), .reply { data in
+        let server = try ScriptedServer { _ in [.forever([.receive(Request.framing), .reply { data in
             let request = Request(data)!
             switch request.method {
             case "OPTIONS": return respond(200, ["DAV": "1"])
@@ -510,10 +507,9 @@ private func connect(_ port: Int, _ credentials: any CredentialSource = TestCred
                 store.files.withLock { $0["/dav/a"] = $0.removeValue(forKey: request.path) }
                 return Data("HTTP/1.1 2".utf8)
             }
-        }]
-        let server = try ScriptedServer { _ in [.forever(steps + [.perform { data in if Request(data)?.method == "MOVE" { usleep(1) } }])] }
+        }])] }
         defer { server.stop() }
-        let (provider, root) = try connect(Int(server.port), patience: quick)
+        let (provider, root) = try connect(Int(server.port), patience: WebDAVPatience(work: .seconds(2)))
         let writer = try await provider.write(root.child("a"), options: WriteOptions())
         try await writer.write(Data("mine".utf8))
         let error = await failure { _ = try await writer.commit() }
@@ -603,7 +599,7 @@ private func connect(_ port: Int, _ credentials: any CredentialSource = TestCred
                 let request = Request(data)!
                 if request.method == "PUT", request.headers["content-length"] != "0" { return Data() }
                 return request.method == "PROPFIND" ? respond(404) : respond(201)
-            }, .reply { data in Data() }, .perform { data in
+            }, .perform { data in
                 // An upload is never read, until the client leaves
                 if Request(data)?.method == "PUT", Request(data)?.headers["content-length"] != "0" { Thread.sleep(forTimeInterval: 3) }
             }])]

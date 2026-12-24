@@ -243,7 +243,8 @@ final class Exchange: @unchecked Sendable {
     /// URLSession is done with it, which comes a little after an end from our side
     private var hasEnded = false
     private var changes = 0
-    private var lastSign = ContinuousClock.now
+    /// Of a clock that stops while the Mac sleeps, or every request would have timed out on waking
+    private var lastSign = SuspendingClock.now
     private var isHeld = false
     private var waiting: [UUID: CheckedContinuation<Void, Never>] = [:]
 
@@ -376,8 +377,8 @@ final class Exchange: @unchecked Sendable {
 
     /// Returns what `look` finds, as soon as it finds something. Ends the exchange when the task is cancelled, or after `limit`
     /// without a sign of life.
-    private func wait<T>(_ limit: Duration, until deadline: ContinuousClock.Instant? = nil, _ look: () throws -> T?) async throws -> T {
-        let start = ContinuousClock.now
+    private func wait<T>(_ limit: Duration, until deadline: SuspendingClock.Instant? = nil, _ look: () throws -> T?) async throws -> T {
+        let start = SuspendingClock.now
         while true {
             if Task.isCancelled {
                 stop()
@@ -394,7 +395,7 @@ final class Exchange: @unchecked Sendable {
         }
     }
 
-    private func next(after seen: Int, until: ContinuousClock.Instant) async {
+    private func next(after seen: Int, until: SuspendingClock.Instant) async {
         let key = UUID()
         let seconds = max(0, (until - .now) / .seconds(1))
         let timer = DispatchWorkItem { [weak self] in self?.wake(key) }

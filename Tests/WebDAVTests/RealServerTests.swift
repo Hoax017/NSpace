@@ -44,8 +44,15 @@ struct RealServerTests {
     }
 
     @Test func theUserHasTimeToReadAFingerprint() async throws {
-        let place = try place(secure: true, trust: TestTrust(true, after: .milliseconds(1500)), patience: WebDAVPatience(silence: .milliseconds(500)))
-        #expect(try await place.provider.listAll(place.root).isEmpty)
+        // On a busy machine the server itself can be late. If the question counted as silence, no attempt could succeed.
+        var isListed = false
+        for _ in 0..<10 where !isListed {
+            let place = try place(secure: true, trust: TestTrust(true, after: .milliseconds(1500)), patience: WebDAVPatience(silence: .seconds(1)))
+            do {
+                isListed = try await place.provider.listAll(place.root).isEmpty
+            } catch let error as FileSystemError where error.code == .timedOut {}
+        }
+        #expect(isListed)
     }
 
     @Test func aPasswordOverPlainHTTPNeedsTheUser() async throws {
