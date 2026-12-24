@@ -125,6 +125,11 @@ final class PaneViewController: NSViewController {
         }
         pathEditor.onInvalid = { [weak self] message in self?.flashPathHint(message) }
         pathEditor.fileSystems = fileSystems
+        pathEditor.connections = { [weak self] in self?.coordinator?.connections ?? .current }
+        pathEditor.onProgress = { [weak self] text in
+            if let text { self?.showPathHint(text, color: .secondaryLabelColor) } else { self?.hidePathHint() }
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(connectionsChanged(_:)), name: .nspaceConnectionsChanged, object: nil)
         pathEditor.isHidden = true
 
         // Window-level key changes don't send didEndEditing (see the windowDidResignKey comment), so a notification has to close this gap.
@@ -455,6 +460,8 @@ final class PaneViewController: NSViewController {
     var uiTestPathEditor: PathEditorField { pathEditor }
     /// UISelfTest (I-37): exposes the breadcrumb address bar to drive truncation/folding/width-adaptive assertions
     var uiTestBreadcrumb: BreadcrumbBar { breadcrumb }
+    var testPathEditor: PathEditorField { pathEditor }
+    var testPathHint: String? { pathHint.isHidden ? nil : pathHint.stringValue }
     /// I-30 probe: enters editing with a given seed (through the real begin chain, replacing only the seed text for a clean first-key assertion)
     func uiTestBeginPathEditing(seed: String) {
         beginPathEditing(with: seed)
@@ -732,15 +739,16 @@ final class PaneViewController: NSViewController {
         if takeFocus { view.window?.makeFirstResponder(focusTarget) }
     }
 
-    /// In-place feedback for an invalid path: red text at the right end of the address bar, fading after 1.5s (no alert; spec craftsmanship invariant)
-    private func flashPathHint(_ message: String) {        pathHintFadeWorkItem?.cancel()
-        pathHint.stringValue = message
-        pathHint.alphaValue = 1
-        pathHint.isHidden = false
-        // VoiceOver announcement: otherwise visually impaired users hear only a beep and have no idea what went wrong
-        NSAccessibility.post(element: pathHint, notification: .announcementRequested,
-                             userInfo: [.announcement: message,
-                                        .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    /// A connection may have a new name, or be gone
+    @objc private func connectionsChanged(_ note: Notification) {
+        let location = activeTab.browser.location
+        if location.remote != nil { breadcrumb.setLocation(location) }
+    }
+
+    /// In-place feedback for an invalid path: red text at the right end of the address bar, fading after 1.5s (no alert; spec craftsmanship invariant).
+    /// A longer message, from a server, stays longer.
+    private func flashPathHint(_ message: String) {
+        showPathHint(message, color: .systemRed)
         let fade = DispatchWorkItem { [weak self] in
             guard let self else { return }
             NSAnimationContext.runAnimationGroup { ctx in
@@ -751,7 +759,22 @@ final class PaneViewController: NSViewController {
             }
         }
         pathHintFadeWorkItem = fade
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: fade)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (message.count > 40 ? 4 : 1.5), execute: fade)
+    }
+
+    /// Stays until it is hidden or replaced
+    private func showPathHint(_ message: String, color: NSColor) {
+        pathHintFadeWorkItem?.cancel()
+        pathHintFadeWorkItem = nil
+        pathHint.textColor = color
+        pathHint.stringValue = message
+        pathHint.toolTip = message
+        pathHint.alphaValue = 1
+        pathHint.isHidden = false
+        // VoiceOver announcement: otherwise visually impaired users hear only a beep and have no idea what went wrong
+        NSAccessibility.post(element: pathHint, notification: .announcementRequested,
+                             userInfo: [.announcement: message,
+                                        .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
 
     private func hidePathHint() {

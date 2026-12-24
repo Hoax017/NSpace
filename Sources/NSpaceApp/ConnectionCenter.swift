@@ -1,0 +1,275 @@
+import Connections
+import Foundation
+import NSpaceContracts
+
+extension Notification.Name {
+    /// Saved connections changed, or one began or ended opening
+    static let nspaceConnectionsChanged = Notification.Name("nspaceConnectionsChanged")
+}
+
+/// What the app refuses itself, before any server is asked. The text is for the user, and holds no address.
+struct ConnectionRefusal: ClassifiedError, LocalizedError {
+    let localizedDescription: String
+    var errorClass: ErrorClass { .external }
+    var errorDescription: String? { localizedDescription }
+}
+
+/// The saved connections by id, for the places that show a name and cannot wait for the file: titles, address bars, menus.
+/// Ids are random, so the entries of two centers never meet.
+@MainActor
+enum ConnectionDirectory {
+    private(set) static var entries: [ConnectionID: SavedConnection] = [:]
+
+    fileprivate static func replace(_ old: [SavedConnection], with new: [SavedConnection]) {
+        for connection in old { entries[connection.id] = nil }
+        for connection in new { entries[connection.id] = connection }
+    }
+
+    static func connection(of location: FileLocation) -> SavedConnection? {
+        location.remote.flatMap { entries[$0.connection] }
+    }
+
+    /// The address to copy, without account or secret. nil for a place that has none, or whose connection is gone.
+    static func address(of location: FileLocation) -> String? {
+        guard let place = location.remote, let connection = entries[place.connection] else { return nil }
+        return ConnectionAddress.text(of: place, on: connection)
+    }
+
+    /// The name of the item, or of the connection at its root
+    static func title(of location: FileLocation) -> String {
+        location.displayName ?? connection(of: location)?.name ?? "—"
+    }
+
+    /// The path on the server, after the name of its connection
+    static func path(of location: FileLocation) -> String? {
+        guard let path = location.remote?.displayPath else { return nil }
+        return connection(of: location).map { "\($0.name): \(path)" } ?? path
+    }
+}
+
+/// Opens connections: one provider for each, made when a place on it is first asked for, with the user's answers behind it.
+/// One per process. Nothing is read from the Keychain before a provider asks.
+@MainActor
+final class ConnectionCenter {
+    /// Set once at launch. nil in tests, which hand their own to what they test.
+    static var current: ConnectionCenter?
+
+    let library: ConnectionLibrary
+    let trust: TrustStore
+    let providers: RemoteProviders
+    private let desk: QuestionDesk
+    /// Opens the settings of a connection, from the dialog about a changed identity
+    var onEdit: ((ConnectionID) -> Void)?
+    /// Shows the sheet for a new connection, filled in from an address, and opens it in the window once saved
+    var onNew: ((SavedConnection, Secret?) -> Void)?
+
+    private(set) var connections: [SavedConnection] = []
+    private var live: [ConnectionID: (saved: SavedConnection, provider: any FileSystemProvider)] = [:]
+    /// Connections without encryption the user agreed to, until the app quits or they are edited
+    private var agreedToClearText: [ConnectionID: SavedConnection] = [:]
+    private var openings: [ConnectionID: [UUID: Task<FileEntry, any Error>]] = [:]
+    /// Grows with every change to the saved connections
+    private var edition = 0
+
+    init(library: ConnectionLibrary, trust: TrustStore, providers: RemoteProviders = .app, desk: QuestionDesk = QuestionDesk()) {
+        self.library = library
+        self.trust = trust
+        self.providers = providers
+        self.desk = desk
+    }
+
+    // MARK: Saved connections
+
+    /// Reads the list again after a change, and lets go of what was opened with settings that no longer hold
+    @discardableResult
+    func refresh() async -> (any Error)? {
+        let list: ConnectionList
+        do { list = try await library.list() } catch { return error }
+        edition += 1
+        let old = connections
+        connections = list.connections
+        for gone in old where !connections.contains(where: { $0.id == gone.id }) {
+            try? await trust.forgetExceptions(of: gone.id)      // One that stays names a connection nobody has any more
+        }
+        ConnectionDirectory.replace(old, with: connections)
+        for (id, open) in live where connections.first(where: { $0.id == id })?.opensLike(open.saved) != true {
+            await disconnect(id)
+        }
+        noteChange()
+        return nil
+    }
+
+    private func noteChange() { NotificationCenter.default.post(name: .nspaceConnectionsChanged, object: self) }
+
+    // MARK: Providers
+
+    /// The file system of a place on a server. Asks first when the connection would not be encrypted.
+    func provider(for location: FileLocation) async throws -> any FileSystemProvider {
+        guard let id = location.remote?.connection else { throw FileSystemError(.invalidRequest, at: location) }
+        while true {
+            try Task.checkCancellation()
+            if let open = live[id] { return open.provider }
+            let edition = edition
+            let saved: SavedConnection
+            do {
+                saved = try await library.connection(id)
+            } catch let error as ConnectionError where error.reason == .notFound {
+                throw FileSystemError(.notFound, at: location, detail: L10n.t("remote.noConnection"))
+            }
+            if let refusal = providers.refusal(of: saved.kind) { throw ConnectionRefusal(localizedDescription: refusal) }
+            if !saved.isEncrypted, agreedToClearText[id]?.opensLike(saved) != true {
+                guard case .yes = await desk.ask(.clearText(saved)) else {
+                    try Task.checkCancellation()
+                    throw ConnectionRefusal(localizedDescription: L10n.t("remote.clearTextRefused"))
+                }
+                agreedToClearText[id] = saved
+                continue        // The connection may have been edited or opened meanwhile
+            }
+            // Another caller, or an edit, was faster
+            guard live[id] == nil, edition == self.edition, let make = providers[saved.kind] else { continue }
+            let provider = try make(saved.profile, credentials(), serverTrust())
+            live[id] = (saved, provider)
+            return provider
+        }
+    }
+
+    /// Goes to the place a path names on the connection, or to where it starts, and tells what is there
+    func open(_ id: ConnectionID, at path: String? = nil) async throws -> FileEntry {
+        let key = UUID()
+        let task = Task { try await reach(id, path) }
+        openings[id, default: [:]][key] = task
+        noteChange()
+        defer {
+            openings[id]?[key] = nil
+            if openings[id]?.isEmpty == true { openings[id] = nil }
+            noteChange()
+        }
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+    }
+
+    private func reach(_ id: ConnectionID, _ path: String?) async throws -> FileEntry {
+        let root = FileLocation.remote(RemoteLocation(connection: id))
+        let provider = try await provider(for: root)
+        let start: String
+        if let path { start = path } else { start = try await library.connection(id).initialPath }
+        return try await provider.stat(provider.locate(start, from: root))
+    }
+
+    /// Where browsing starts, for a pane. A file there cannot be shown as a folder.
+    func openFolder(_ id: ConnectionID) async throws -> FileLocation {
+        let entry = try await open(id)
+        switch entry.kind {
+        case .folder, .symlink: return entry.location
+        case .file, .other: throw FileSystemError(.wrongKind, at: entry.location)
+        }
+    }
+
+    func isOpening(_ id: ConnectionID) -> Bool { openings[id] != nil }
+    /// Whether there is anything to let go of
+    func isInUse(_ id: ConnectionID) -> Bool { live[id] != nil || isOpening(id) }
+
+    /// Stops what is opening and drops the connection. A pane that shows a folder of it keeps its list, and connects again when
+    /// it is asked to read.
+    func disconnect(_ id: ConnectionID) async {
+        openings[id]?.values.forEach { $0.cancel() }
+        let provider = live.removeValue(forKey: id)?.provider
+        await provider?.disconnect()
+        noteChange()
+    }
+
+    // MARK: The user's answers
+
+    private func saved(_ id: ConnectionID) async -> SavedConnection? {
+        if let known = connections.first(where: { $0.id == id }) { return known }
+        return try? await library.connection(id)        // Without it there is nothing to ask about, which counts as a no
+    }
+
+    private func credentials() -> SavedCredentialSource {
+        SavedCredentialSource(library: library) { [weak self, library, desk] kind, saved, rejected in
+            guard self != nil else { return nil }
+            // A saved secret that was refused is replaced unless the user objects. Not knowing only leaves the box unticked.
+            let isSaved = rejected ? (try? await library.savedSecrets(of: saved.id).contains(kind)) ?? false : false
+            guard case .secret(let secret, let isKept) = await desk.ask(.secret(kind, saved, rejected: rejected, isSaved: isSaved)) else { return nil }
+            return .init(secret, isKept: isKept)
+        }
+    }
+
+    private func serverTrust() -> SavedServerTrust {
+        SavedServerTrust(store: trust, confirm: { [weak self] identity, id in
+            guard let self, let saved = await self.saved(id) else { return false }
+            if case .yes = await desk.ask(.newIdentity(identity, saved)) { return true }
+            return false
+        }, report: { [weak self] error, identity, id in
+            // Not waited for: the answer is no already, and the provider can let go of the server
+            Task { await self?.explain(error, identity, id) }
+        })
+    }
+
+    /// Why a server was refused. No answer here makes the server trusted: the way on is through the settings.
+    private func explain(_ error: ConnectionError, _ identity: ServerIdentity, _ id: ConnectionID) async {
+        guard let saved = await saved(id) else { return }
+        if error.reason == .identityChanged, case .changed(let known)? = try? await trust.check(identity, for: id) {
+            if case .yes = await desk.ask(.changedIdentity(identity, trusted: known, saved)) { onEdit?(id) }
+            return
+        }
+        _ = await desk.ask(.trustFailed(ConnectionText.reason(error), saved))
+        // The user knows now that the list of trusted servers was lost, so servers may be met again
+        if error.reason == .damagedFile { _ = await trust.takeProblem() }
+    }
+
+    // MARK: Addresses
+
+    /// The text of the address field, when it names a server. A file URL and a plain path do not.
+    nonisolated static func isServerAddress(_ text: String) -> Bool {
+        guard let mark = text.range(of: "://") else { return false }
+        let scheme = text[..<mark.lowerBound].drop { $0.isWhitespace }
+        return !scheme.isEmpty && scheme.lowercased() != "file"
+            && scheme.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "+-.".contains($0)) }
+    }
+
+    /// Opens a typed address on the saved connection it means, `shown` first, or offers to save a new one.
+    /// `clean` receives the address without its password, before anything else happens.
+    func open(address text: String, shown: ConnectionID? = nil, clean: (String) -> Void) async -> PathEditorField.RemoteResolution {
+        // Nothing is quoted in a message: what could not be read may hold a password
+        guard let address = try? ConnectionAddress(parsing: text) else { return .failed(L10n.t("addressbar.error.address")) }
+        if address.password != nil { clean(address.textWithoutPassword) }
+        if let refusal = providers.refusal(of: address.connection.kind) { return .failed(refusal) }
+        let matches = connections.filter(address.isMet)
+        let match = matches.first { $0.id == shown } ?? (matches.count == 1 ? matches[0] : nil)
+        if match == nil, !matches.isEmpty { return .failed(L10n.t("addressbar.error.severalConnections")) }
+        if address.password != nil {
+            if let match, !match.options.secretKinds.contains(.password) { return .failed(L10n.t("addressbar.error.passwordUnused")) }
+            guard case .yes = await desk.ask(.movePassword(match ?? address.connection)) else {
+                return .failed(L10n.t("addressbar.error.password"))
+            }
+        }
+        guard let match else {
+            guard let onNew else { return .failed(L10n.t("remote.noConnection")) }
+            onNew(address.connection, address.password)
+            return .empty
+        }
+        do {
+            if let password = address.password { try await library.keep(password, as: .password, for: match.id) }
+            let entry = try await open(match.id, at: address.path(on: match))
+            return entry.kind == .folder ? .folder(entry.location) : .item(entry.location)
+        } catch is CancellationError {
+            return .empty
+        } catch {
+            return .failed(RemoteErrorText.message(for: error, quoting: false))
+        }
+    }
+}
+
+/// Texts for what a provider reports, chosen by its code: the message in the error itself is English, for logs
+enum RemoteErrorText {
+    /// `quoting` adds what the server said, on a line of its own
+    static func message(for error: any Error, quoting: Bool = true) -> String {
+        guard let error = error as? FileSystemError else { return ConnectionText.reason(error) }
+        // Not from a server: the connection itself is missing
+        if error.code == .notFound, let detail = error.detail, detail == L10n.t("remote.noConnection") { return detail }
+        var text = L10n.t("remote.error.\(error.code.rawValue)")
+        if error.effect == .unknown { text += " " + L10n.t("remote.error.effectUnknown") }
+        if quoting, let detail = error.detail, !detail.isEmpty { text += "\n" + L10n.f("remote.error.detail", UntrustedText.display(String(detail.prefix(300)))) }
+        return text
+    }
+}

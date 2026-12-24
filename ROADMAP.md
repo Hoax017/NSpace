@@ -306,10 +306,11 @@ Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L
   - [x] V3a: pod `RemoteTransfer`, one file at a time, and moves that keep the original until its copy is confirmed. Tested against the in-memory servers only
   - [x] V3b: moves and copies done by the server itself, small files side by side
   - [ ] V3c: wiring in the app. Waits for V2f
-- [ ] **V4** (M) Keychain credential store and connection manager UI
+- [x] **V4** (M) Keychain credential store and connection manager UI
   - [x] V4a and V4b: credential store, saved connections, trusted keys, manager window
-  - [ ] V4c: password and trust dialogs, address field, "copy address", warning for unencrypted FTP and HTTP. Waits for V2f
-  - Connections pod: `ConnectionLibrary` (connections and their secrets), `TrustStore` (SSH host keys and TLS exceptions, no UI yet), `SSHConfig`, `ConnectionAddress`. Providers get them through `SavedCredentialSource` and `SavedServerTrust`; the password and trust dialogs, the address field and "copy address" are still to do, with the first protocol. Connect stays off until phase 3 brings a protocol
+  - [x] V4c: password and trust dialogs, server addresses in the address field, "copy address", a warning and a mark for connections without encryption, Connect in the manager and the sidebar. Tested with in-memory servers only, until phase 3 brings a protocol
+  - A protocol adds one line to `Sources/NSpaceApp/RemoteProviders.swift`, and Connect, the sidebar, the address field and saved tabs follow. `ConnectionCenter` makes one provider per connection. Providers that know a home folder implement `locate`
+  - Connections pod: `ConnectionLibrary` (connections and their secrets), `TrustStore` (SSH host keys and TLS exceptions), `SSHConfig`, `ConnectionAddress`. Providers get them through `SavedCredentialSource` and `SavedServerTrust`; the password and trust dialogs, the address field and "copy address" are still to do, with the first protocol. Connect stays off until phase 3 brings a protocol
 - [ ] **V5** (M) Remote listing cache, offline state and reconnect
   - [x] V5a: pod `RemoteSession`, a provider around another one, with the cache, repeated reads, polling, and the state of the connection
   - [ ] V5b: age and offline mark in the pane, disabled commands, Reconnect. After V4c
@@ -385,7 +386,7 @@ Things only a person can judge in the running app. Use `~/nspace-test` files onl
 - [ ] Switch between list, icons and columns with items selected, and go up a folder: the selection and the folder you came from stay selected
 - [ ] Get Info, Select by Pattern and Hide on local files: same as before
 - [ ] Restart with tabs, panes and a second window open, detach a tab to a new window, and drop a file on the stash and out again: titles, the icon in the title bar and the sidebar selection follow as before
-- [ ] When a connection can be opened (V4c), open a folder on a server: gated menu entries are gray, a pause of the pointer shows the reason, and VoiceOver reads it. Space, Delete, a double click and a drop show it as a message
+- [ ] When a protocol is there (phase 3), open a folder on a server: gated menu entries are gray, a pause of the pointer shows the reason, and VoiceOver reads it. Space, Delete, a double click and a drop show it as a message
 
 ### Drag and drop
 
@@ -655,7 +656,7 @@ Switch NSpace alone to French: System Settings > General > Language & Region > A
 
 ### Connections (V4)
 
-- [ ] Go > Connections… opens the window. Connect is off, and the text under it says why. The window and every kind of the sheet read well in light and dark mode, in English and French, with nothing cut off
+- [ ] Go > Connections… opens the window. With a connection of a kind without a protocol selected, Connect is off, and the text under it says why. The window and every kind of the sheet read well in light and dark mode, in English and French, with nothing cut off
 - [ ] For S3 the sheet asks for the access key ID (kept in `connections.json`, like a user name), the secret access key and the session token (both in the Keychain)
 - [ ] Add an SFTP connection with a made-up password, quit, relaunch: it is back in its folder, and Keychain Access has an item named NSpace connection. `connections.json` in Application Support/NSpace does not hold the password
 - [ ] Edit it: the password field says one is saved without showing it. Saving without typing keeps it, Forget deletes the Keychain item
@@ -665,6 +666,21 @@ Switch NSpace alone to French: System Settings > General > Language & Region > A
 - [ ] More > Import from SSH Config… lists the hosts and asks before it adds anything. A second import finds nothing new
 - [ ] Keyboard only: arrows, Return to edit, Delete to delete, Option-Up and Option-Down to reorder, Tab through the whole sheet, Esc to cancel
 - [ ] VoiceOver reads folders, connections, every field of the sheet, a problem when Save refuses, and why Connect is off
+- [ ] In the sidebar, Connections lists them after the bookmarks and iCloud. A kind without a protocol is gray, and a pause of the pointer says why. The context menu copies the address, which has no user name, and opens the settings. The group can be dragged elsewhere and stays there after a relaunch
+- [ ] The sheet of an FTP connection, or of WebDAV without HTTPS, warns that it is not encrypted. A second connection with the same server and user is pointed out
+- [ ] Type `gopher://x`, then `sftp://me:secret@host/`, in the address field (Cmd-L): the first is refused in place. The second asks to move the password to the Keychain once SFTP is there, and the password is gone from the field either way
+
+With the first protocol (phase 3):
+
+- [ ] Connect from the manager, the sidebar and the address field: progress shows, Esc or Cancel stops it, and the pane opens at the initial path. The window title and the first part of the path show the connection's name
+- [ ] First contact with an SSH server: the fingerprint matches `ssh-keygen -lf` on the server. Return and Esc refuse. After accepting, it is not asked again
+- [ ] Change the host key of a test server: both fingerprints show, nothing in the dialog accepts the new one, and Connection Settings… leads to the old one with Remove. After that the server is met as a new one
+- [ ] A wrong password is asked again with a red line. "Save in my Keychain" is off for a new one, and what is typed never shows
+- [ ] A TLS server with its own certificate: the exception counts for that connection only, and goes with it when it is deleted
+- [ ] An FTP connection asks before it connects, once until NSpace quits. The path then starts with an orange open lock, in light and dark mode
+- [ ] Copy Path is called Copy Address on a server, in the menu bar and the context menu. The copied text opens the same place when pasted into the address field
+- [ ] Relaunch with two panes on the same server: one password question, not two. Refusing it leaves both panes empty, with the reason
+- [ ] All dialogs with the keyboard only, and with VoiceOver: the warning is read when the dialog opens, and each fingerprint and field has its name
 
 ### Overall feel
 

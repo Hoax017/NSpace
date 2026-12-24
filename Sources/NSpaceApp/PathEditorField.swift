@@ -19,6 +19,12 @@ final class PathEditorField: NSTextField, NSTextFieldDelegate {
     var baseLocation: (() -> FileLocation)?
     /// Where a path typed on a server is looked up
     var fileSystems: any FileSystemResolving = Engines.fileSystems
+    /// Opens typed server addresses. nil when there are no connections.
+    var connections: () -> ConnectionCenter? = { .current }
+    /// What the field waits for, or nil when it stopped waiting
+    var onProgress: ((String?) -> Void)?
+    /// The connection an address asked for, until it is open or the user turns away from it
+    private var opening: Task<Void, Never>?
     private var remoteBase: RemoteLocation? { baseLocation?().remote }
 
     private let completer: any PathCompleting = PathCompleter()
@@ -55,6 +61,7 @@ final class PathEditorField: NSTextField, NSTextFieldDelegate {
 
     func beginEditing(with path: String) {
         rejectedJustNow = false
+        stopOpening()
         stringValue = path
         lastTextLength = (path as NSString).length   // programmatic assignment sends no controlTextDidChange, so the baseline must be aligned by hand
         window?.makeFirstResponder(self)
@@ -177,10 +184,10 @@ final class PathEditorField: NSTextField, NSTextFieldDelegate {
             return switch error.code {
             case .notFound: .failed(L10n.t("addressbar.error.notFound"))
             case .permissionDenied: .failed(L10n.t("addressbar.error.denied"))
-            default: .failed(error.localizedDescription)
+            default: .failed(RemoteErrorText.message(for: error, quoting: false))
             }
         } catch {
-            return .failed(error.localizedDescription)
+            return .failed(RemoteErrorText.message(for: error, quoting: false))
         }
     }
 
@@ -198,6 +205,7 @@ final class PathEditorField: NSTextField, NSTextFieldDelegate {
     // MARK: Completion (complete: fires as you type, reentrancy guarded)
 
     func controlTextDidChange(_ notification: Notification) {
+        stopOpening()
         rejectedJustNow = false   // the user has edited the path, so the last rejection is over (keeps a stale flag from swallowing a later real focus-loss reset)
         let newLength = (stringValue as NSString).length
         let typedOneChar = newLength == lastTextLength + 1
@@ -273,6 +281,7 @@ final class PathEditorField: NSTextField, NSTextFieldDelegate {
             completeToCommonPrefix()
             return true
         case #selector(NSResponder.cancelOperation(_:)):
+            stopOpening()
             onCancel?()
             return true
         default:
@@ -285,6 +294,7 @@ final class PathEditorField: NSTextField, NSTextFieldDelegate {
     private func submit() {
         guard !resolving else { return }          // repeated Enter does not stack resolutions
         let raw = stringValue
+        if ConnectionCenter.isServerAddress(raw) { return submit(address: raw) }
         // A file URL says by itself that it means this Mac
         if let folder = remoteBase, !raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("file://") {
             submit(raw, from: folder)
@@ -324,6 +334,44 @@ final class PathEditorField: NSTextField, NSTextFieldDelegate {
             case .failed(let message):  self.reject(message)
             }
         }
+    }
+
+    /// The answer may take a while and a dialog, through which the field may close: only a change of folder makes it void
+    private func submit(address raw: String) {
+        guard opening == nil else { return }
+        guard let center = connections() else { return reject(L10n.t("remote.noConnection")) }
+        let before = baseLocation?()
+        onProgress?(L10n.t("addressbar.connecting"))
+        opening = Task { [weak self] in
+            let result = await center.open(address: raw, shown: before?.remote?.connection) { cleaned in
+                // The password does not stay on the screen, whatever comes next
+                self?.stringValue = cleaned
+                self?.lastTextLength = (cleaned as NSString).length
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.opening = nil
+            self.onProgress?(nil)
+            guard self.baseLocation?() == before else { return }
+            switch result {
+            case .empty:                self.onCancel?()
+            case .folder(let location): self.onCommit?(location)
+            case .item(let location):   self.onRevealFile?(location)
+            case .failed(let message):  self.reject(message)
+            }
+        }
+    }
+
+    private func stopOpening() {
+        guard let opening else { return }
+        opening.cancel()
+        self.opening = nil
+        onProgress?(nil)
+    }
+
+    /// For tests: Return with this text
+    func testSubmit(_ text: String) {
+        stringValue = text
+        submit()
     }
 
     /// Tab completion: a single candidate is filled in; several complete to the longest common prefix; no progress means a beep (ambiguous, let the user type more).

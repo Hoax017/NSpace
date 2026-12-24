@@ -15,7 +15,7 @@ enum InfoPanel {
         if let url = location.localURL {
             show(for: url)
         } else {
-            present(title: item?.name ?? folder.displayName ?? "—", content: remoteContent(for: item, at: location))
+            present(title: item?.name ?? ConnectionDirectory.title(of: folder), content: remoteContent(for: item, at: location))
         }
     }
 
@@ -48,13 +48,13 @@ enum InfoPanel {
             (L10n.t("info.size"), size.map { Formatters.size.string(fromByteCount: $0) } ?? "—"),
             (L10n.t("info.created"), item?.created.map { Formatters.relativeDate($0) } ?? "—"),
             (L10n.t("info.modified"), item?.modified.map { Formatters.relativeDate($0) } ?? "—"),
-            (L10n.t("info.path"), location.remote?.displayPath ?? "—"),
+            (L10n.t("info.path"), ConnectionDirectory.path(of: location) ?? "—"),
         ]
     }
 
     private static func remoteContent(for item: FileItem?, at location: FileLocation) -> NSView {
         layout(icon: item.map(Formatters.fullIcon) ?? NSWorkspace.shared.icon(for: .folder),
-               name: item?.name ?? location.displayName ?? "—",
+               name: item?.name ?? ConnectionDirectory.title(of: location),
                rows: remoteFacts(for: item, at: location).enumerated().map { row($1.label, $1.value, selectable: $0 == 4) })
     }
 

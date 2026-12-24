@@ -3,7 +3,7 @@ import Connections
 import NSpaceContracts
 
 /// The saved connections: a list in folders, with add, edit, duplicate, delete and import from an SSH configuration.
-/// No protocol exists yet (roadmap phase 3), so Connect is off and the window says why.
+/// Connect opens one in the active pane. For a kind no protocol in the app can open, it is off and the window says why.
 @MainActor
 final class ConnectionManagerWindowController: NSWindowController, NSOutlineViewDataSource, NSOutlineViewDelegate,
                                                NSMenuItemValidation, NSMenuDelegate {
@@ -17,8 +17,11 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
         var name: String { folder?.name ?? connection?.name ?? "" }
     }
 
-    private let library: ConnectionLibrary
+    private let center: ConnectionCenter
+    private var library: ConnectionLibrary { center.library }
     private let sshConfig: URL
+    /// Shows a place in the active pane
+    var onOpen: ((FileLocation) -> Void)?
     private(set) var list = ConnectionList()
     private(set) var rows: [Row] = []
     private var rowsByID: [UUID: Row] = [:]
@@ -30,10 +33,13 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
     private(set) lazy var addButton = ToolUI.button(L10n.t("connections.add"), target: self, action: #selector(addConnection(_:)))
     private(set) lazy var editButton = ToolUI.button(L10n.t("connections.edit"), target: self, action: #selector(editSelected(_:)))
     private(set) lazy var deleteButton = ToolUI.button(L10n.t("connections.delete"), target: self, action: #selector(deleteSelected(_:)))
-    private(set) lazy var connectButton = ToolUI.button(L10n.t("connections.connect"), target: nil, action: nil)
+    private(set) lazy var connectButton = ToolUI.button(L10n.t("connections.connect"), target: self, action: #selector(connectSelected(_:)))
+    /// Why Connect is off, or why the last try failed
+    private let why = NSTextField(wrappingLabelWithString: " ")
+    private var failure: (id: ConnectionID, text: String)?
 
-    init(library: ConnectionLibrary, sshConfig: URL) {
-        self.library = library
+    init(center: ConnectionCenter, sshConfig: URL) {
+        self.center = center
         self.sshConfig = sshConfig
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 400),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
@@ -42,7 +48,10 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
         window.center()
         super.init(window: window)
         buildUI()
+        NotificationCenter.default.addObserver(self, selector: #selector(connectionsChanged(_:)), name: .nspaceConnectionsChanged, object: center)
     }
+
+    @objc private func connectionsChanged(_ note: Notification) { updateButtons() }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("UI is built in code; no xib") }
@@ -89,13 +98,9 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
         more.toolTip = L10n.t("connections.more")
         more.setAccessibilityLabel(L10n.t("connections.more"))
 
-        let why = NSTextField(wrappingLabelWithString: L10n.t("connections.connect.unavailable"))
         why.font = .systemFont(ofSize: 11)
         why.textColor = .secondaryLabelColor
         why.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        connectButton.isEnabled = false
-        connectButton.toolTip = L10n.t("connections.connect.unavailable")
-        connectButton.setAccessibilityHelp(L10n.t("connections.connect.unavailable"))
 
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
@@ -130,6 +135,10 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
             item.keyEquivalentModifierMask = modifiers
             item.target = self
         }
+        add("connections.connect", #selector(connectSelected(_:)), "\r", .command)
+        add("connections.disconnect", #selector(disconnectSelected(_:)))
+        add("menu.copyAddress", #selector(copyAddress(_:)))
+        menu.addItem(.separator())
         add("connections.edit", #selector(editSelected(_:)))
         add("connections.duplicate", #selector(duplicateSelected(_:)))
         add("connections.delete", #selector(deleteSelected(_:)))
@@ -152,6 +161,7 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
         } catch {
             showProblem(L10n.t("alert.storeProblem.title"), ConnectionText.reason(error))
         }
+        await center.refresh()      // Every change passes here. It reads the same list, so its failure was shown above.
         var known: [UUID: Row] = [:]
         func row(_ id: UUID) -> Row {
             let row = rowsByID[id] ?? Row(id: id)
@@ -251,13 +261,36 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
         return cell
     }
 
-    func outlineViewSelectionDidChange(_ notification: Notification) { updateButtons() }
+    func outlineViewSelectionDidChange(_ notification: Notification) {
+        failure = nil
+        updateButtons()
+    }
 
     private func updateButtons() {
         editButton.isEnabled = selected != nil && !isWorking
         deleteButton.isEnabled = selected != nil && !isWorking
         addButton.isEnabled = !isWorking
+        updateConnect()
     }
+
+    /// While a connection opens, the same button stops it
+    private func updateConnect() {
+        let connection = selected?.connection
+        let isOpening = connection.map { center.isOpening($0.id) } ?? false
+        let refusal = connection.flatMap { center.providers.refusal(of: $0.kind) }
+        connectButton.title = L10n.t(isOpening ? "common.cancel" : "connections.connect")
+        connectButton.isEnabled = connection != nil && refusal == nil && !isWorking
+        let help = connection == nil ? L10n.t("connections.connect.selectFirst") : refusal
+        connectButton.toolTip = help
+        connectButton.setAccessibilityHelp(help)
+        let failed = failure.flatMap { $0.id == connection?.id && !isOpening ? $0.text : nil }
+        // Never empty, so that the window keeps its height
+        why.stringValue = isOpening ? L10n.f("connections.connecting", connection?.name ?? "") : failed ?? refusal ?? " "
+        why.textColor = failed == nil ? .secondaryLabelColor : .systemRed
+    }
+
+    /// For tests: the line under the list
+    var statusText: String { why.stringValue }
 
     /// A right click acts on the row under the pointer
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -270,6 +303,13 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
         switch item.action {
         case #selector(newFolder(_:)), #selector(importSSHConfig(_:)): return true
         case #selector(duplicateSelected(_:)): return selected?.connection != nil
+        case #selector(connectSelected(_:)):
+            let refusal = selected?.connection.flatMap { center.providers.refusal(of: $0.kind) }
+            item.toolTip = refusal
+            item.setAccessibilityHelp(refusal)
+            return selected?.connection.map { refusal == nil && !center.isOpening($0.id) } ?? false
+        case #selector(disconnectSelected(_:)): return selected?.connection.map { center.isInUse($0.id) } ?? false
+        case #selector(copyAddress(_:)): return selectedRoot.flatMap(ConnectionDirectory.address) != nil
         case #selector(moveSelectedUp(_:)): return canMove(by: -1)
         case #selector(moveSelectedDown(_:)): return canMove(by: 1)
         default: return selected != nil
@@ -280,12 +320,70 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         switch (event.keyCode, modifiers) {
         case (36, []), (76, []): editSelected(nil)              // Return, Enter
+        case (36, .command), (76, .command): connectSelected(nil)
         case (51, []), (117, []): deleteSelected(nil)           // Delete, Forward Delete
         case (126, .option): moveSelectedUp(nil)
         case (125, .option): moveSelectedDown(nil)
         default: return false
         }
         return true
+    }
+
+    // MARK: Connecting
+
+    private var selectedRoot: FileLocation? {
+        (selected?.connection).map { .remote(RemoteLocation(connection: $0.id)) }
+    }
+
+    @objc func connectSelected(_ sender: Any?) {
+        guard canPresent, let connection = selected?.connection, center.providers.refusal(of: connection.kind) == nil else { return }
+        Task {
+            if center.isOpening(connection.id) { await center.disconnect(connection.id) } else { await connect(connection) }
+        }
+    }
+
+    func connect(_ connection: SavedConnection) async {
+        failure = nil
+        do {
+            let folder = try await center.openFolder(connection.id)
+            onOpen?(folder)
+        } catch is CancellationError {
+        } catch {
+            let text = RemoteErrorText.message(for: error)
+            failure = (connection.id, text)
+            updateButtons()
+            NSAccessibility.post(element: connectButton, notification: .announcementRequested,
+                                 userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        }
+    }
+
+    @objc func disconnectSelected(_ sender: Any?) {
+        guard let connection = selected?.connection else { return }
+        Task { await center.disconnect(connection.id) }
+    }
+
+    @objc func copyAddress(_ sender: Any?) {
+        guard let root = selectedRoot else { return }
+        FileOpsCoordinator.copyAddresses([root], to: .general, in: window)
+    }
+
+    /// Opens the settings of one connection, from elsewhere in the app
+    func edit(_ id: ConnectionID) async {
+        super.showWindow(nil)
+        window?.makeKeyAndOrderFront(nil)
+        await reload(selecting: id.value)
+        if selected?.connection?.id == id { editSelected(nil) }
+    }
+
+    /// The sheet for a connection that is not saved yet, which opens as soon as it is
+    func addAndConnect(_ connection: SavedConnection, password: Secret?) async {
+        super.showWindow(nil)
+        window?.makeKeyAndOrderFront(nil)
+        await reload()
+        guard canPresent else { return NSSound.beep() }
+        var form = ConnectionForm(connection)
+        if let password { form.secrets[.password] = String(decoding: password.reveal(), as: UTF8.self) }
+        present(form, isNew: true, savedSecrets: [], thenConnect: true)
     }
 
     // MARK: Actions
@@ -322,23 +420,36 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
             var saved: Set<CredentialKind> = []
             var failure: (any Error)?
             do { saved = try await library.savedSecrets(of: connection.id) } catch { failure = error }
+            var trusted: [TrustedServer] = []
+            var lost: (any Error)?
+            do { trusted = try await center.trust.servers(of: connection) } catch { lost = error }
             isWorking = false
             updateButtons()
             // Without knowing which secrets are saved, the sheet would claim there are none
             if let failure { return showProblem(L10n.f("connections.failed.edit", connection.name), ConnectionText.reason(failure)) }
-            present(ConnectionForm(connection), isNew: false, savedSecrets: saved)
+            present(ConnectionForm(connection), isNew: false, savedSecrets: saved, trusted: trusted)
+            guard let lost else { return }
+            showProblem(L10n.t("alert.storeProblem.title"), ConnectionText.reason(lost))
+            _ = await center.trust.takeProblem()        // Shown just now
         }
     }
 
-    private func present(_ form: ConnectionForm, isNew: Bool, savedSecrets: Set<CredentialKind>) {
+    private func present(_ form: ConnectionForm, isNew: Bool, savedSecrets: Set<CredentialKind>, trusted: [TrustedServer] = [],
+                         thenConnect: Bool = false) {
         guard let window, window.attachedSheet == nil else { return }
-        let sheet = makeSheet(form, isNew: isNew, savedSecrets: savedSecrets)
+        let sheet = makeSheet(form, isNew: isNew, savedSecrets: savedSecrets, trusted: trusted, thenConnect: thenConnect)
         self.sheet = sheet
         sheet.present(in: window)
     }
 
-    func makeSheet(_ form: ConnectionForm, isNew: Bool, savedSecrets: Set<CredentialKind>) -> ConnectionEditSheetController {
-        ConnectionEditSheetController(form: form, isNew: isNew, folders: list.folders, savedSecrets: savedSecrets, save: { [weak self, library] form in
+    func makeSheet(_ form: ConnectionForm, isNew: Bool, savedSecrets: Set<CredentialKind>, trusted: [TrustedServer] = [],
+                   thenConnect: Bool = false) -> ConnectionEditSheetController {
+        let others = list.connections.filter { $0.id != form.id }
+        return ConnectionEditSheetController(form: form, isNew: isNew, folders: list.folders, savedSecrets: savedSecrets, others: others,
+                                             trusted: trusted, forget: { [center] server in
+            try await center.trust.forget(server)
+            await center.disconnect(form.id)        // It was opened with an identity that no longer counts
+        }, save: { [weak self, library] form in
             do {
                 try await library.save(form.connection, secrets: form.secretChanges)
             } catch {
@@ -346,6 +457,7 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
                 throw error
             }
             await self?.reload(selecting: form.id.value)
+            if thenConnect { Task { await self?.connect(form.connection) } }
         }, onClose: { [weak self] in self?.sheet = nil })
     }
 
@@ -532,11 +644,36 @@ private final class ConnectionOutlineView: NSOutlineView {
 
 extension AppDelegate {
     /// Each run of the UI test gets an empty set of secrets, never the Keychain
-    static func makeConnectionManager() -> ConnectionManagerWindowController {
+    static func makeConnectionCenter() -> ConnectionCenter {
         let credentials: any CredentialStore = TestIsolation.isActive ? MemoryCredentialStore() : KeychainCredentialStore()
-        return ConnectionManagerWindowController(
-            library: ConnectionLibrary(directory: supportDirectory, credentials: credentials),
+        return ConnectionCenter(library: ConnectionLibrary(directory: supportDirectory, credentials: credentials),
+                                trust: TrustStore(directory: supportDirectory))
+    }
+
+    func makeConnectionManager() -> ConnectionManagerWindowController {
+        let manager = ConnectionManagerWindowController(
+            center: connectionCenter,
             sshConfig: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ssh/config"))
+        manager.onOpen = { [weak self] location in self?.showRemote(location) }
+        return manager
+    }
+
+    /// Before the session is restored, whose tabs may be on a server
+    func startConnections() async {
+        ConnectionCenter.current = connectionCenter
+        connectionCenter.onEdit = { [weak self] id in Task { await self?.connectionManager.edit(id) } }
+        connectionCenter.onNew = { [weak self] connection, password in
+            Task { await self?.connectionManager.addAndConnect(connection, password: password) }
+        }
+        // A list that cannot be read is told again, with its reason, by the first tab that needs it
+        ProblemAlert.show(await connectionCenter.refresh() as? ConnectionError)
+        ProblemAlert.show(await connectionCenter.library.takeProblem())
+    }
+
+    private func showRemote(_ location: FileLocation) {
+        let wc = activeMainWindowController() ?? openWindow(at: FileManager.default.homeDirectoryForCurrentUser)
+        wc.window?.makeKeyAndOrderFront(nil)
+        wc.grid.activePane.navigate(to: location)
     }
 
     @objc func showConnections(_ sender: Any?) { connectionManager.showWindow(sender) }

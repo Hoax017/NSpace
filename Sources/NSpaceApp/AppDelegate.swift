@@ -43,8 +43,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let renameStore = RenameStore(directory: AppDelegate.supportDirectory)
     /// What the app extensions may read, and the check on what they ask for (L60, L61)
     let extensionBridge = ExtensionBridgeHub(supportDirectory: AppDelegate.supportDirectory)
-    /// Saved connections (V4). Nothing is read from disk or the Keychain before the window opens.
-    private(set) lazy var connectionManager = AppDelegate.makeConnectionManager()
+    /// Saved connections and what is open on them (V4). The list is read at launch, the Keychain only when a server asks.
+    let connectionCenter = AppDelegate.makeConnectionCenter()
+    private(set) lazy var connectionManager = makeConnectionManager()
     /// Stash links from the extensions that arrive before session restore finishes (same reason as pendingExternalOpens)
     private var pendingStashLinks: [URL] = []
     /// Services menu requests (L63) that arrive before session restore finishes
@@ -106,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 ArchiveCompression(rawValue: Preferences.archiveCompressionID) ?? .normal
             })
             await kernel.setArbiter(conflictSheet)
+            await startConnections()
             ProgressWindowController.shared.start(kernel: kernel, scheduler: scheduler)
             #if DEBUG
             // Performance self-check entry (for north star acceptance, not a product path): NSPACE_PERF_DIRS=a:b:c:d navigates each quad pane to one directory

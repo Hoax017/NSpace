@@ -42,8 +42,8 @@ final class WorkspaceManager {
         return path == "/" ? "/" : (path as NSString).lastPathComponent
     }
 
-    /// The root of a connection has no name of its own: the connection's name goes there with the connections (V4c)
-    static func title(of location: FileLocation) -> String { location.displayName ?? "—" }
+    /// The root of a connection has no name of its own, so the connection's name stands there
+    static func title(of location: FileLocation) -> String { ConnectionDirectory.title(of: location) }
 
     /// Where the workspace's active pane opens
     static func location(of w: SessionWindow) -> FileLocation {

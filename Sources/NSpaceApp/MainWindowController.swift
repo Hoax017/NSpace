@@ -47,15 +47,18 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
          trashLedger: TrashLedger? = nil,
          initialLocation: FileLocation, select: URL? = nil,
          fileSystems: any FileSystemResolving = Engines.fileSystems,
+         connections: ConnectionCenter? = nil,
          supportDirectory supportDir: URL = AppDelegate.supportDirectory,
          defaults: UserDefaults = .standard) {
         self.kernel = kernel
         self.defaults = defaults
         self.grid = PaneGridController(initialLocation: initialLocation, fileSystems: fileSystems)
         self.coordinator = FileOpsCoordinator(kernel: kernel, grid: grid)
+        self.coordinator.ownConnections = connections
         self.coordinator.frecencyStore = frecencyStore   // M28: app-wide open/enter accounting
         self.coordinator.trashLedger = trashLedger       // "Put Back" ledger (same instance app-wide)
         let model = SidebarModel(bookmarkStore: BookmarkStore(directory: supportDir), defaults: defaults)
+        model.ownConnections = connections
         self.sidebar = SidebarViewController(model: model)
         self.stashShelf = StashShelfController(store: StashStore(directory: supportDir))
 
@@ -177,7 +180,9 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
             self, selector: #selector(windowFrameChanged(_:)),
             name: NSWindow.willCloseNotification, object: window)
 
-        sidebar.onNavigate = { [weak self] url in self?.grid.activePane.navigate(to: url) }
+        sidebar.onNavigate = { [weak self] location in self?.grid.activePane.navigate(to: location) }
+        sidebar.onConnect = { [weak self] id in Task { await self?.open(id) } }
+        NotificationCenter.default.addObserver(self, selector: #selector(connectionsChanged(_:)), name: .nspaceConnectionsChanged, object: nil)
         detail.source = { [weak self] in
             guard let pane = self?.grid.activePane else { return nil }
             return DetailSource(folder: pane.activeTab.browser.location, selection: pane.currentSelectedItems(), pane: pane)
@@ -186,7 +191,7 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
             self?.updateTitle(for: location)
             self?.detail.noteSelectionChanged()
             // The highlight follows the pane: the old sidebar highlight only showed "what was clicked last" and went on pointing at the old location after a directory change
-            self?.sidebar.syncSelection(to: location.localURL)
+            self?.sidebar.syncSelection(to: location)
             // I-47: persist on navigation (1s debounce); otherwise the location is saved only on clean exit, and an unclean exit (force quit/
             // Mac restart/crash) goes back to home. During restore sessionReady=false, so the noteStateChanged guard prevents self-overwrite.
             (NSApp.delegate as? AppDelegate)?.noteStateChanged()
@@ -336,6 +341,30 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
         deck.syncViewMode(grid.activePane.activeTab.viewMode.rawValue)
     }
 
+    // MARK: Connections
+
+    /// Goes to where a connection starts, in the pane that was active when it was asked for
+    func open(_ id: ConnectionID) async {
+        guard let center = coordinator.connections, !center.isOpening(id) else { return }
+        let pane = grid.activePane
+        let before = pane.activeTab.browser.location
+        do {
+            let folder = try await center.openFolder(id)
+            // The user went elsewhere in the meantime
+            if pane.activeTab.browser.location == before { return pane.navigate(to: folder) }
+        } catch is CancellationError {
+        } catch {
+            sidebar.showBanner(RemoteErrorText.message(for: error))
+        }
+        sidebar.syncSelection(to: grid.activePane.activeTab.browser.location)     // Not on the row that was clicked
+    }
+
+    /// Titles name the connection
+    @objc private func connectionsChanged(_ note: Notification) {
+        guard grid.visiblePanes.contains(where: { $0.activeTab.browser.location.remote != nil }) else { return }
+        updateTitle(for: grid.activePane.activeTab.browser.location)
+    }
+
     // MARK: Bookmarks (context menu "Add to Bookmarks" reaches here via the responder chain; each selected directory is added)
 
     @objc func addSelectionToBookmarks(_ sender: Any?) {
@@ -343,8 +372,8 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
             RemoteGate.say(reason, in: window)
             return
         }
-        let dirs = grid.activePane.activeTab.listVC.selectedItems
-            .filter { $0.isDirectory && !$0.isPackage }.compactMap(\.location.localURL)
+        let dirs = grid.activePane.currentSelectedItems()
+            .filter { $0.isDirectory && !$0.isPackage }.map(\.location)
         guard !dirs.isEmpty else { NSSound.beep(); return }
         let store = sidebar.model.bookmarkStore
         Task { [weak self] in

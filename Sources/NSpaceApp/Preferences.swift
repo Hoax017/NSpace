@@ -92,7 +92,7 @@ enum Preferences {
     /// Sidebar group order (QSpace semantics, user request: bookmarks can be dragged to the top).
     /// Outline group keys: bookmarks/icloud/volumes (the stash shelf has its own area, not in the outline); reordering by dragging a group header persists here.
     static var sidebarGroupOrder: [String] {
-        get { d.stringArray(forKey: "sidebarGroupOrder") ?? ["bookmarks", "icloud", "volumes"] }
+        get { d.stringArray(forKey: "sidebarGroupOrder") ?? ["bookmarks", "icloud", "connections", "volumes"] }
         set { d.set(newValue, forKey: "sidebarGroupOrder") }
     }
 

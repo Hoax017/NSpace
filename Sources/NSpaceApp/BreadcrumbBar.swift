@@ -1,4 +1,5 @@
 import AppKit
+import Connections
 import NSpaceContracts
 
 /// Breadcrumb address bar (custom drawn, not NSPathControl: needs chevron subfolder popups and later per-segment drag and drop)
@@ -95,10 +96,11 @@ final class BreadcrumbBar: NSView {
         levels.removeAll()
 
         for level in Self.ancestry(of: location) {
-            // The root of a connection has no name of its own: the connection's name goes there with the connections (V4c)
-            let full = level.displayName ?? "—"
+            // The root of a connection has no name of its own, so the connection's name stands there
+            let full = ConnectionDirectory.title(of: level)
             let display = Self.truncatedMiddle(full, max: Self.maxSegmentChars)
             let button = SegmentButton(displayTitle: display, fullTitle: full, location: level)
+            if level.remote?.isRoot == true { button.markRoot(of: ConnectionDirectory.connection(of: level)) }
             button.onClick = { [weak self] in self?.onNavigate?(level) }
             button.onDropFiles = { [weak self] urls, target, forceCopy in
                 self?.onDropFiles?(urls, target, forceCopy)
@@ -260,6 +262,10 @@ final class BreadcrumbBar: NSView {
     }
     /// toolTip of the currently visible last segment (the current directory segment; should == the full name)
     var uiTestLastSegmentToolTip: String? { levels.last?.button.toolTip }
+    /// The first segment, as VoiceOver and the pointer meet it
+    var testRoot: (title: String, label: String?, toolTip: String?, hasIcon: Bool)? {
+        levels.first.map { ($0.button.title, $0.button.accessibilityLabel(), $0.button.toolTip, $0.button.image != nil) }
+    }
     /// Full name of the currently visible last segment
     var uiTestLastSegmentFullName: String? { levels.last?.fullTitle }
 
@@ -333,6 +339,20 @@ private final class SegmentButton: NSButton {
         dropHighlight.backgroundColor = NSColor.clear.cgColor
         layer?.addSublayer(dropHighlight)
         registerForDraggedTypes([.fileURL])
+    }
+
+    /// Shows that everything after this segment is on a server, and whether the way there is encrypted
+    func markRoot(of connection: SavedConnection?) {
+        let isOpen = connection?.isEncrypted == false
+        let image = NSImage.officialSymbol(isOpen ? "lock.open" : "network", accessibility: "")
+        self.image = isOpen ? image?.withSymbolConfiguration(.init(paletteColors: [.systemOrange])) : image
+        imagePosition = .imageLeading
+        imageHugsTitle = true
+        guard let connection else { return }
+        let warning = isOpen ? L10n.t("connections.notEncrypted") : nil
+        toolTip = [connection.name, ConnectionText.address(connection), warning].compactMap { $0 }.joined(separator: "\n")
+        // The icon says it to the eye only
+        setAccessibilityLabel([connection.name, warning].compactMap { $0 }.joined(separator: ", "))
     }
 
     /// Drop highlight layer: **decoupled** from the hit box. The hit box fills the bar's full height (else there are dead zones above and below),
@@ -509,7 +529,7 @@ private final class EllipsisButton: NSButton {
             return menu
         }
         for (i, dir) in collapsed.enumerated() {
-            let item = menu.addItem(withTitle: dir.displayName ?? "—",
+            let item = menu.addItem(withTitle: ConnectionDirectory.title(of: dir),
                                     action: #selector(pick(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = dir

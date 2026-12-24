@@ -19,15 +19,28 @@ enum Engines {
     static let inspector = FileInspector()
 }
 
-/// This Mac's files. Connections come with V4c: until then a location on a server, from a tab a later version saved,
-/// gets an error that says so, which the pane shows in place of the list.
+/// This Mac's files, and the servers of the saved connections. A tab whose connection is missing gets an error that says so,
+/// which the pane shows in place of the list.
 struct AppFileSystems: FileSystemResolving {
     private let thisMac = LocalFiles()
+    /// nil = the app's own
+    private let connections: ConnectionCenter?
+
+    init(connections: ConnectionCenter? = nil) { self.connections = connections }
 
     func provider(for location: FileLocation) async throws -> any FileSystemProvider {
         guard location.remote != nil else { return try await thisMac.provider(for: location) }
-        throw FileSystemError(.notFound, at: location, detail: L10n.t("remote.noConnection"))
+        guard let center = await center() else { throw FileSystemError(.notFound, at: location, detail: L10n.t("remote.noConnection")) }
+        return try await center.provider(for: location)
     }
+
+    @MainActor private func center() -> ConnectionCenter? { connections ?? .current }
+}
+
+/// Why a folder could not be read, for the pane or the column that shows it
+func readProblem(_ error: any Error, at location: FileLocation) -> String {
+    guard location.remote != nil else { return error.localizedDescription }
+    return RemoteErrorText.message(for: (error as? DirectoryReadError)?.underlying ?? error)
 }
 
 extension DirectoryReader {
@@ -190,7 +203,7 @@ final class DirectoryViewModel {
                 self.items = []
                 self.unsafeNames = 0
                 self.notifyUpdate()
-                self.notifyError(error.localizedDescription)
+                self.notifyError(readProblem(error, at: request.location))
             }
         }
     }
