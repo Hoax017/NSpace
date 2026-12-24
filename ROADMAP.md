@@ -297,7 +297,9 @@ Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L
 - [x] **V1** (XL) Design note: a file system provider contract covering list, stat, read, write, move, delete, watch, cancellation and capability flags. See `docs/design/virtual-file-system.md`, which also splits V2 to V7 into steps
 - [ ] **V2** (L) Move local file access behind the contract, with no behaviour change
 - [ ] **V3** (L) Streaming transfers between any two providers
-- [x] **V4** (M) Keychain credential store and connection manager UI
+- [ ] **V4** (M) Keychain credential store and connection manager UI
+  - [x] V4a and V4b: credential store, saved connections, trusted keys, manager window
+  - [ ] V4c: password and trust dialogs, address field, "copy address", warning for unencrypted FTP and HTTP. Waits for V2f
   - Connections pod: `ConnectionLibrary` (connections and their secrets), `TrustStore` (SSH host keys and TLS exceptions, no UI yet), `SSHConfig`, `ConnectionAddress`. Providers get them through `SavedCredentialSource` and `SavedServerTrust`; the password and trust dialogs, the address field and "copy address" are still to do, with the first protocol. Connect stays off until phase 3 brings a protocol
 - [ ] **V5** (M) Remote listing cache, offline state and reconnect
 - [ ] **V6** (M) Edit remote files: download, watch, upload, with a dirty files panel
