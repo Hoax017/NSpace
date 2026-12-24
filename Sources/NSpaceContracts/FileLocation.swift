@@ -222,8 +222,9 @@ extension FileLocation {
             return
         }
         precondition(url.isFileURL, "Not a file of this Mac")
-        // A host or a NUL is all that is left to object to. Neither is part of a path here: with U+FFFD it is only a missing item.
-        let path = url.path.replacingOccurrences(of: "\0", with: "\u{FFFD}")
+        // A host or a NUL is all that is left to object to. The host is no part of a path here. A URL with a NUL has no
+        // path at all, so its encoded text stands in: that only names a missing item, where "" could become a folder.
+        let path = url.path.isEmpty || url.path.utf8.contains(0) ? url.path(percentEncoded: true) : url.path
         self = .local(LocalLocation(unchecked: URL(fileURLWithPath: path.hasPrefix("/") ? path : "/" + path)))
     }
 

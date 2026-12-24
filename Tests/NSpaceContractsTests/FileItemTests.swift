@@ -24,6 +24,6 @@ import Testing
     @Test func everyFileURLOfThisMacHasALocation() throws {
         #expect(FileLocation(onThisMac: URL(fileURLWithPath: "/a/b/")) == FileLocation(fileURL: URL(fileURLWithPath: "/a/b")))
         #expect(FileLocation(onThisMac: try #require(URL(string: "file://server/a"))).localURL?.path == "/a")
-        #expect(FileLocation(onThisMac: try #require(URL(string: "file:///a%00b"))).localURL?.path == "/a\u{FFFD}b")
+        #expect(FileLocation(onThisMac: try #require(URL(string: "file:///a%00b"))).localURL?.path == "/a%00b")
     }
 }
