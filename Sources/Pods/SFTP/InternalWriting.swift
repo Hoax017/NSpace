@@ -290,9 +290,9 @@ private actor Writer: FileWriter {
         do {
             try await first.done(at: staged.target)
         } catch let error as FileSystemError where error.code == .serverFailure && staged.session.isAlive {
-            // SFTP has no word for a full disk
+            // SFTP has no word for a full disk, and some file systems stop with a few megabytes left
             if let folder = staged.target.remote?.parent, let path = path(of: folder),
-               let space = try await staged.session.spaceIfKnown(path, staged.target), space.available < 1 << 20 {
+               let space = try await staged.session.spaceIfKnown(path, staged.target), space.available < 16 << 20 {
                 throw FileSystemError(.quotaExceeded, at: staged.target)
             }
             throw error

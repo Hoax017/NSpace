@@ -47,12 +47,12 @@ func fileSystem(_ program: String, _ arguments: [String] = [], silenceLimit: Dur
 extension SFTPFileSystem {
     var root: FileLocation { .remote(RemoteLocation(connection: connection)) }
 
-    func location(_ url: URL) throws -> FileLocation {
-        try url.path.split(separator: "/").reduce(root) { try $0.child(String($1)) }
-    }
+    func location(_ url: URL) throws -> FileLocation { try root.appending(url.path) }
 }
 
 extension FileLocation {
+    func appending(_ path: String) throws -> FileLocation { try path.split(separator: "/").reduce(self) { try $0.child(String($1)) } }
+
     func child(_ name: String) throws -> FileLocation { .remote(try #require(remote).appending(try #require(RemoteName(name)))) }
 }
 
