@@ -296,6 +296,12 @@ Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L
 
 - [x] **V1** (XL) Design note: a file system provider contract covering list, stat, read, write, move, delete, watch, cancellation and capability flags. See `docs/design/virtual-file-system.md`, which also splits V2 to V7 into steps
 - [ ] **V2** (L) Move local file access behind the contract, with no behaviour change
+  - [x] V2a `LocalFiles`, the provider for this Mac
+  - [ ] V2b `FileItem` and `DirectorySnapshot` carry a location, and DirectoryReader reads through the contract
+  - [ ] V2c Navigation and saved state use locations
+  - [ ] V2d Operations, conflicts, trash and history use locations
+  - [ ] V2e Local-only features are disabled, with a reason, away from this Mac
+  - [ ] V2f `FileItem.url` is gone, and connections may open
 - [ ] **V3** (L) Streaming transfers between any two providers
 - [ ] **V4** (M) Keychain credential store and connection manager UI
 - [ ] **V5** (M) Remote listing cache, offline state and reconnect
