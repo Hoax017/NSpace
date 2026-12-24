@@ -318,8 +318,8 @@ Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L
   - [ ] V6b: open a remote file, the panel of unsent changes, a question at quit. After V3c
 - [ ] **V7** (M) Conformance test suite every provider must pass
   - [x] V7a: one function per rule (`Tests/NSpaceTestSupport/ProviderConformance.swift`), passed by every in-memory profile. A provider with one planted mistake fails each time
-  - [ ] V7a on `LocalFiles`: when V2a is merged
-  - [ ] V7b: a silent server, lost answers and a broken upload, against a scripted server on the loopback address
+  - [ ] V7a on `LocalFiles`: runs in temporary folders, without the Trash rule. Open: "unusual names survive" expects `displayName` to replace control characters, which `NSpaceContracts` does for remote names only
+  - [x] V7b: a silent server, lost answers and a broken upload, against a scripted server on the loopback address (`Tests/NSpaceTestSupport/ScriptedServer.swift`)
 
 ## Phase 3: Protocols
 
