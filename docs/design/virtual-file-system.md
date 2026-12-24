@@ -206,7 +206,7 @@ A stream of bytes loses clones, extended attributes, Finder tags, ACLs and resou
 - Links on the server can lead two paths to one item. Asking the server for every claim is too slow, so locks do not see it. The versions and `.createNew` still protect the data.
 - Two connections to one account are two providers. V4 warns when the same host and user are saved twice.
 
-`LockPath.ancestors` searches for the character `/`. A name that begins with a combining accent joins with it into another character and would be missed (found by reading, not reproduced). V2 changes the search to bytes, with a test.
+`LockPath.ancestors` searched for the character `/`. A name that begins with a combining accent joins with it into another character and was missed, so a job on a folder did not wait for one inside such a name. V2 searches bytes, with a test.
 
 ### 3.8 Cache and staleness
 
