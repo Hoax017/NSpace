@@ -80,10 +80,10 @@ enum Formatters {
     /// Two icon paths: ordinary files use the generic UTType icon (fast synchronous path, cached per type);
     /// packages/apps (.app etc) keep their real icon inside the bundle and must be read by file path or they show blank; cached per path
     static func icon(for item: FileItem) -> NSImage {
-        if item.isPackage {
-            let key = "path:" + item.url.path
+        if item.isPackage, let path = item.location.localURL?.path {
+            let key = "path:" + path
             if let cached = iconCache[key] { return cached }
-            let image = NSWorkspace.shared.icon(forFile: item.url.path)
+            let image = NSWorkspace.shared.icon(forFile: path)
             image.size = NSSize(width: 16, height: 16)
             iconCache[key] = image
             return image
@@ -100,10 +100,11 @@ enum Formatters {
     /// A folder's own icon. By path, so never in the per-type caches. The folder's date is part of the key because adding
     /// its icon file changes it; `forgetCustomIcons` covers a replaced icon, which may not.
     static func customIcon(for item: FileItem) -> NSImage {
-        let key = "\(item.url.path)|\(item.modified?.timeIntervalSinceReferenceDate ?? 0)"
+        guard let path = item.location.localURL?.path else { return fullIcon(for: item) }
+        let key = "\(path)|\(item.modified?.timeIntervalSinceReferenceDate ?? 0)"
         if let cached = customIconCache[key] { return cached }
         if customIconCache.count >= 256 { customIconCache.removeAll() }
-        let image = NSWorkspace.shared.icon(forFile: item.url.path)
+        let image = NSWorkspace.shared.icon(forFile: path)
         customIconCache[key] = image
         return image
     }
@@ -113,13 +114,12 @@ enum Formatters {
     /// Large icon (for the icon grid and column preview): keeps the system's multi-resolution representations, size untouched.
     /// Cached separately from the 16pt list icons (NSImage.size is shared mutable state; mixing them would inflate list icons); NSImageView scales as needed for display
     static func fullIcon(for item: FileItem) -> NSImage {
-        let key: String = item.isPackage
-            ? "path:" + item.url.path
-            : (item.contentTypeID ?? (item.isDirectory ? "public.folder" : "public.data"))
+        let packagePath = item.isPackage ? item.location.localURL?.path : nil
+        let key: String = packagePath.map { "path:" + $0 }
+            ?? (item.contentTypeID ?? (item.isDirectory ? "public.folder" : "public.data"))
         if let cached = fullIconCache[key] { return cached }
-        let image: NSImage = item.isPackage
-            ? NSWorkspace.shared.icon(forFile: item.url.path)
-            : NSWorkspace.shared.icon(for: UTType(key) ?? (item.isDirectory ? .folder : .data))
+        let image: NSImage = packagePath.map { NSWorkspace.shared.icon(forFile: $0) }
+            ?? NSWorkspace.shared.icon(for: UTType(key) ?? (item.isDirectory ? .folder : .data))
         fullIconCache[key] = image
         return image
     }

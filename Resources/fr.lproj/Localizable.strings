@@ -1323,3 +1323,6 @@
 "The destination does not accept the name of %@." = "La destination n’accepte pas le nom de %@.";
 "%@ is nested too deeply to be copied." = "%@ est imbriqué trop profondément pour être copié.";
 "%@ cannot take the place of the item that is there." = "%@ ne peut pas prendre la place de l’élément déjà présent.";
+
+"remote.reason.localOnly" = "Cette fonction ne marche qu’avec les fichiers de ce Mac.";
+"remote.reason.notYet" = "Cette fonction n’est pas encore disponible sur un serveur.";

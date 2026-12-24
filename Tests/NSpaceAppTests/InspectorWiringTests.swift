@@ -21,7 +21,7 @@ import Testing
         let file = dir.appendingPathComponent("note.txt")
         try FaultFixture.write(Data("hello".utf8), to: file)
         let section = InspectorSectionView(frame: .zero)
-        section.show(selection: [item(file, size: 5)], directory: dir)
+        section.show(selection: [item(file, size: 5)], folder: FileLocation(onThisMac: dir))
         await settle(section) { section.testRows.contains(file.path) }
         #expect(section.testHeader == "note.txt")
         #expect(section.testRows.contains(file.path))
@@ -32,7 +32,7 @@ import Testing
         defer { FaultFixture.remove(dir) }
         try FaultFixture.write(to: dir.appendingPathComponent("a"))
         let section = InspectorSectionView(frame: .zero)
-        section.show(selection: [], directory: dir)
+        section.show(selection: [], folder: FileLocation(onThisMac: dir))
         await settle(section) { !section.testRows.isEmpty && !section.testRows.contains(L10n.t("inspector.calculating")) }
         #expect(section.testHeader == dir.lastPathComponent)
         #expect(section.testRows.contains(dir.path))
@@ -43,7 +43,7 @@ import Testing
         let dir = try FaultFixture.tempDir("nspace-inspectorui")
         defer { FaultFixture.remove(dir) }
         let section = InspectorSectionView(frame: .zero)
-        section.show(selection: [item(dir.appendingPathComponent("gone.txt"), size: 1)], directory: dir)
+        section.show(selection: [item(dir.appendingPathComponent("gone.txt"), size: 1)], folder: FileLocation(onThisMac: dir))
         await settle(section) { !section.testRows.isEmpty }
         #expect(section.testRows.first?.contains("gone.txt") == true)
     }
@@ -54,7 +54,7 @@ import Testing
         let sub = dir.appendingPathComponent("sub")
         try FaultFixture.write(Data(repeating: 1, count: 8192), to: sub.appendingPathComponent("big"))
         let section = InspectorSectionView(frame: .zero)
-        section.show(selection: [item(sub, folder: true), item(dir.appendingPathComponent("a"), size: 2)], directory: dir)
+        section.show(selection: [item(sub, folder: true), item(dir.appendingPathComponent("a"), size: 2)], folder: FileLocation(onThisMac: dir))
         #expect(section.testRows.contains(L10n.t("inspector.calculating")))
         await settle(section) { !section.testRows.contains(L10n.t("inspector.calculating")) }
         #expect(!section.testRows.contains(L10n.t("inspector.calculating")))

@@ -9,11 +9,11 @@ import Testing
                  isSymlink: false, isHidden: false, size: nil, modified: nil, created: nil, contentTypeID: nil)
     }
 
-    private func names(_ urls: [URL]) -> [String] { urls.map(\.lastPathComponent) }
+    private func names(_ items: [FileLocation]) -> [String] { items.compactMap(\.displayName) }
 
     private func model(selected: [String] = []) -> SelectByPatternModel {
         let items = [item("a.jpg"), item("b.png"), item("c.jpg"), item("photos.jpg", directory: true), item("Pages.app", directory: true, package: true)]
-        return SelectByPatternModel(items: items, selected: Set(selected.map { URL(fileURLWithPath: "/x/" + $0) }))
+        return SelectByPatternModel(items: items, selected: Set(selected.map { ItemKey(item($0)) }))
     }
 
     @Test func anEmptyPatternSelectsNothingEvenInverted() {

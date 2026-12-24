@@ -40,6 +40,15 @@ import Testing
         }
     }
 
+    @Test func rulesNeverMatchAnItemOnAServer() async throws {
+        try await withRules { _ in
+            try HiddenItems.save([HiddenRule(pattern: "a.txt")])
+            let remote = FileItem(location: InMemoryFileSystem().location("a.txt"), name: "a.txt", isDirectory: false, isPackage: false,
+                                  isSymlink: false, isHidden: false, size: nil, modified: nil, created: nil, added: nil, contentTypeID: nil)
+            #expect(HiddenItems.filter([remote], includeHidden: false).count == 1)
+        }
+    }
+
     @Test func aPackageCountsAsAFile() async throws {
         try await withRules { dir in
             try HiddenItems.save([HiddenRule(pattern: "QThing.app", target: .files)])

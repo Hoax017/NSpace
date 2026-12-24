@@ -99,7 +99,7 @@ final class InspectorSectionView: NSView {
     private let scroll = NSScrollView()
     private let stack = NSStackView()
     private var task: Task<Void, Never>?
-    private var shown: [URL] = []
+    private var shown: [ItemKey] = []
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -142,15 +142,17 @@ final class InspectorSectionView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("UI is built in code; no xib") }
 
-    func show(selection: [FileItem], directory: URL) {
-        let wanted = selection.isEmpty ? [directory] : selection.map(\.url)
+    func show(selection: [FileItem], folder: FileLocation) {
+        let wanted = selection.isEmpty ? [ItemKey(folder)] : selection.map { ItemKey($0) }
         guard wanted != shown else { return }
         shown = wanted
         task?.cancel()
         if selection.count > 1 {
             showSeveral(selection)
+        } else if let url = wanted[0].location.localURL {
+            showOne(url)
         } else {
-            showOne(wanted[0])
+            showRemote(selection.first, at: wanted[0].location)
         }
     }
 
@@ -159,6 +161,12 @@ final class InspectorSectionView: NSView {
         task?.cancel()
         task = nil
         shown = []
+    }
+
+    /// An item of a server: what its listing said, with nothing more to read
+    private func showRemote(_ item: FileItem?, at location: FileLocation) {
+        header.stringValue = item?.name ?? location.displayName ?? "—"
+        present(InfoPanel.remoteFacts(for: item, at: location).filter { $0.value != "—" }.map(InspectorRow.init))
     }
 
     private func showOne(_ url: URL) {
@@ -195,9 +203,10 @@ final class InspectorSectionView: NSView {
     private func showSeveral(_ items: [FileItem]) {
         header.stringValue = L10n.f("inspector.itemCount", items.count)
         let tally = SelectionTally(items)
-        present(InspectorRows.rows(for: tally, stillCounting: tally.isPartial))
-        guard tally.isPartial else { return }
-        let folders = items.filter { $0.size == nil }.map(\.url)
+        // A folder on a server is not measured: the total stays "at least"
+        let measurable = RemoteGate.localURLs(of: items.filter { $0.size == nil })
+        present(InspectorRows.rows(for: tally, stillCounting: tally.isPartial && measurable != nil))
+        guard tally.isPartial, let folders = measurable else { return }
         task = Task { [weak self] in
             var bytes: Int64 = 0
             var complete = true

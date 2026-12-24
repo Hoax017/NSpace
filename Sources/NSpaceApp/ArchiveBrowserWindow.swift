@@ -439,11 +439,13 @@ extension MainWindowController {
     /// The one selected item, when it is an archive that can be browsed
     var selectedArchive: URL? {
         let selection = grid.activePane.toolSelection
-        guard selection.count == 1, ArchiveEngineNode.isBrowsable(selection[0].url) else { return nil }
-        return selection[0].url
+        guard selection.count == 1, let url = selection[0].location.localURL,
+              ArchiveEngineNode.isBrowsable(url) else { return nil }
+        return url
     }
 
     @objc func showArchiveBrowser(_ sender: Any?) {
+        guard localToolSelection(for: #selector(showArchiveBrowser(_:))) != nil else { return }
         guard let archive = selectedArchive else { NSSound.beep(); return }
         ArchiveBrowserWindowController.show(archive: archive, coordinator: coordinator)
     }

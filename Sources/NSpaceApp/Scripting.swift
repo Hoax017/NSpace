@@ -124,7 +124,7 @@ final class ScriptPane: NSObject {
     }
 
     @objc var selectedItems: [URL] {
-        get { pane?.currentSelectedItems().map(\.url) ?? [] }
+        get { pane?.currentSelectedItems().compactMap(\.location.localURL) ?? [] }
         set {
             guard let pane = livePane() else { return }
             switch ScriptPlan.selection(newValue, in: pane.activeTab.browser.current) {

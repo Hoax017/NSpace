@@ -103,6 +103,9 @@ final class PreviewSectionView: NSView {
         case .item(let url, let title):
             setPreviewItem(url)
             present(message: nil, name: title)
+        case .elsewhere(let title):
+            setPreviewItem(nil)
+            present(message: RemoteGate.Reason.localOnly.text, name: title)
         case .several(let count, let folders, let bytes):
             setPreviewItem(nil)
             let size = bytes > 0 ? Formatters.size.string(fromByteCount: bytes) : nil
@@ -153,13 +156,14 @@ final class PreviewSectionView: NSView {
         actions.show(PanelAction.list().enabled.compactMap(PanelAction.action))
     }
 
-    func setAvailability(_ available: (PanelAction) -> Bool) {
-        actions.setAvailability(available)
+    func setAvailability(_ available: (PanelAction) -> Bool, refusal: (PanelAction) -> RemoteGate.Reason? = { _ in nil }) {
+        actions.setAvailability(available, refusal: refusal)
     }
 
     var testMessage: String { message.isHidden ? "" : message.stringValue }
     var testName: String { name.stringValue }
     var testActionIDs: [String] { actions.ids }
+    var testActionButtons: [NSButton] { actions.testButtons }
 }
 
 /// Icon buttons that wrap onto as many rows as the panel's width needs
@@ -171,6 +175,7 @@ final class ActionFlowView: NSView {
     private static let gap: CGFloat = 4
 
     var ids: [String] { entries.map(\.action.id) }
+    var testButtons: [NSButton] { entries.map(\.button) }
 
     override var isFlipped: Bool { true }
 
@@ -193,8 +198,14 @@ final class ActionFlowView: NSView {
         invalidateIntrinsicContentSize()
     }
 
-    func setAvailability(_ available: (PanelAction) -> Bool) {
-        for entry in entries { entry.button.isEnabled = available(entry.action) }
+    /// A button that a server rules out shows the reason in place of its name
+    func setAvailability(_ available: (PanelAction) -> Bool, refusal: (PanelAction) -> RemoteGate.Reason?) {
+        for entry in entries {
+            let reason = refusal(entry.action)
+            entry.button.isEnabled = available(entry.action)
+            entry.button.toolTip = reason?.text ?? L10n.t(entry.action.titleKey)
+            entry.button.setAccessibilityHelp(reason?.text)
+        }
     }
 
     @objc private func clicked(_ sender: NSButton) {

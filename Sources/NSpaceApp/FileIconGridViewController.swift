@@ -201,10 +201,10 @@ final class FileIconItem: NSCollectionViewItem {
 /// double-click opens, context menu reuses the builder, drag-out/drop use the same volume rules, space for Quick Look.
 /// Inline rename isn't supported in this phase (the menu item is honestly grayed out, no faking).
 @MainActor
-final class FileIconGridViewController: NSViewController, FileRevealTarget {
+final class FileIconGridViewController: NSViewController, LocationRevealTarget, LocationAwareView {
     let model: DirectoryViewModel
     weak var coordinator: FileOpsCoordinator?
-    var onNavigate: ((URL) -> Void)?
+    var onNavigate: ((FileLocation) -> Void)?
     var onInteract: (() -> Void)?
     var onSelectionChange: (() -> Void)?
     var onContentChange: (() -> Void)?
@@ -222,11 +222,11 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget {
     private let keyboardCursorView = KeyboardCursorView()
 
     /// Target to reveal (select) after an operation completes; the icon view has no inline rename, so the rename flag is ignored
-    private var pendingReveal: (url: URL, rename: Bool)?
+    var pendingReveal: PendingReveal?
 
-    /// Selected URL cache (I-32): updated on selection change, the source of truth for restoring selection in applySnapshot.
+    /// Selected item cache (I-32): updated on selection change, the source of truth for restoring selection in applySnapshot.
     /// Looking up selectionIndexPaths directly would mis-map (model.items is already new), making the selection "drift" to the top item after a delete.
-    private var selectionURLCache: Set<URL> = []
+    private var selectionCache: Set<ItemKey> = []
 
     // Grouped view state (M26 v2): the single source of truth for section ↔ model index mapping; never scatter index arithmetic elsewhere.
     // Ungrouped it's one full section (identity mapping); grouped it's one section per group.
@@ -251,6 +251,7 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget {
 
     /// Current directory (destination of empty-space Copy Path / New / Paste; same semantics as the list view)
     var currentDirectory: URL { model.directory }
+    var currentLocation: FileLocation { model.location }
 
     init(model: DirectoryViewModel) {
         self.model = model
@@ -449,21 +450,21 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget {
 
     // MARK: Snapshot presentation
 
-    private var lastSnapshotDirectory: URL?
+    private var lastSnapshotLocation: FileLocation?
 
     private func applySnapshot() {
-        if lastSnapshotDirectory != model.directory {
-            lastSnapshotDirectory = model.directory
+        if lastSnapshotLocation != model.location {
+            lastSnapshotLocation = model.location
             cancelDecorationWork()
         }
         // Same-directory refreshes clear the thumbnail overlay too: file contents may have changed (the IconThumb cache key includes mtime)
         thumbOverlay.removeAll()
         emptyLabel.isHidden = true
         keyboardCursor = nil           // Positions mean something else after a refresh
-        let kept = selectionURLCache   // I-32: source of truth for the actual pre-delete selection (not the shifted selectionIndexPaths)
+        let kept = selectionCache   // I-32: source of truth for the actual pre-delete selection (not the shifted selectionIndexPaths)
         rebuildSections()              // M26 v2: rebuild the section ↔ model mapping when grouped (before reloadData)
         collectionView.reloadData()
-        select(urls: Array(kept), scroll: false)   // An empty set goes through too → deselectAll clears explicitly (deleted items don't "drift" onto new ones)
+        select(kept.map(\.location), scroll: false)   // An empty set goes through too → deselectAll clears explicitly (deleted items don't "drift" onto new ones)
         if model.items.isEmpty, !model.isLoading {
             showEmptyState(L10n.t("empty.folder"))
         }
@@ -482,7 +483,7 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget {
         for ip in collectionView.indexPathsForVisibleItems() {
             guard let cell = collectionView.item(at: ip) as? FileIconItem,
                   let file = fileItem(at: ip) else { continue }
-            cell.decorate(FileDecoration(file, model.metadata[file.url], largeIcon: true))
+            cell.decorate(FileDecoration(file, model.metadata[file], largeIcon: true))
         }
     }
 
@@ -491,10 +492,10 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget {
         for ip in collectionView.indexPathsForVisibleItems() {
             guard let cell = collectionView.item(at: ip) as? FileIconItem,
                   let file = fileItem(at: ip) else { continue }
-            let cut = coordinator?.isCut(file.url) ?? false
-            cell.configure(icon: thumbOverlay[file.url] ?? Formatters.fullIcon(for: file),
+            let cut = file.location.localURL.flatMap { coordinator?.isCut($0) } ?? false
+            cell.configure(icon: thumbOverlay[file] ?? Formatters.fullIcon(for: file),
                            name: file.name, dimmed: file.isHidden || cut)
-            cell.decorate(FileDecoration(file, model.metadata[file.url], largeIcon: true))
+            cell.decorate(FileDecoration(file, model.metadata[file], largeIcon: true))
         }
     }
 
@@ -550,10 +551,10 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget {
 
     /// Rebuilds sections + reloads (preserving URL selection); shared by collapse/filter/toggle changes
     private func rebuildAndReloadPreservingSelection() {
-        let kept = selectionURLCache
+        let kept = selectionCache
         rebuildSections()
         collectionView.reloadData()
-        select(urls: Array(kept), scroll: false)
+        select(kept.map(\.location), scroll: false)
     }
 
     @objc func toggleGrouping(_ sender: Any?) {
@@ -611,10 +612,10 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget {
         guard view.window != nil, !model.items.isEmpty else { return }
         var wanted = Set<URL>()
         for ip in collectionView.indexPathsForVisibleItems() {
-            guard let item = fileItem(at: ip) else { continue }
-            if thumbOverlay[item.url] == nil, wantsThumbnail(item) {
-                wanted.insert(item.url)
-                requestThumbnail(item.url)
+            guard let item = fileItem(at: ip), let url = item.location.localURL else { continue }
+            if thumbOverlay[url] == nil, wantsThumbnail(item) {
+                wanted.insert(url)
+                requestThumbnail(url)
             }
         }
         for (url, task) in thumbTasks where !wanted.contains(url) {
@@ -645,7 +646,7 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget {
             guard let cg else { return }
             let image = NSImage(cgImage: cg, size: NSSize(width: side, height: side))
             self.thumbOverlay[url] = image
-            guard let idx = self.model.items.firstIndex(where: { $0.url == url }),
+            guard let idx = self.model.items.firstIndex(where: { $0.location.localURL == url }),
                   let ip = self.indexPath(forModelIndex: idx),
                   let cell = self.collectionView.item(at: ip) as? FileIconItem
             else { return }
@@ -714,18 +715,18 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget {
     var selectedItems: [FileItem] {
         collectionView.selectionIndexPaths.sorted().compactMap { fileItem(at: $0) }
     }
-    var selectedURLs: [URL] { selectedItems.map(\.url) }
 
     /// UISelfTest (I-32): raw selection count at the view layer (queries collectionView directly, bypassing model mapping); verifies a real clear after delete
     var uiTestRawSelectionCount: Int { collectionView.selectionIndexPaths.count }
 
-    /// Restores the selection from a URL set (view mode migration / keeping it over FSEvents refresh); matches standardized paths (trailing-slash differences across sources, I-39);
+    func select(urls: [URL]) { select(urls.map { FileLocation(onThisMac: $0) }) }
+
+    /// Restores a selection (view mode migration / keeping it over FSEvents refresh); matches standardized paths (trailing-slash differences across sources, I-39);
     /// goes through the group mapping via indexPath(forModelIndex:) (items in collapsed/filtered groups naturally drop out).
-    func select(urls: [URL], scroll: Bool = true) {
-        let wanted = Set(urls.map { $0.standardizedFileURL.path })
+    func select(_ locations: [FileLocation], scroll: Bool = true) {
+        let wanted = Set(locations)
         var paths = Set<IndexPath>()
-        for (i, item) in model.items.enumerated()
-        where wanted.contains(item.url.standardizedFileURL.path) {
+        for (i, item) in model.items.enumerated() where wanted.contains(item.location) {
             if let ip = indexPath(forModelIndex: i) { paths.insert(ip) }
         }
         collectionView.deselectAll(nil)
@@ -733,35 +734,28 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget {
             collectionView.selectItems(at: paths, scrollPosition: scroll ? .nearestHorizontalEdge : [])
         }
         // Programmatic select/deselect doesn't call the delegate → manually sync the cache to the exact matched set (empty means empty)
-        selectionURLCache = Set(paths.compactMap { fileItem(at: $0)?.url })
+        selectionCache = Set(paths.compactMap { fileItem(at: $0).map(ItemKey.init) })
     }
 
     // MARK: Reveal (select after creating; the icon view has no inline rename, so rename is ignored: honest, no faking)
-
-    func prepareReveal(_ url: URL, rename: Bool) { pendingReveal = (url, rename) }
-
-    func takePendingReveal() -> (url: URL, rename: Bool)? {
-        defer { pendingReveal = nil }
-        return pendingReveal
-    }
 
     /// UISelfTest (I-56): whether a pending reveal is still set (verifies the pending target really moved on a view mode switch)
     var uiTestHasPendingReveal: Bool { pendingReveal != nil }
 
     private func revealPendingIfPossible() {
-        // Standardized path compare + case-insensitive fallback, unified in model.itemIndex(forURL:) (same fix as I-39/I-55)
+        // Standardized path compare + case-insensitive fallback, unified in model.itemIndex(for:) (same fix as I-39/I-55)
         guard let pending = pendingReveal else { return }
-        guard let idx = model.itemIndex(forURL: pending.url),
+        guard let idx = model.itemIndex(for: pending.location),
               let ip = indexPath(forModelIndex: idx)
         else {
             // Target directory loaded but target not found: void the pending target, or it would later "ghost-select" and steal keyboard focus
-            if model.isLoadedDirectory(forParentOf: pending.url) { pendingReveal = nil }
+            if model.isLoadedDirectory(forParentOf: pending.location) { pendingReveal = nil }
             return
         }
         pendingReveal = nil
         collectionView.deselectAll(nil)
         collectionView.selectItems(at: [ip], scrollPosition: .nearestHorizontalEdge)
-        selectionURLCache = [pending.url]   // I-32: sync the cache source of truth on programmatic selection
+        selectionCache = [ItemKey(pending.location)]   // I-32: sync the cache source of truth on programmatic selection
         view.window?.makeFirstResponder(collectionView)   // I-48: focus the grid so the selection shows the blue accent (otherwise an unemphasized gray that's nearly invisible)
         onSelectionChange?()
     }
@@ -770,17 +764,19 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget {
 
     private func open(_ item: FileItem) {
         if item.isDirectory && !item.isPackage {
-            onNavigate?(item.url)
+            onNavigate?(item.location)
+        } else if let url = item.location.localURL {
+            coordinator?.recordAccess(url)   // M28: opening a file = one usage record
+            NSWorkspace.shared.open(url)
         } else {
-            coordinator?.recordAccess(item.url)   // M28: opening a file = one usage record
-            NSWorkspace.shared.open(item.url)
+            RemoteGate.say(.notYet, in: view.window)
         }
     }
 
     // MARK: Context menu (reuses the builder; unimplemented actions gray out automatically)
 
     private func buildMenu() -> NSMenu {
-        FileContextMenuBuilder.menu(selection: selectedItems, directory: model.directory, target: self)
+        FileContextMenuBuilder.menu(selection: selectedItems, folder: currentLocation, target: self)
     }
 
     // MARK: Menu commands (responder chain; semantics match the list)
@@ -788,12 +784,12 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget {
     @objc func toggleHiddenFiles(_ sender: Any?) { model.includeHidden.toggle() }
     @objc func refresh(_ sender: Any?) { model.reload() }
 
-    @objc func copyItems(_ sender: Any?) { coordinator?.copy(selectedURLs) }
-    @objc func cutItems(_ sender: Any?) { coordinator?.cut(selectedURLs) }
+    @objc func copyItems(_ sender: Any?) { withLocalSelection(#selector(copyItems(_:))) { coordinator?.copy($0) } }
+    @objc func cutItems(_ sender: Any?) { withLocalSelection(#selector(cutItems(_:))) { coordinator?.cut($0) } }
     /// Put Back (only inside the Trash; works only for items in the ledger, others honestly grayed out)
-    @objc func putBackItems(_ sender: Any?) { coordinator?.putBack(selectedURLs) }
+    @objc func putBackItems(_ sender: Any?) { withLocalSelection(#selector(putBackItems(_:))) { coordinator?.putBack($0) } }
 
-    @objc func pasteItems(_ sender: Any?) { coordinator?.paste(into: model.directory, revealIn: self) }
+    @objc func pasteItems(_ sender: Any?) { withLocalFolder(#selector(pasteItems(_:))) { coordinator?.paste(into: $0, revealIn: self) } }
     /// Copy Path (⌘⇧C): **with nothing selected, falls back to the current directory**. Pressing the shortcut on empty space in a folder
     /// means "copy the path of the folder I'm in" (Finder's ⌥⌘C on empty space also gives the current folder).
     /// It used to pass only selectedURLs, an empty array with no selection, which copyPaths' guard swallowed, so the shortcut seemed dead.
@@ -801,31 +797,38 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget {
 
     /// For self-tests to inject a private pasteboard (the product path always uses .general)
     func copyPath(to pasteboard: NSPasteboard) {
-        coordinator?.copyPaths(selectedURLs.isEmpty ? [currentDirectory] : selectedURLs, to: pasteboard)
+        withLocalFolder(#selector(copyPath(_:))) { folder in
+            coordinator?.copyPaths(selectedURLs.isEmpty ? [folder] : selectedURLs, to: pasteboard)
+        }
     }
     @objc func copy(_ sender: Any?) { copyItems(sender) }
     @objc func cut(_ sender: Any?) { cutItems(sender) }
     @objc func paste(_ sender: Any?) { pasteItems(sender) }
 
-    @objc func duplicateItems(_ sender: Any?) { coordinator?.duplicate(selectedURLs) }
-    @objc func moveToTrash(_ sender: Any?) { coordinator?.moveToTrash(selectedURLs) }
-    @objc func newFolderHere(_ sender: Any?) { coordinator?.newFolder(in: model.directory, revealIn: self) }
-    @objc func editTags(_ sender: Any?) { coordinator?.metadataActions.editTags(of: selectedItems, host: self) }
-    @objc func editComment(_ sender: Any?) { coordinator?.metadataActions.editComment(of: selectedItems) }
-    @objc func editFolderIcon(_ sender: Any?) { coordinator?.metadataActions.editFolderIcon(of: selectedItems) }
-    @objc func newFileHere(_ sender: Any?) { coordinator?.newFile(in: model.directory, revealIn: self) }
-    @objc func copyToOtherPane(_ sender: Any?) { coordinator?.copyToOtherPane(selectedURLs) }
-    @objc func moveToOtherPane(_ sender: Any?) { coordinator?.moveToOtherPane(selectedURLs) }
+    @objc func duplicateItems(_ sender: Any?) { withLocalSelection(#selector(duplicateItems(_:))) { coordinator?.duplicate($0) } }
+    @objc func moveToTrash(_ sender: Any?) { withLocalSelection(#selector(moveToTrash(_:))) { coordinator?.moveToTrash($0) } }
+    @objc func newFolderHere(_ sender: Any?) { withLocalFolder(#selector(newFolderHere(_:))) { coordinator?.newFolder(in: $0, revealIn: self) } }
+    @objc func editTags(_ sender: Any?) { withLocalSelection(#selector(editTags(_:))) { _ in coordinator?.metadataActions.editTags(of: selectedItems, host: self) } }
+    @objc func editComment(_ sender: Any?) { withLocalSelection(#selector(editComment(_:))) { _ in coordinator?.metadataActions.editComment(of: selectedItems) } }
+    @objc func editFolderIcon(_ sender: Any?) { withLocalSelection(#selector(editFolderIcon(_:))) { _ in coordinator?.metadataActions.editFolderIcon(of: selectedItems) } }
+    @objc func newFileHere(_ sender: Any?) { withLocalFolder(#selector(newFileHere(_:))) { coordinator?.newFile(in: $0, revealIn: self) } }
+    @objc func copyToOtherPane(_ sender: Any?) { withLocalSelection(#selector(copyToOtherPane(_:))) { coordinator?.copyToOtherPane($0) } }
+    @objc func moveToOtherPane(_ sender: Any?) { withLocalSelection(#selector(moveToOtherPane(_:))) { coordinator?.moveToOtherPane($0) } }
 
-    @objc func openSelected(_ sender: Any?) { selectedItems.forEach { open($0) } }
+    @objc func openSelected(_ sender: Any?) {
+        guard !refuses(#selector(openSelected(_:))) else { return }
+        selectedItems.forEach { open($0) }
+    }
 
     @objc func openWithApp(_ sender: Any?) {
         guard let item = sender as? NSMenuItem, let app = item.representedObject as? URL else { return }
-        NSWorkspace.shared.open(selectedURLs, withApplicationAt: app,
-                                configuration: NSWorkspace.OpenConfiguration())
+        withLocalSelection(#selector(openWithApp(_:))) {
+            NSWorkspace.shared.open($0, withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+        }
     }
 
     @objc func openWithOther(_ sender: Any?) {
+        guard !refuses(#selector(openWithOther(_:))) else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
@@ -837,17 +840,18 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget {
     }
 
     @objc func getInfo(_ sender: Any?) {
-        let target = selectedURLs.first ?? model.directory
-        InfoPanel.show(for: target)
+        InfoPanel.show(for: selectedItems.first, in: currentLocation)
     }
 
     @objc func openInTerminal(_ sender: Any?) {
-        TerminalResolver.open(selectedItems.first(where: { $0.isDirectory })?.url ?? model.directory)
+        guard !refuses(#selector(openInTerminal(_:))),
+              let folder = (selectedItems.first(where: { $0.isDirectory })?.location ?? currentLocation).localURL else { return }
+        TerminalResolver.open(folder)
     }
 
     @objc func showPackageContents(_ sender: Any?) {
         guard let pkg = selectedItems.first(where: { $0.isPackage }) else { return }
-        onNavigate?(pkg.url)
+        onNavigate?(pkg.location)
     }
 
     // MARK: Quick Look (space toggles; same responder-chain panel control as the list)
@@ -860,7 +864,7 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget {
             toggleSelectionAtCursor()
             return
         }
-        guard let panel = QLPreviewPanel.shared() else { return }
+        guard !refusesQuickLook, let panel = QLPreviewPanel.shared() else { return }
         if panel.isVisible {
             quickLookDismissing = true
             panel.orderOut(nil)
@@ -893,13 +897,14 @@ extension FileIconGridViewController: MetadataMenuHost {
 
 extension FileIconGridViewController: @preconcurrency NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if RemoteGate.disables(menuItem, for: refusal(of: menuItem.action)) { return false }
         let hasSelection = !collectionView.selectionIndexPaths.isEmpty
         switch menuItem.action {
         // Copy Path is always available: with no selection it falls back to the current directory (same as the list view)
         case #selector(copyPath(_:)):
             return true
         case #selector(putBackItems(_:)):
-            return TrashLocation.isInsideTrash(model.directory) && !selectedURLs.isEmpty
+            return TrashLocation.isInsideTrash(currentLocation) && !selectedURLs.isEmpty
         case #selector(copyItems(_:)), #selector(cutItems(_:)),
              #selector(duplicateItems(_:)), #selector(moveToTrash(_:)), #selector(openSelected(_:)),
              #selector(copyToOtherPane(_:)), #selector(moveToOtherPane(_:)),
@@ -909,11 +914,11 @@ extension FileIconGridViewController: @preconcurrency NSMenuItemValidation {
         // the Trash was browsable: files put here have no undo and no Put Back metadata,
         // so emptying the Trash later would really lose them. Same fix across all three views.
         case #selector(pasteItems(_:)), #selector(paste(_:)):
-            if TrashLocation.isInsideTrash(model.directory) { return false }
+            if TrashLocation.isInsideTrash(currentLocation) { return false }
             return NSPasteboard.general.canReadObject(forClasses: [NSURL.self],
                                                       options: [.urlReadingFileURLsOnly: true])
         case #selector(newFolderHere(_:)), #selector(newFileHere(_:)):
-            return !TrashLocation.isInsideTrash(model.directory)
+            return !TrashLocation.isInsideTrash(currentLocation)
         case #selector(setIconSpacing(_:)):
             menuItem.state = menuItem.tag == iconLayout.spacing ? .on : .off
             return true
@@ -944,11 +949,11 @@ extension FileIconGridViewController: NSCollectionViewDataSource, NSCollectionVi
         let item = collectionView.makeItem(withIdentifier: FileIconItem.reuseID, for: indexPath)
         guard let cell = item as? FileIconItem, let file = fileItem(at: indexPath) else { return item }
         cell.apply(iconLayout)
-        let cut = coordinator?.isCut(file.url) ?? false
+        let cut = file.location.localURL.flatMap { coordinator?.isCut($0) } ?? false
         // Fast path shows the type icon first; a delivered content thumbnail is used directly (upgrade path in requestThumbnail)
-        cell.configure(icon: thumbOverlay[file.url] ?? Formatters.fullIcon(for: file),
+        cell.configure(icon: thumbOverlay[file] ?? Formatters.fullIcon(for: file),
                        name: file.name, dimmed: file.isHidden || cut)
-        cell.decorate(FileDecoration(file, model.metadata[file.url], largeIcon: true))
+        cell.decorate(FileDecoration(file, model.metadata[file], largeIcon: true))
         return item
     }
 
@@ -994,7 +999,7 @@ extension FileIconGridViewController: NSCollectionViewDataSource, NSCollectionVi
 
     private func selectionDidChange() {
         // I-32: user clicks arrive here (didSelect/didDeselect) → source-of-truth bookkeeping
-        selectionURLCache = Set(selectedURLs)
+        selectionCache = Set(selectedItems.map(ItemKey.init))
         onSelectionChange?()
         if QLPreviewPanel.sharedPreviewPanelExists(),
            let panel = QLPreviewPanel.shared(), panel.isVisible {
@@ -1006,7 +1011,7 @@ extension FileIconGridViewController: NSCollectionViewDataSource, NSCollectionVi
 
     func collectionView(_ collectionView: NSCollectionView,
                         pasteboardWriterForItemAt indexPath: IndexPath) -> (any NSPasteboardWriting)? {
-        fileItem(at: indexPath)?.url as NSURL?
+        fileItem(at: indexPath)?.location.localURL as NSURL?
     }
 
     // MARK: Drop target (BG-1: the destination only sends intent; kind decision and submission live in the coordinator)
@@ -1016,13 +1021,14 @@ extension FileIconGridViewController: NSCollectionViewDataSource, NSCollectionVi
                         dropOperation: UnsafeMutablePointer<NSCollectionView.DropOperation>) -> NSDragOperation {
         guard let urls = Self.draggedFileURLs(draggingInfo), !urls.isEmpty else { return [] }
         // Normalize the destination: directory item = drop into that folder; file item/empty space = drop into the current directory
-        var target = model.directory
+        var place = currentLocation
         let dropItem = fileItem(at: proposedIndexPath.pointee as IndexPath)
         if dropOperation.pointee == .on, let f = dropItem, f.isDirectory, !f.isPackage {
-            target = f.url
+            place = f.location
         } else {
             dropOperation.pointee = .before
         }
+        guard let target = DropFeedback.localTarget(place, in: view.window) else { return [] }
         // Refuse dropping a directory into itself/a descendant
         guard urls.allSatisfy({ !FileOpsCoordinator.isSelfOrDescendant(destination: target, ofSource: $0) }) else {
             return []
@@ -1037,10 +1043,11 @@ extension FileIconGridViewController: NSCollectionViewDataSource, NSCollectionVi
     func collectionView(_ collectionView: NSCollectionView, acceptDrop draggingInfo: any NSDraggingInfo,
                         indexPath: IndexPath, dropOperation: NSCollectionView.DropOperation) -> Bool {
         guard let urls = Self.draggedFileURLs(draggingInfo), !urls.isEmpty else { return false }
-        var target = model.directory
+        var place = currentLocation
         if dropOperation == .on, let f = fileItem(at: indexPath), f.isDirectory, !f.isPackage {
-            target = f.url
+            place = f.location
         }
+        guard let target = place.localURL else { return false }
         coordinator?.dropTransfer(urls: urls, into: target,
                                   forceCopy: draggingInfo.draggingSourceOperationMask == .copy)
         return true
@@ -1056,7 +1063,7 @@ extension FileIconGridViewController: NSCollectionViewDataSource, NSCollectionVi
 
 extension FileIconGridViewController: @preconcurrency QLPreviewPanelDataSource, @preconcurrency QLPreviewPanelDelegate {
     func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
-        selectedItems.count
+        selectedURLs.count
     }
 
     func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
@@ -1076,7 +1083,7 @@ extension FileIconGridViewController: @preconcurrency QLPreviewPanelDataSource, 
     func previewPanel(_ panel: QLPreviewPanel!, sourceFrameOnScreenFor item: (any QLPreviewItem)!) -> NSRect {
         if quickLookDismissing { return .zero }
         guard let url = (item as? NSURL) as URL?,
-              let idx = model.items.firstIndex(where: { $0.url == url }),
+              let idx = model.items.firstIndex(where: { $0.location.localURL == url }),
               let ip = indexPath(forModelIndex: idx),
               let attrs = collectionView.layoutAttributesForItem(at: ip),
               let window = view.window else { return .zero }

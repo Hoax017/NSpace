@@ -4,7 +4,7 @@ import SidePanel
 
 /// What the side panel needs from the active pane
 struct DetailSource {
-    let directory: URL
+    let folder: FileLocation
     let selection: [FileItem]
     let pane: PaneViewController
 }
@@ -119,11 +119,12 @@ final class DetailPanelController: NSViewController {
             previewSection.show(PreviewSubject(selection: source.selection))
             refreshActionAvailability(source.pane)
         }
-        if inspectorVisible { inspectorSection.show(selection: source.selection, directory: source.directory) }
+        if inspectorVisible { inspectorSection.show(selection: source.selection, folder: source.folder) }
     }
 
     private func refreshActionAvailability(_ pane: PaneViewController) {
-        previewSection.setAvailability { pane.canPerformContentAction($0.selector) }
+        previewSection.setAvailability({ pane.canPerformContentAction($0.selector) },
+                                       refusal: { pane.contentActionRefusal($0.selector) })
     }
 
     private func perform(_ id: String) {

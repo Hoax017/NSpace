@@ -9,6 +9,8 @@ import NSpaceContracts
 public enum PreviewSubject: Sendable, Equatable {
     case nothing
     case item(url: URL, name: String)
+    /// One item that is not on this Mac, so there is no file to preview
+    case elsewhere(name: String)
     /// `knownBytes` counts files only: a folder's size is not in a listing
     case several(count: Int, folders: Int, knownBytes: Int64)
 
@@ -17,7 +19,8 @@ public enum PreviewSubject: Sendable, Equatable {
         case 0:
             self = .nothing
         case 1:
-            self = .item(url: selection[0].url, name: selection[0].name)
+            self = selection[0].location.localURL.map { .item(url: $0, name: selection[0].name) }
+                ?? .elsewhere(name: selection[0].name)
         default:
             self = .several(count: selection.count,
                             folders: selection.filter { $0.isDirectory && !$0.isPackage }.count,

@@ -145,13 +145,19 @@ final class SearchPanelController: NSObject {
     // MARK: Open / close
 
     /// ⌘F: scopeGlobal=false (current folder); ⌥⌘F: scopeGlobal=true (global)
-    func show(scopeGlobal: Bool, currentDirectory: URL, attachedTo window: NSWindow?,
+    /// `currentDirectory` is nil on a server, where there is no current folder to search
+    func show(scopeGlobal: Bool, currentDirectory: URL?, attachedTo window: NSWindow?,
               onReveal: @escaping (URL) -> Void,
               onStash: (([URL]) -> Void)? = nil) {
         self.currentDirectory = currentDirectory
         self.onReveal = onReveal
         self.onStash = onStash
-        scopePopup.selectItem(at: scopeGlobal ? 0 : 1)
+        scopePopup.item(at: 1)?.isEnabled = currentDirectory != nil
+        let reason = currentDirectory == nil ? RemoteGate.Reason.localOnly.text : nil
+        scopePopup.item(at: 1)?.toolTip = reason
+        scopePopup.toolTip = reason
+        scopePopup.setAccessibilityHelp(reason)
+        scopePopup.selectItem(at: scopeGlobal || currentDirectory == nil ? 0 : 1)
         position(over: window)
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(field)
@@ -583,6 +589,7 @@ final class SearchPanelController: NSObject {
         spinner.isDisplayedWhenStopped = false
 
         scopePopup.addItems(withTitles: [L10n.t("search.scopeGlobal"), L10n.t("search.scopeCurrent")])
+        scopePopup.autoenablesItems = false
         scopePopup.font = .systemFont(ofSize: 11)
         scopePopup.controlSize = .small
         scopePopup.target = self

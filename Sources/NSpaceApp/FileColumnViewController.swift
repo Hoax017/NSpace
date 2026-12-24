@@ -13,11 +13,11 @@ import FileMetadata
 /// Columns load themselves: each has a local DirectoryReader and loads in a Task, cancelled when the column is destroyed/suspended.
 /// The shared model's data source semantics stay untouched (switching back to the list costs nothing), and column loads stop on pane suspend (north star).
 @MainActor
-final class FileColumnViewController: NSViewController {
+final class FileColumnViewController: NSViewController, LocationAwareView {
     /// Read-only consumer of the shared model's config (includeHidden/sort) and FSEvents link; column content doesn't go through it
     let model: DirectoryViewModel
     weak var coordinator: FileOpsCoordinator?
-    var onNavigate: ((URL) -> Void)?
+    var onNavigate: ((FileLocation) -> Void)?
     var onInteract: (() -> Void)?
     var onSelectionChange: (() -> Void)?
 
@@ -29,7 +29,7 @@ final class FileColumnViewController: NSViewController {
 
     /// Suspended state: while set, all column loads are cancelled and showDirectory only records pending (rebuilt on resume)
     private var suspended = false
-    private var pendingDirectory: URL?
+    private var pendingLocation: FileLocation?
 
     var focusTarget: NSView {
         columns.indices.contains(focusedColumnIndex) ? columns[focusedColumnIndex].tableView : view
@@ -45,7 +45,6 @@ final class FileColumnViewController: NSViewController {
     var selectedItems: [FileItem] {
         columns.indices.contains(focusedColumnIndex) ? columns[focusedColumnIndex].selectedItems : []
     }
-    var selectedURLs: [URL] { selectedItems.map(\.url) }
 
     /// UISelfTest (I-32): raw selected row count of the focused column at the view layer (queries tableView directly); verifies a real clear after delete
     var uiTestFocusedRawSelectionCount: Int {
@@ -59,19 +58,20 @@ final class FileColumnViewController: NSViewController {
         let col = columns[focusedColumnIndex]
         let wanted = Set(urls)
         var idx = IndexSet()
-        for (i, item) in col.items.enumerated() where wanted.contains(item.url) { idx.insert(i) }
+        for (i, item) in col.items.enumerated() where item.location.localURL.map(wanted.contains) ?? false { idx.insert(i) }
         col.tableView.selectRowIndexes(idx, byExtendingSelection: false)
     }
 
     /// UISelfTest (I-32): URLs of the focused column's items (lets tests get real URLs, avoiding symlink path mismatches)
     var uiTestFocusedColumnItemURLs: [URL] {
-        columns.indices.contains(focusedColumnIndex) ? columns[focusedColumnIndex].items.map(\.url) : []
+        columns.indices.contains(focusedColumnIndex) ? columns[focusedColumnIndex].items.compactMap(\.location.localURL) : []
     }
 
     /// Directory of the focused column (destination for paste/new/empty-space right-click)
-    var currentDirectory: URL {
-        columns.indices.contains(focusedColumnIndex) ? columns[focusedColumnIndex].directory : model.directory
+    var currentLocation: FileLocation {
+        columns.indices.contains(focusedColumnIndex) ? columns[focusedColumnIndex].location : model.location
     }
+    var currentDirectory: URL { currentLocation.urlOnThisMac }
 
     init(model: DirectoryViewModel) {
         self.model = model
@@ -79,7 +79,7 @@ final class FileColumnViewController: NSViewController {
         // FSEvents link: active directory content changed → refresh the matching column (columns still loading are left alone, avoiding a double read on navigate)
         model.addOnUpdate { [weak self] in
             guard let self, !self.suspended, self.view.window != nil else { return }
-            if let col = self.columns.first(where: { $0.directory.path == self.model.directory.path }),
+            if let col = self.columns.first(where: { $0.location == self.model.location }),
                !col.isLoading {
                 col.reload()
             }
@@ -142,15 +142,15 @@ final class FileColumnViewController: NSViewController {
     }
 
     /// Resumes and aligns to the current directory: refreshes the column chain if on it, otherwise rebuilds
-    func wake(at url: URL) {
+    func wake(at location: FileLocation) {
         suspended = false
-        if let pending = pendingDirectory {
-            pendingDirectory = nil
+        if let pending = pendingLocation {
+            pendingLocation = nil
             showDirectory(pending)
-        } else if columns.contains(where: { $0.directory.path == url.standardizedFileURL.path }) {
+        } else if columns.contains(where: { $0.location == location }) {
             reloadAllColumns()
         } else {
-            showDirectory(url)
+            showDirectory(location)
         }
     }
 
@@ -158,16 +158,16 @@ final class FileColumnViewController: NSViewController {
 
     /// Presents a directory (the single return entry point for pane navigation):
     /// column for this directory exists → truncate to its right; parent on the chain → extend in place; otherwise rebuild the chain
-    func showDirectory(_ url: URL) {
-        let std = url.standardizedFileURL
-        if suspended { pendingDirectory = std; return }
-        if let k = columns.firstIndex(where: { $0.directory.path == std.path }) {
+    func showDirectory(_ location: FileLocation) {
+        let std = location.localURL.map { FileLocation(onThisMac: $0.standardizedFileURL) } ?? location
+        if suspended { pendingLocation = std; return }
+        if let k = columns.firstIndex(where: { $0.location == std }) {
             truncateColumns(after: k)
             removePreview()
-        } else if let p = columns.firstIndex(where: { $0.directory.path == std.deletingLastPathComponent().path }) {
+        } else if let parent = std.parent, let p = columns.firstIndex(where: { $0.location == parent }) {
             truncateColumns(after: p)
             removePreview()
-            columns[p].highlight(url: std)   // Programmatically select the chain row (no further drill-down)
+            columns[p].highlight(std)   // Programmatically select the chain row (no further drill-down)
             appendColumn(for: std)
         } else {
             rebuild(root: std)
@@ -195,22 +195,24 @@ final class FileColumnViewController: NSViewController {
         }
     }
 
-    /// Restores the selection from a URL set (view mode migration): lands on the leaf column, applied after loading
-    func select(urls: [URL]) {
+    func select(urls: [URL]) { select(urls.map { FileLocation(onThisMac: $0) }) }
+
+    /// Restores a selection (view mode migration): lands on the leaf column, applied after loading
+    func select(_ locations: [FileLocation]) {
         guard let leaf = columns.last else { return }
-        leaf.desiredSelection = Set(urls)
+        leaf.desiredSelection = locations
         leaf.applyDesiredSelectionIfLoaded()
         view.window?.makeFirstResponder(leaf.tableView)   // I-48: focus the leaf column so the selection shows the blue accent (without first responder the unemphasized gray is nearly invisible)
     }
 
     /// Takes and clears the leaf column's pending reveal (for relocation on view mode switch; same semantics as FileRevealTarget.takePendingReveal)
-    func takePendingReveal() -> URL? {
-        guard let leaf = columns.last, let url = leaf.desiredSelection.first else { return nil }
+    func takePendingReveal() -> FileLocation? {
+        guard let leaf = columns.last, let location = leaf.desiredSelection.first else { return nil }
         leaf.desiredSelection = []
-        return url
+        return location
     }
 
-    private func rebuild(root: URL) {
+    private func rebuild(root: FileLocation) {
         truncateColumns(after: -1)
         removePreview()
         appendColumn(for: root)
@@ -229,8 +231,8 @@ final class FileColumnViewController: NSViewController {
         if focusedColumnIndex > index { focusedColumnIndex = max(0, index) }
     }
 
-    private func appendColumn(for directory: URL) {
-        let col = ColumnUnit(directory: directory, owner: self)
+    private func appendColumn(for location: FileLocation) {
+        let col = ColumnUnit(location: location, owner: self)
         columns.append(col)
         stack.addArrangedSubview(col)
         col.heightAnchor.constraint(equalTo: stack.heightAnchor).isActive = true
@@ -276,13 +278,13 @@ final class FileColumnViewController: NSViewController {
         let sel = column.selectedItems
         if sel.count == 1, let item = sel.first {
             if item.isDirectory && !item.isPackage {
-                onNavigate?(item.url)
+                onNavigate?(item.location)
             } else {
-                onNavigate?(column.directory)
+                onNavigate?(column.location)
                 showPreview(for: item)
             }
         } else {
-            onNavigate?(column.directory)
+            onNavigate?(column.location)
             removePreview()
         }
         onSelectionChange?()
@@ -301,10 +303,16 @@ final class FileColumnViewController: NSViewController {
         guard row >= 0, row < column.items.count else { return }
         let item = column.items[row]
         // Directories already drilled down on single click; files/packages open in the system default app
-        if !item.isDirectory || item.isPackage {
-            coordinator?.recordAccess(item.url)   // M28: opening a file = one usage record
-            NSWorkspace.shared.open(item.url)
+        if !item.isDirectory || item.isPackage { openFile(item) }
+    }
+
+    private func openFile(_ item: FileItem) {
+        guard let url = item.location.localURL else {
+            RemoteGate.say(.notYet, in: view.window)
+            return
         }
+        coordinator?.recordAccess(url)   // M28: opening a file = one usage record
+        NSWorkspace.shared.open(url)
     }
 
     /// ←/→ moving between columns: ← focuses the parent column; → focuses the child column (with no selection, selects the first row to trigger drill-down/preview)
@@ -325,10 +333,10 @@ final class FileColumnViewController: NSViewController {
     func menu(for column: ColumnUnit) -> NSMenu {
         if let i = columns.firstIndex(where: { $0 === column }) { focusedColumnIndex = i }
         return FileContextMenuBuilder.menu(selection: column.selectedItems,
-                                           directory: column.directory, target: self)
+                                           folder: column.location, target: self)
     }
 
-    func isCut(_ url: URL) -> Bool { coordinator?.isCut(url) ?? false }
+    func isCut(_ item: FileItem) -> Bool { item.location.localURL.flatMap { coordinator?.isCut($0) } ?? false }
 
     // MARK: Drop semantics (same as the list: directory row = drop into that folder; empty space/file row = drop into the column's directory; ⌥ copies)
 
@@ -340,7 +348,8 @@ final class FileColumnViewController: NSViewController {
            column.items[row].isDirectory, !column.items[row].isPackage {
             targetRow = row
         }
-        let target = targetRow >= 0 ? column.items[targetRow].url : column.directory
+        guard let target = DropFeedback.localTarget(targetRow >= 0 ? column.items[targetRow].location : column.location,
+                                                    in: view.window) else { return [] }
         guard urls.allSatisfy({ !FileOpsCoordinator.isSelfOrDescendant(destination: target, ofSource: $0) }) else {
             return []
         }
@@ -361,11 +370,12 @@ final class FileColumnViewController: NSViewController {
     func acceptDrop(in column: ColumnUnit, info: any NSDraggingInfo,
                     row: Int, operation op: NSTableView.DropOperation) -> Bool {
         guard let urls = Self.draggedFileURLs(info), !urls.isEmpty else { return false }
-        var target = column.directory
+        var place = column.location
         if op == .on, row >= 0, row < column.items.count,
            column.items[row].isDirectory, !column.items[row].isPackage {
-            target = column.items[row].url
+            place = column.items[row].location
         }
+        guard let target = place.localURL else { return false }
         coordinator?.dropTransfer(urls: urls, into: target,
                                   forceCopy: info.draggingSourceOperationMask == .copy)
         return true
@@ -390,12 +400,12 @@ final class FileColumnViewController: NSViewController {
         reloadAllColumns()
     }
 
-    @objc func copyItems(_ sender: Any?) { coordinator?.copy(selectedURLs) }
-    @objc func cutItems(_ sender: Any?) { coordinator?.cut(selectedURLs) }
+    @objc func copyItems(_ sender: Any?) { withLocalSelection(#selector(copyItems(_:))) { coordinator?.copy($0) } }
+    @objc func cutItems(_ sender: Any?) { withLocalSelection(#selector(cutItems(_:))) { coordinator?.cut($0) } }
     /// Put Back (only inside the Trash; works only for items in the ledger, others honestly grayed out)
-    @objc func putBackItems(_ sender: Any?) { coordinator?.putBack(selectedURLs) }
+    @objc func putBackItems(_ sender: Any?) { withLocalSelection(#selector(putBackItems(_:))) { coordinator?.putBack($0) } }
 
-    @objc func pasteItems(_ sender: Any?) { coordinator?.paste(into: currentDirectory, revealIn: nil) }
+    @objc func pasteItems(_ sender: Any?) { withLocalFolder(#selector(pasteItems(_:))) { coordinator?.paste(into: $0, revealIn: nil) } }
     /// Copy Path (⌘⇧C): **with nothing selected, falls back to the current directory**. Pressing the shortcut on empty space in a folder
     /// means "copy the path of the folder I'm in" (Finder's ⌥⌘C on empty space also gives the current folder).
     /// It used to pass only selectedURLs, an empty array with no selection, which copyPaths' guard swallowed, so the shortcut seemed dead.
@@ -403,40 +413,40 @@ final class FileColumnViewController: NSViewController {
 
     /// For self-tests to inject a private pasteboard (the product path always uses .general)
     func copyPath(to pasteboard: NSPasteboard) {
-        coordinator?.copyPaths(selectedURLs.isEmpty ? [currentDirectory] : selectedURLs, to: pasteboard)
+        withLocalFolder(#selector(copyPath(_:))) { folder in
+            coordinator?.copyPaths(selectedURLs.isEmpty ? [folder] : selectedURLs, to: pasteboard)
+        }
     }
     @objc func copy(_ sender: Any?) { copyItems(sender) }
     @objc func cut(_ sender: Any?) { cutItems(sender) }
     @objc func paste(_ sender: Any?) { pasteItems(sender) }
 
-    @objc func duplicateItems(_ sender: Any?) { coordinator?.duplicate(selectedURLs) }
-    @objc func moveToTrash(_ sender: Any?) { coordinator?.moveToTrash(selectedURLs) }
-    @objc func newFolderHere(_ sender: Any?) { coordinator?.newFolder(in: currentDirectory, revealIn: nil) }
-    @objc func editTags(_ sender: Any?) { coordinator?.metadataActions.editTags(of: selectedItems, host: self) }
-    @objc func editComment(_ sender: Any?) { coordinator?.metadataActions.editComment(of: selectedItems) }
-    @objc func editFolderIcon(_ sender: Any?) { coordinator?.metadataActions.editFolderIcon(of: selectedItems) }
-    @objc func newFileHere(_ sender: Any?) { coordinator?.newFile(in: currentDirectory, revealIn: nil) }
-    @objc func copyToOtherPane(_ sender: Any?) { coordinator?.copyToOtherPane(selectedURLs) }
-    @objc func moveToOtherPane(_ sender: Any?) { coordinator?.moveToOtherPane(selectedURLs) }
+    @objc func duplicateItems(_ sender: Any?) { withLocalSelection(#selector(duplicateItems(_:))) { coordinator?.duplicate($0) } }
+    @objc func moveToTrash(_ sender: Any?) { withLocalSelection(#selector(moveToTrash(_:))) { coordinator?.moveToTrash($0) } }
+    @objc func newFolderHere(_ sender: Any?) { withLocalFolder(#selector(newFolderHere(_:))) { coordinator?.newFolder(in: $0, revealIn: nil) } }
+    @objc func editTags(_ sender: Any?) { withLocalSelection(#selector(editTags(_:))) { _ in coordinator?.metadataActions.editTags(of: selectedItems, host: self) } }
+    @objc func editComment(_ sender: Any?) { withLocalSelection(#selector(editComment(_:))) { _ in coordinator?.metadataActions.editComment(of: selectedItems) } }
+    @objc func editFolderIcon(_ sender: Any?) { withLocalSelection(#selector(editFolderIcon(_:))) { _ in coordinator?.metadataActions.editFolderIcon(of: selectedItems) } }
+    @objc func newFileHere(_ sender: Any?) { withLocalFolder(#selector(newFileHere(_:))) { coordinator?.newFile(in: $0, revealIn: nil) } }
+    @objc func copyToOtherPane(_ sender: Any?) { withLocalSelection(#selector(copyToOtherPane(_:))) { coordinator?.copyToOtherPane($0) } }
+    @objc func moveToOtherPane(_ sender: Any?) { withLocalSelection(#selector(moveToOtherPane(_:))) { coordinator?.moveToOtherPane($0) } }
 
     @objc func openSelected(_ sender: Any?) {
+        guard !refuses(#selector(openSelected(_:))) else { return }
         for item in selectedItems {
-            if item.isDirectory && !item.isPackage {
-                onNavigate?(item.url)
-            } else {
-                coordinator?.recordAccess(item.url)   // M28: opening a file = one usage record
-                NSWorkspace.shared.open(item.url)
-            }
+            if item.isDirectory && !item.isPackage { onNavigate?(item.location) } else { openFile(item) }
         }
     }
 
     @objc func openWithApp(_ sender: Any?) {
         guard let item = sender as? NSMenuItem, let app = item.representedObject as? URL else { return }
-        NSWorkspace.shared.open(selectedURLs, withApplicationAt: app,
-                                configuration: NSWorkspace.OpenConfiguration())
+        withLocalSelection(#selector(openWithApp(_:))) {
+            NSWorkspace.shared.open($0, withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+        }
     }
 
     @objc func openWithOther(_ sender: Any?) {
+        guard !refuses(#selector(openWithOther(_:))) else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
@@ -448,17 +458,18 @@ final class FileColumnViewController: NSViewController {
     }
 
     @objc func getInfo(_ sender: Any?) {
-        let target = selectedURLs.first ?? currentDirectory
-        InfoPanel.show(for: target)
+        InfoPanel.show(for: selectedItems.first, in: currentLocation)
     }
 
     @objc func openInTerminal(_ sender: Any?) {
-        TerminalResolver.open(selectedItems.first(where: { $0.isDirectory })?.url ?? currentDirectory)
+        guard !refuses(#selector(openInTerminal(_:))),
+              let folder = (selectedItems.first(where: { $0.isDirectory })?.location ?? currentLocation).localURL else { return }
+        TerminalResolver.open(folder)
     }
 
     @objc func showPackageContents(_ sender: Any?) {
         guard let pkg = selectedItems.first(where: { $0.isPackage }) else { return }
-        onNavigate?(pkg.url)
+        onNavigate?(pkg.location)
     }
 
     // MARK: Quick Look (space toggles; data source = the focused column's selection)
@@ -471,7 +482,7 @@ final class FileColumnViewController: NSViewController {
             (focusTarget as? FocusReportingTableView)?.toggleSelectionAtCursor()
             return
         }
-        guard let panel = QLPreviewPanel.shared() else { return }
+        guard !refusesQuickLook, let panel = QLPreviewPanel.shared() else { return }
         if panel.isVisible {
             quickLookDismissing = true
             panel.orderOut(nil)
@@ -499,7 +510,7 @@ extension FileColumnViewController: MetadataMenuHost {
     var metadataModel: DirectoryViewModel { model }
 
     func metadata(for urls: [URL]) -> [URL: ItemMetadata] {
-        columns.first { $0.items.contains { urls.contains($0.url) } }?.metadata ?? [:]
+        columns.first { $0.items.contains { $0.location.localURL.map(urls.contains) ?? false } }?.metadata ?? [:]
     }
 }
 
@@ -507,13 +518,14 @@ extension FileColumnViewController: MetadataMenuHost {
 
 extension FileColumnViewController: @preconcurrency NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if RemoteGate.disables(menuItem, for: refusal(of: menuItem.action)) { return false }
         let hasSelection = !selectedItems.isEmpty
         switch menuItem.action {
         // Copy Path is always available: with no selection it falls back to the focused column's directory (same as the list view)
         case #selector(copyPath(_:)):
             return true
         case #selector(putBackItems(_:)):
-            return TrashLocation.isInsideTrash(currentDirectory) && !selectedURLs.isEmpty
+            return TrashLocation.isInsideTrash(currentLocation) && !selectedURLs.isEmpty
         case #selector(copyItems(_:)), #selector(cutItems(_:)),
              #selector(duplicateItems(_:)), #selector(moveToTrash(_:)), #selector(openSelected(_:)),
              #selector(copyToOtherPane(_:)), #selector(moveToOtherPane(_:)),
@@ -523,11 +535,11 @@ extension FileColumnViewController: @preconcurrency NSMenuItemValidation {
         // the Trash was browsable: files put here have no undo and no Put Back metadata,
         // so emptying the Trash later would really lose them. Same fix across all three views.
         case #selector(pasteItems(_:)), #selector(paste(_:)):
-            if TrashLocation.isInsideTrash(currentDirectory) { return false }
+            if TrashLocation.isInsideTrash(currentLocation) { return false }
             return NSPasteboard.general.canReadObject(forClasses: [NSURL.self],
                                                       options: [.urlReadingFileURLsOnly: true])
         case #selector(newFolderHere(_:)), #selector(newFileHere(_:)):
-            return !TrashLocation.isInsideTrash(currentDirectory)
+            return !TrashLocation.isInsideTrash(currentLocation)
         default:
             return true
         }
@@ -538,7 +550,7 @@ extension FileColumnViewController: @preconcurrency NSMenuItemValidation {
 
 extension FileColumnViewController: @preconcurrency QLPreviewPanelDataSource, @preconcurrency QLPreviewPanelDelegate {
     func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
-        selectedItems.count
+        selectedURLs.count
     }
 
     func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
@@ -561,7 +573,7 @@ extension FileColumnViewController: @preconcurrency QLPreviewPanelDataSource, @p
               columns.indices.contains(focusedColumnIndex),
               let window = view.window else { return .zero }
         let col = columns[focusedColumnIndex]
-        guard let row = col.items.firstIndex(where: { $0.url == url }) else { return .zero }
+        guard let row = col.items.firstIndex(where: { $0.location.localURL == url }) else { return .zero }
         let rect = col.tableView.convert(NSRect(x: 4, y: 0, width: 22, height: 22)
             .offsetBy(dx: 0, dy: col.tableView.rect(ofRow: row).minY), to: nil)
         return window.convertToScreen(rect)
@@ -572,7 +584,7 @@ extension FileColumnViewController: @preconcurrency QLPreviewPanelDataSource, @p
 
 @MainActor
 final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
-    let directory: URL
+    let location: FileLocation
     private(set) var items: [FileItem] = []
     private(set) var isLoading = false
     let tableView = FocusReportingTableView()
@@ -580,7 +592,7 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
     private weak var owner: FileColumnViewController?
 
     /// Column-private reader: columns are temporary views, so a local instance (the shared model stays untouched)
-    private let reader = DirectoryReader()
+    private let reader: DirectoryReader
     private var loadTask: Task<Void, Never>?
     private var metadataTask: Task<Void, Never>?
     /// Tags of this column's items. Columns load themselves, so they read their own.
@@ -589,11 +601,12 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
     /// Guards against programmatic selection loops (chain row highlight/selection restore must not trigger further drill-down)
     private var isProgrammaticSelection = false
     /// Selection to apply after loading (mode switch migration/chain row highlight)
-    var desiredSelection: Set<URL> = []
+    var desiredSelection: [FileLocation] = []
 
-    init(directory: URL, owner: FileColumnViewController) {
-        self.directory = directory
+    init(location: FileLocation, owner: FileColumnViewController) {
+        self.location = location
         self.owner = owner
+        reader = DirectoryReader(fileSystems: owner.model.fileSystems)
         super.init(frame: .zero)
 
         tableView.onInteract = { [weak self] in
@@ -672,7 +685,7 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
     func reload() {
         loadTask?.cancel()
         isLoading = true
-        let request = ReadRequest(directory: directory,
+        let request = ReadRequest(location: location,
                                   includeHidden: owner?.model.includeHidden ?? false,
                                   sort: owner?.model.sort ?? SortSpec())
         let needsTagsFirst = owner?.model.tagsShapeList ?? false
@@ -680,18 +693,18 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
             let snap = try? await reader.load(request)
             let loaded = snap?.items ?? []
             // A filter or tag sort cannot show anything before the tags are known
-            let tags = needsTagsFirst ? try? await Engines.metadata.read(loaded.map(\.url)) : nil
+            let tags = needsTagsFirst ? try? await Engines.metadata.read(loaded.compactMap(\.location.localURL)) : nil
             guard let self, !Task.isCancelled else { return }
             self.isLoading = false
             // Keep the existing selection before refreshing (re-reads after FSEvents/operations don't lose it)
             if self.desiredSelection.isEmpty {
-                self.desiredSelection = Set(self.selectedItems.map(\.url))
+                self.desiredSelection = self.selectedItems.map(\.location)
             }
             if let tags { self.metadata = tags }
             // Read failed → empty column in place (no alert)
             self.items = self.owner?.model.arranged(
                 loaded, metadata: self.metadata,
-                applyFilter: self.directory.path == self.owner?.model.directory.path) ?? loaded
+                applyFilter: self.location == self.owner?.model.location) ?? loaded
             self.isProgrammaticSelection = true
             self.tableView.reloadData()
             self.isProgrammaticSelection = false
@@ -704,7 +717,8 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
     /// Reads tags after the column shows, then updates the visible rows in place
     private func refreshMetadata(for items: [FileItem]) {
         metadataTask?.cancel()
-        let urls = items.map(\.url)
+        let urls = items.compactMap(\.location.localURL)
+        guard !urls.isEmpty || !metadata.isEmpty else { return }
         metadataTask = Task { [weak self] in
             guard let fresh = try? await Engines.metadata.read(urls), let self, !Task.isCancelled,
                   fresh != self.metadata else { return }
@@ -718,7 +732,7 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
         let range = tableView.rows(in: tableView.visibleRect)
         for row in range.location..<(range.location + range.length) where items.indices.contains(row) {
             let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? NameCellView
-            cell?.decorate(FileDecoration(items[row], metadata[items[row].url]))
+            cell?.decorate(FileDecoration(items[row], metadata[items[row]]))
         }
     }
 
@@ -737,8 +751,8 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
     }
 
     /// Programmatically highlights the chain row (the parent column keeps the child directory selected after drill-down; no further drill-down)
-    func highlight(url: URL) {
-        desiredSelection = [url]
+    func highlight(_ item: FileLocation) {
+        desiredSelection = [item]
         applyDesiredSelectionIfLoaded()
     }
 
@@ -747,9 +761,12 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
         guard !desiredSelection.isEmpty else { return } // No selection pending restore: leave things as they are
         var indexes = IndexSet()
         // Standardized path compare + case-insensitive fallback (on case-insensitive volumes user-supplied case often differs from disk); same fix as I-39/I-55
-        let wantedPaths = Set(desiredSelection.map { $0.standardizedFileURL.path })
+        let wantedPaths = Set(desiredSelection.compactMap { $0.localURL?.standardizedFileURL.path })
         for (i, item) in items.enumerated() {
-            let p = item.url.standardizedFileURL.path
+            guard let p = item.location.localURL?.standardizedFileURL.path else {
+                if desiredSelection.contains(item.location) { indexes.insert(i) }
+                continue
+            }
             if wantedPaths.contains(p)
                 || wantedPaths.contains(where: { $0.compare(p, options: .caseInsensitive) == .orderedSame }) {
                 indexes.insert(i)
@@ -758,10 +775,7 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
         // When nothing matched, treat it as "really missing" and consume it only if this column really is the directory of those targets.
         // Otherwise the column still holds stale content from the previous directory; clearing would eat the pending selection, and it would never apply after the right content loads,
         // showing up as nothing selected in column mode after pasting a file path (I-55).
-        let ownsTargets = desiredSelection.allSatisfy {
-            $0.deletingLastPathComponent().standardizedFileURL.path
-                == directory.standardizedFileURL.path
-        }
+        let ownsTargets = desiredSelection.allSatisfy { $0.parent == location }
         guard !indexes.isEmpty || ownsTargets else { return }
         desiredSelection = []
         // I-32: restore the exact-match set; even an empty set (all selected items deleted) is selected explicitly to clear,
@@ -781,10 +795,10 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
         let item = items[row]
         let cell = tableView.makeView(withIdentifier: .init("colNameCell"), owner: nil) as? NameCellView
             ?? NameCellView(identifier: .init("colNameCell"))
-        let cut = owner?.isCut(item.url) ?? false
+        let cut = owner?.isCut(item) ?? false
         cell.configure(icon: Formatters.icon(for: item), name: item.name,
                        dimmed: item.isHidden || cut)
-        cell.decorate(FileDecoration(item, metadata[item.url]))
+        cell.decorate(FileDecoration(item, metadata[item]))
         return cell
     }
 
@@ -802,7 +816,7 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> (any NSPasteboardWriting)? {
         guard items.indices.contains(row) else { return nil }
-        return items[row].url as NSURL
+        return items[row].location.localURL as NSURL?
     }
 
     func tableView(_ tableView: NSTableView, validateDrop info: any NSDraggingInfo,
@@ -874,7 +888,7 @@ final class PreviewColumnView: NSView {
         }
         infoLabel.stringValue = lines.joined(separator: "\n")
         // Async upgrade to a large QLThumbnail (keeps the type icon on failure; BG-7: decoration failures don't harm the main chain)
-        let url = item.url
+        guard let url = item.location.localURL else { return }
         thumbTask = Task { [weak self] in
             let cg = await Engines.iconThumb.thumbnail(for: url, size: 128)
             guard let self, !Task.isCancelled, let cg else { return }

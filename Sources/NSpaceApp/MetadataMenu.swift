@@ -16,7 +16,15 @@ protocol MetadataMenuHost: AnyObject {
 enum MetadataMenu {
     static func addItemEntries(to menu: NSMenu, selection: [FileItem], target: AnyObject) {
         guard let host = target as? MetadataMenuHost, let actions = host.coordinator?.metadataActions else { return }
-        let urls = selection.map(\.url)
+        guard let urls = RemoteGate.localURLs(of: selection) else {
+            menu.addItem(RemoteGate.disabledEntry("menu.tags", symbol: "tag", id: "tags"))
+            menu.addItem(RemoteGate.disabledEntry("menu.editComment", symbol: "text.bubble", id: "editComment"))
+            menu.addItem(RemoteGate.disabledEntry("menu.fileColor", symbol: "paintpalette", id: "fileColor"))
+            if selection.contains(where: MetadataActions.isFolder) {
+                menu.addItem(RemoteGate.disabledEntry("menu.editFolderIcon", symbol: "folder.badge.gearshape", id: "editFolderIcon"))
+            }
+            return
+        }
         let loaded = host.metadata(for: urls)
         let lists = urls.map { loaded[$0]?.tags ?? [] }
 
@@ -58,7 +66,7 @@ enum MetadataMenu {
         icon.image = NSImage(systemSymbolName: "folder.badge.gearshape", accessibilityDescription: nil)
         icon.representedObject = MetadataActions.EditTarget(items: folders, host: host)
         menu.addItem(FileContextMenuBuilder.tagged(icon, "editFolderIcon"))
-        let custom = folders.filter { loaded[$0.url]?.hasCustomIcon == true }.map(\.url)
+        let custom = folders.compactMap(\.location.localURL).filter { loaded[$0]?.hasCustomIcon == true }
         guard !custom.isEmpty else { return }
         let remove = NSMenuItem(title: L10n.t("menu.removeFolderIcon"),
                                 action: #selector(MetadataActions.removeFolderIcon(_:)), keyEquivalent: "")
@@ -85,8 +93,13 @@ enum MetadataMenu {
         return parent
     }
 
-    static func addDirectoryEntries(to menu: NSMenu, target: AnyObject) {
+    static func addDirectoryEntries(to menu: NSMenu, folder: FileLocation, target: AnyObject) {
         guard let host = target as? MetadataMenuHost, let actions = host.coordinator?.metadataActions else { return }
+        guard folder.remote == nil else {
+            menu.addItem(RemoteGate.disabledEntry("menu.filterByTag", symbol: "line.3.horizontal.decrease.circle", id: "filterByTag"))
+            menu.addItem(RemoteGate.disabledEntry("menu.sortByTags", id: "sortByTags"))
+            return
+        }
         let model = host.metadataModel
 
         let parent = NSMenuItem(title: L10n.t("menu.filterByTag"), action: nil, keyEquivalent: "")

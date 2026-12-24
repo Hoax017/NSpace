@@ -1323,3 +1323,6 @@
 "The destination does not accept the name of %@." = "The destination does not accept the name of %@.";
 "%@ is nested too deeply to be copied." = "%@ is nested too deeply to be copied.";
 "%@ cannot take the place of the item that is there." = "%@ cannot take the place of the item that is there.";
+
+"remote.reason.localOnly" = "This works only with files on this Mac.";
+"remote.reason.notYet" = "This does not work on a server yet.";

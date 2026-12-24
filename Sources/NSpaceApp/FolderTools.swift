@@ -54,6 +54,7 @@ extension MainWindowController {
     }
 
     @objc func showMergeFolders(_ sender: Any?) {
+        guard localToolSelection(for: #selector(showMergeFolders(_:))) != nil else { return }
         guard let folders = selectedFolders, folders.count > 1, let window else { NSSound.beep(); return }
         let alert = NSAlert()
         alert.messageText = L10n.f("merge.title", folders.count)
@@ -74,6 +75,7 @@ extension MainWindowController {
     }
 
     @objc func showFlattenFolder(_ sender: Any?) {
+        guard localToolSelection(for: #selector(showFlattenFolder(_:))) != nil else { return }
         guard let folders = selectedFolders, folders.count == 1, let window else { NSSound.beep(); return }
         let folder = folders[0].url
         Task {
