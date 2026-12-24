@@ -186,6 +186,13 @@ private func scripted(_ steps: [Step], silenceLimit: Duration = .seconds(60), co
         }
     }
 
+    @Test func aListingOfUselessNamesStops() async throws {
+        let useless = Packet.names([Data](repeating: Data("a/b".utf8), count: 5000))
+        try await scripted(Packet.hello + [Packet.receive, Packet.handle, .forever([Packet.receive, useless])]) { files, _ in
+            #expect(await failure { _ = try await files.listAll(files.root) }?.code == .serverFailure)
+        }
+    }
+
     @Test func anIDFromASavedSessionCannotLeaveTheFolder() throws {
         let files = fileSystem("/usr/bin/false")
         for bytes in ["..", "a/b", "plain", ""] {
@@ -219,6 +226,25 @@ private func scripted(_ steps: [Step], silenceLimit: Duration = .seconds(60), co
             let reader = try await files.read(files.root.child("a"), range: .all, expecting: nil)
             #expect(await failure { _ = try await readAll(reader) }?.code == .changed)
             await reader.close()
+        }
+    }
+
+    /// The server answers only after it has twenty requests, so a client that waits for each one would never go on
+    @Test func requestsDoNotWaitForEachOther() async throws {
+        let twenty = 20, content = pattern(twenty * 32 * 1024)
+        let accept = Step.reply { last in
+            (0..<UInt32(twenty)).reduce(Data()) { answers, back in
+                answers + Packet.make(.status) {
+                    $0.add(Packet.id(last) - back)
+                    $0.add(UInt32(0))
+                }
+            }
+        }
+        try await scripted(Packet.hello + [Packet.receive, Packet.status(2), Packet.receive, Packet.handle]
+            + [Step](repeating: Packet.receive, count: twenty) + [accept, Packet.receive, Packet.status(0), Packet.receive, Packet.status(0), .silence]) { files, _ in
+            let writer = try await files.write(files.root.child("a"), options: WriteOptions())
+            try await writer.write(content)
+            try await writer.abort()
         }
     }
 

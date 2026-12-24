@@ -1339,3 +1339,13 @@
 "remote.reason.localOnly" = "This works only with files on this Mac.";
 "remote.reason.notYet" = "This does not work on a server yet.";
 "remote.noConnection" = "The connection of this folder is not available on this Mac.";
+
+/* SFTP pod: details of errors (P1) */
+"The answer of the server does not follow the SFTP protocol." = "The answer of the server does not follow the SFTP protocol.";
+"The key of this server is not the one in your known_hosts file. Someone may be in between, or the server was set up again." = "The key of this server is not the one in your known_hosts file. Someone may be in between, or the server was set up again.";
+"The key of this server was revoked." = "The key of this server was revoked.";
+"The server also asks for “%@”, which NSpace cannot answer yet." = "The server also asks for “%@”, which NSpace cannot answer yet.";
+"The server sent text where SFTP should begin. A startup file there, such as .bashrc, may print something." = "The server sent text where SFTP should begin. A startup file there, such as .bashrc, may print something.";
+"The server wants the password to be changed first." = "The server wants the password to be changed first.";
+"This folder holds too many items to be listed." = "This folder holds too many items to be listed.";
+"This server does not offer SFTP." = "This server does not offer SFTP.";

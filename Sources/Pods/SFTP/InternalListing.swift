@@ -6,7 +6,7 @@ import NSpaceContracts
 
 /// One caller at a time
 final class Listing: @unchecked Sendable {
-    static let most = 1_000_000
+    private static let most = 1_000_000
 
     let folder: FileLocation
     let session: Session
@@ -14,6 +14,8 @@ final class Listing: @unchecked Sendable {
     private var pending: [Answer] = []
     private var window = 2
     private var seen: Set<Data> = []
+    /// Every name the server sent, the useless ones too: those alone could go on for ever
+    private var received = 0
     private(set) var isAtEnd = false
 
     init(_ folder: FileLocation, _ session: Session, handle: Data) {
@@ -37,7 +39,8 @@ final class Listing: @unchecked Sendable {
                     // Twice the same name would be two items at one place
                     if ServerName.isSafe(item.name), seen.insert(item.name).inserted { names.append(item) } else { unsafe += 1 }
                 }
-                guard seen.count <= Self.most else {
+                received += batch.count
+                guard received <= Self.most else {
                     throw FileSystemError(.serverFailure, at: folder, detail: String(localized: "This folder holds too many items to be listed."))
                 }
                 window = min(8, window + 1)
