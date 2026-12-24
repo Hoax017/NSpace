@@ -294,7 +294,7 @@ Build step, no Xcode needed: each extension is a plain SwiftPM executable whose 
 
 Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L40 and track A.
 
-- [ ] **V1** (XL) Design note: a file system provider contract covering list, stat, read, write, move, delete, watch, cancellation and capability flags
+- [x] **V1** (XL) Design note: a file system provider contract covering list, stat, read, write, move, delete, watch, cancellation and capability flags. See `docs/design/virtual-file-system.md`, which also splits V2 to V7 into steps
 - [ ] **V2** (L) Move local file access behind the contract, with no behaviour change
 - [ ] **V3** (L) Streaming transfers between any two providers
 - [ ] **V4** (M) Keychain credential store and connection manager UI
