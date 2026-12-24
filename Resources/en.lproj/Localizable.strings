@@ -1309,3 +1309,17 @@
 "Access to the Keychain was denied." = "Access to the Keychain was denied.";
 "The Keychain is locked." = "The Keychain is locked.";
 "The Keychain did not answer as expected." = "The Keychain did not answer as expected.";
+
+"There is nothing to transfer." = "There is nothing to transfer.";
+"A transfer inside this Mac does not belong here." = "A transfer inside this Mac does not belong here.";
+"The destination is not a folder." = "The destination is not a folder.";
+"Choose items inside the connection, not the connection itself." = "Choose items inside the connection, not the connection itself.";
+"There are too many items to transfer at once." = "There are too many items to transfer at once.";
+"The server did not confirm the copy of %@. Check it before you try again." = "The server did not confirm the copy of %@. Check it before you try again.";
+"The copy of %@ is not complete." = "The copy of %@ is not complete.";
+"%@ was copied, but the original was kept: %@" = "%@ was copied, but the original was kept: %@";
+"%@ is a link that cannot be kept at the destination." = "%@ is a link that cannot be kept at the destination.";
+"%@ has no content that can be copied." = "%@ has no content that can be copied.";
+"The destination does not accept the name of %@." = "The destination does not accept the name of %@.";
+"%@ is nested too deeply to be copied." = "%@ is nested too deeply to be copied.";
+"%@ cannot take the place of the item that is there." = "%@ cannot take the place of the item that is there.";

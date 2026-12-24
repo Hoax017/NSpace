@@ -1309,3 +1309,17 @@
 "Access to the Keychain was denied." = "L’accès au trousseau a été refusé.";
 "The Keychain is locked." = "Le trousseau est verrouillé.";
 "The Keychain did not answer as expected." = "Le trousseau n’a pas répondu comme prévu.";
+
+"There is nothing to transfer." = "Il n’y a rien à transférer.";
+"A transfer inside this Mac does not belong here." = "Un transfert interne à ce Mac ne passe pas par ici.";
+"The destination is not a folder." = "La destination n’est pas un dossier.";
+"Choose items inside the connection, not the connection itself." = "Choisissez des éléments dans la connexion, pas la connexion elle-même.";
+"There are too many items to transfer at once." = "Il y a trop d’éléments à transférer en une fois.";
+"The server did not confirm the copy of %@. Check it before you try again." = "Le serveur n’a pas confirmé la copie de %@. Vérifiez-la avant de réessayer.";
+"The copy of %@ is not complete." = "La copie de %@ n’est pas complète.";
+"%@ was copied, but the original was kept: %@" = "%@ a été copié, mais l’original a été conservé : %@";
+"%@ is a link that cannot be kept at the destination." = "%@ est un lien qui ne peut pas être conservé à la destination.";
+"%@ has no content that can be copied." = "%@ n’a aucun contenu à copier.";
+"The destination does not accept the name of %@." = "La destination n’accepte pas le nom de %@.";
+"%@ is nested too deeply to be copied." = "%@ est imbriqué trop profondément pour être copié.";
+"%@ cannot take the place of the item that is there." = "%@ ne peut pas prendre la place de l’élément déjà présent.";

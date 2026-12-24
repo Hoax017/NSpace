@@ -297,6 +297,9 @@ Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L
 - [x] **V1** (XL) Design note: a file system provider contract covering list, stat, read, write, move, delete, watch, cancellation and capability flags. See `docs/design/virtual-file-system.md`, which also splits V2 to V7 into steps
 - [ ] **V2** (L) Move local file access behind the contract, with no behaviour change
 - [ ] **V3** (L) Streaming transfers between any two providers
+  - [x] V3a: pod `RemoteTransfer`, one file at a time, and moves that keep the original until its copy is confirmed. Tested against the in-memory servers only
+  - [x] V3b: moves and copies done by the server itself, small files side by side
+  - [ ] V3c: wiring in the app. Waits for V2f
 - [ ] **V4** (M) Keychain credential store and connection manager UI
   - [x] V4a and V4b: credential store, saved connections, trusted keys, manager window
   - [ ] V4c: password and trust dialogs, address field, "copy address", warning for unencrypted FTP and HTTP. Waits for V2f

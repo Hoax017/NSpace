@@ -1239,5 +1239,21 @@
 			<string>%d connections were left out, because NSpace cannot use them.</string>
 		</dict>
 	</dict>
+	<key>%@ holds %lld items with unsafe names, which were not copied.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$@ holds %2$#@items@.</string>
+		<key>items</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld item with an unsafe name, which was not copied</string>
+			<key>other</key>
+			<string>%lld items with unsafe names, which were not copied</string>
+		</dict>
+	</dict>
 </dict>
 </plist>
