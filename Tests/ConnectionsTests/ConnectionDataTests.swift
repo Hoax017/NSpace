@@ -1,0 +1,270 @@
+import Connections
+import CryptoKit
+import Foundation
+import NSpaceContracts
+import NSpaceTestSupport
+import Testing
+
+@Suite struct ConnectionValidationTests {
+    private func problems(host: String = "example.test", port: Int? = nil, user: String = "me", path: String = "",
+                          _ options: ConnectionOptions = .sftp(SFTPOptions())) -> [ConnectionProblem] {
+        SavedConnection(name: "x", host: host, port: port, user: user, initialPath: path, options: options).problems
+    }
+
+    @Test(arguments: ["example.test", "192.0.2.1", "::1", "fe80::1%en0", "my_nas", "bücher.example", "NAS"])
+    func goodHosts(_ host: String) { #expect(problems(host: host).isEmpty) }
+
+    @Test(arguments: ["sftp://example.test", "me:pw@example.test", "example.test/path", "example.test:22", "-oProxyCommand=x",
+                      "a b", "a\nb", ".x", "::1%", "a?b"])
+    func badHosts(_ host: String) { #expect(problems(host: host) == [.hostInvalid]) }
+
+    @Test func portsUsersAndPaths() {
+        #expect(problems(port: 0) == [.portInvalid])
+        #expect(problems(port: 65_536) == [.portInvalid])
+        #expect(problems(port: 65_535).isEmpty)
+        for user in ["-l", "me:pw", "a\r\nDELE x"] { #expect(problems(user: user) == [.userInvalid]) }
+        #expect(problems(user: "me@example.test").isEmpty)
+        #expect(problems(user: "") == [.userMissing])
+        #expect(problems(user: "", .ftp(FTPOptions())).isEmpty)
+        #expect(problems(path: "~/x").isEmpty)
+        #expect(problems(path: "x") == [.pathInvalid])
+        #expect(problems(path: "/x\r\nDELE y", .ftp(FTPOptions())) == [.pathInvalid])
+        #expect(problems(path: "/x?token=1", .webdav(WebDAVOptions())) == [.pathInvalid])
+    }
+
+    @Test func optionsOfEachKind() {
+        func key(_ path: String) -> ConnectionOptions { .sftp(SFTPOptions(authentication: .key, identityPath: path)) }
+        #expect(problems(key("~/.ssh/id")).isEmpty)
+        #expect(problems(key("")) == [.identityMissing])
+        #expect(problems(key("-----BEGIN OPENSSH PRIVATE KEY-----\nabc")) == [.identityInvalid])
+        #expect(problems(.smb(SMBOptions())) == [.shareMissing])
+        #expect(problems(.smb(SMBOptions(share: "a/b", domain: "a\\b"))) == [.shareInvalid, .domainInvalid])
+        #expect(problems(host: "", .s3(S3Options(region: "eu-west-3"))).isEmpty)
+        #expect(problems(host: "", .s3(S3Options())) == [.regionMissing])
+        #expect(problems(.s3(S3Options(region: "a b", bucket: "a/b"))) == [.regionInvalid, .bucketInvalid])
+    }
+
+    @Test func usualPorts() {
+        func port(_ options: ConnectionOptions) -> Int { SavedConnection(name: "", host: "", options: options).effectivePort }
+        #expect(port(.sftp(SFTPOptions())) == 22)
+        #expect(port(.ftps(FTPSOptions(implicit: true))) == 990)
+        #expect(port(.ftps(FTPSOptions())) == 21)
+        #expect(port(.webdav(WebDAVOptions(usesTLS: false))) == 80)
+        #expect(port(.smb(SMBOptions())) == 445)
+    }
+}
+
+@Suite struct SSHConfigTests {
+    @Test func firstValueWinsAcrossMatchingBlocks() throws {
+        let config = SSHConfig(parsing: """
+        # comment
+        Host web web2   # both
+            HostName=%h.example.test
+            Port 2222
+            IdentityFile "~/.ssh/web key"
+        Host *2 !web2
+            User never
+        Host w?b
+            User deploy
+        Host plain
+        Host *
+            Port 22
+            User everyone
+            IdentityFile %d/.ssh/id_%r
+            ProxyCommand secret-tool --token hunter2
+        """)
+        #expect(!config.isPartial)
+        #expect(config.hosts == [
+            SSHConfigHost.sample("web", "web.example.test", 2222, "deploy", "~/.ssh/web key"),
+            SSHConfigHost.sample("web2", "web2.example.test", 2222, "everyone", "~/.ssh/web key"),
+            SSHConfigHost.sample("plain", "plain", 22, "everyone", "~/.ssh/id_everyone"),
+        ])
+        #expect(!"\(config)".contains("hunter2"))
+    }
+
+    @Test func matchAndIncludeAreSaidToBeSkipped() {
+        let config = SSHConfig(parsing: "Include other\nHost a\n  User me\nMatch host a\n  Port 99\nHost b")
+        #expect(config.isPartial)
+        #expect(config.hosts.map(\.alias) == ["a", "b"])
+        #expect(config.hosts[0].port == nil)
+    }
+
+    @Test func aHostBecomesAConnection() {
+        let config = SSHConfig(parsing: "Host a\nHost b\n IdentityFile none\nHost c\n IdentityFile %C/x\nHost d\n IdentityFile /k")
+        let made = config.hosts.map { $0.connection(localUser: "me") }
+        #expect(made.map(\.user) == ["me", "me", "me", "me"])
+        #expect(made.map(\.options) == [.sftp(SFTPOptions(authentication: .agent)), .sftp(SFTPOptions(authentication: .agent)),
+                                        .sftp(SFTPOptions(authentication: .agent)), .sftp(SFTPOptions(authentication: .key, identityPath: "/k"))])
+        #expect(made.allSatisfy { $0.problems.isEmpty })
+    }
+
+    @Test func aHostilePatternEndsQuickly() {
+        let stars = String(repeating: "*a", count: 400)
+        let config = SSHConfig(parsing: "Host \(String(repeating: "a", count: 2000))b\nHost \(stars)\n User me")
+        #expect(config.hosts.count == 1)
+    }
+
+    @Test func filesThatCannotBeRead() throws {
+        let dir = try FaultFixture.tempDir("nspace-sshconfig")
+        defer { FaultFixture.remove(dir) }
+        func reason(_ url: URL) -> ConnectionError.Reason? {
+            do { _ = try SSHConfig.read(from: url) } catch { return (error as? ConnectionError)?.reason }
+            return nil
+        }
+        #expect(reason(dir.appendingPathComponent("missing")) == .notFound)
+        #expect(reason(dir) == .unreadableFile)
+        let pipe = dir.appendingPathComponent("pipe")
+        #expect(mkfifo(pipe.path, 0o600) == 0)
+        #expect(reason(pipe) == .unreadableFile)
+        let big = dir.appendingPathComponent("big")
+        try FaultFixture.write(Data(count: SSHConfig.maxBytes + 1), to: big)
+        #expect(reason(big) == .unreadableFile)
+        let good = dir.appendingPathComponent("config")
+        try FaultFixture.write(Data("Host a".utf8), to: good)
+        #expect(try SSHConfig.read(from: good).hosts.count == 1)
+        chmod(good.path, 0)
+        #expect(reason(good) == .unreadableFile)
+    }
+}
+
+private extension SSHConfigHost {
+    /// The type has no public initializer, so the expected value goes through the parser too
+    static func sample(_ alias: String, _ host: String, _ port: Int, _ user: String, _ identity: String) -> SSHConfigHost {
+        SSHConfig(parsing: "Host \(alias)\nHostName \(host)\nPort \(port)\nUser \(user)\nIdentityFile \"\(identity)\"").hosts[0]
+    }
+}
+
+private func identity(_ value: String, _ label: String = "ssh-ed25519", kind: ServerIdentity.Kind = .sshHostKey,
+                      host: String = "example.test", port: Int = 22) -> ServerIdentity {
+    ServerIdentity(kind: kind, host: host, port: port, label: label, sha256: Data(value.utf8))
+}
+
+@Suite final class TrustStoreTests {
+    let dir: URL
+    let connection = ConnectionID()
+    let server = ServerEndpoint(host: "example.test", port: 22)
+    let key = identity("one")
+    let otherKey = identity("two")
+    let rsa = identity("rsa", "rsa-sha2-512")
+    var file: URL { dir.appendingPathComponent(TrustStore.fileName) }
+
+    init() throws { dir = try FaultFixture.tempDir("nspace-trust") }
+    deinit { FaultFixture.remove(dir) }
+
+    @Test func aTrustedKeyIsKnownAfterARelaunchAndForEveryConnection() async throws {
+        let store = TrustStore(directory: dir)
+        #expect(try await store.check(key, for: connection) == .unknown)
+        try await store.trust(key, for: connection)
+        let later = TrustStore(directory: dir)
+        #expect(try await later.check(identity("one", host: "EXAMPLE.test."), for: ConnectionID()) == .trusted)
+        #expect(try await later.check(identity("one", port: 2222), for: connection) == .unknown)
+        #expect(try await later.algorithms(for: server) == ["ssh-ed25519"])
+    }
+
+    @Test func aChangedKeyIsTrustedOnlyOnceTheOldOneIsForgotten() async throws {
+        let store = TrustStore(directory: dir)
+        try await store.trust(key, for: connection)
+        for presented in [otherKey, rsa] {
+            #expect(try await store.check(presented, for: connection) == .changed(trusted: [key]))
+            await #expect(throws: ConnectionError.self) { try await store.trust(presented, for: self.connection) }
+        }
+        #expect(try await store.check(key, for: connection) == .trusted)
+        try await store.forget(try #require(try await store.all().first))
+        try await store.trust(otherKey, for: connection)
+        #expect(try await store.check(key, for: connection) == .changed(trusted: [otherKey]))
+    }
+
+    @Test func aSecondKeyNeedsATrustedOneOfTheSameServer() async throws {
+        let store = TrustStore(directory: dir)
+        let elsewhere = identity("three", host: "other.test")
+        try await store.trust(key, for: connection)
+        try await store.trust(elsewhere, for: connection)
+        for voucher in [otherKey, elsewhere] {
+            await #expect(throws: ConnectionError.self) { try await store.trust(self.rsa, vouchedForBy: voucher, for: self.connection) }
+        }
+        try await store.trust(rsa, vouchedForBy: key, for: connection)
+        #expect(try await store.check(rsa, for: connection) == .trusted)
+        #expect(try await store.check(key, for: connection) == .trusted)
+    }
+
+    @Test func aCertificateIsAcceptedForOneConnectionOnly() async throws {
+        let store = TrustStore(directory: dir)
+        let certificate = identity("cert", "CN=nas", kind: .tlsCertificate), renewed = identity("new", "CN=nas", kind: .tlsCertificate)
+        try await store.trust(key, for: connection)
+        #expect(try await store.check(certificate, for: connection) == .unknown)
+        try await store.trust(certificate, for: connection)
+        #expect(try await store.check(certificate, for: connection) == .trusted)
+        #expect(try await store.check(certificate, for: ConnectionID()) == .unknown)
+        #expect(try await store.check(renewed, for: connection) == .changed(trusted: [certificate]))
+    }
+
+    /// Otherwise damaging the file would turn a changed key into a first contact
+    @Test func nothingIsCheckedUntilTheLossOfTheFileIsReported() async throws {
+        try FaultFixture.write(Data("nope".utf8), to: file)
+        let store = TrustStore(directory: dir)
+        await #expect(throws: ConnectionError.self) { try await store.check(self.key, for: self.connection) }
+        await #expect(throws: ConnectionError.self) { try await store.trust(self.key, for: self.connection) }
+        #expect(await store.takeProblem()?.reason == .damagedFile)
+        #expect(try await store.check(key, for: connection) == .unknown)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).contains { $0.contains("corrupt-") })
+    }
+
+    @Test func aFailedSaveTrustsNothing() async throws {
+        let store = TrustStore(directory: dir)
+        try await FaultFixture.withReadOnly(dir) {
+            await #expect(throws: ConnectionError.self) { try await store.trust(self.key, for: self.connection) }
+        }
+        #expect(try await store.check(key, for: connection) == .unknown)
+    }
+
+    @Test func fingerprintsReadAsPeopleKnowThem() {
+        func shown(_ kind: ServerIdentity.Kind) -> String {
+            ServerIdentity(kind: kind, host: "h", port: 1, label: "", sha256: Data(SHA256.hash(data: Data()))).fingerprint
+        }
+        #expect(shown(.sshHostKey) == "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU")
+        #expect(shown(.tlsCertificate).hasPrefix("E3:B0:C4:42"))
+    }
+}
+
+@Suite struct ConnectionAddressTests {
+    private func parse(_ text: String) throws -> SavedConnection { try ConnectionAddress(parsing: text).connection }
+
+    @Test func partsAreRead() throws {
+        let full = try parse(" sftp://me@example.test:2222/srv/a%20b ")
+        #expect([full.host, full.user, full.initialPath, full.name] == ["example.test", "me", "/srv/a b", "example.test"])
+        #expect(full.port == 2222)
+        #expect(full.problems.isEmpty)
+        #expect(try parse("me@example.test").kind == .sftp)
+        #expect(try parse("ssh://me@[::1]:22/~/x").initialPath == "~/x")
+        #expect(try parse("ssh://me@[::1]:22").host == "::1")
+        #expect(try parse("http://nas/dav").options == .webdav(WebDAVOptions(usesTLS: false)))
+        #expect(try parse("ftps://nas").effectivePort == 990)
+        let smb = try parse("smb://nas/Public/films")
+        #expect(smb.options == .smb(SMBOptions(share: "Public")))
+        #expect(smb.initialPath == "/films")
+        #expect(try parse("s3://photos/2024").options == .s3(S3Options(bucket: "photos")))
+    }
+
+    @Test(arguments: ["sftp://me:hunter2@example.test/x", "me:hunter2@example.test", "https://me:hunte%722@example.test"])
+    func aPasswordComesOutOnItsOwn(_ text: String) throws {
+        let address = try ConnectionAddress(parsing: text)
+        #expect(address.password?.reveal() == Data("hunter2".utf8))
+        var dumped = ""
+        dump(address, to: &dumped)
+        #expect(!dumped.contains("hunter2") && !"\(address)".contains("hunter2"))
+        #expect(try ConnectionAddress(parsing: "ftp://me:@h").password == nil)
+    }
+
+    /// Cut in the wrong place, part of the password would pass for a port or a path
+    @Test(arguments: ["sftp://me:12/hunter2@h", "sftp://me:12#hunter2@h", "sftp://me:12?hunter2@h", "https://h/x?token=hunter2",
+                      "sftp://me:hunter2", "gopher://hunter2", "sftp://", "", "sftp://h:99999", "sftp://[::1", "sftp://me:hunter2%@h"])
+    func whatCouldHideAPasswordIsRefusedWithoutQuotingIt(_ text: String) {
+        do {
+            _ = try ConnectionAddress(parsing: text)
+            Issue.record("must fail")
+        } catch {
+            #expect(!"\(error) \(error.localizedDescription)".contains("hunter2"))
+            #expect(error is ConnectionError)
+        }
+    }
+}

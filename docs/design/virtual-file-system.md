@@ -187,6 +187,9 @@ A stream of bytes loses clones, extended attributes, Finder tags, ACLs and resou
 | History | Steps hold locations and versions. Checks are async `stat` calls, never `lstat` on a remote path |
 | Conflict panel | The planner passes both `FileEntry` values, so the panel reads no disk. An unknown size or date is shown as unknown, never as zero |
 | Keep Both | The free name comes from a listing and `NameRules`. A name found free can be taken by the time it is used, so the write is `.createNew` and picks the next name on `.alreadyExists` |
+| Replace a folder | Not offered, only Merge or Keep Both. Emptying a folder on a server is not one step, and could stop halfway |
+| Replace a file that looks like the source | In a move, a target with the source's size and version or date may be the source itself, reached through a link or a second connection. It gets another name, or deleting the source would delete the only copy |
+| Move that is not whole | Nothing copied through this Mac is deleted unless everything in the chosen item was copied. Files the server moved itself stay moved |
 | Case unknown | "Report" and "report" are treated as a conflict |
 | Names the target refuses | Found before anything is sent. The user can rename or skip |
 | No `move` | Copy, check, then delete the source. On S3 renaming a folder is that for each object, so it shows progress and can be cancelled. The source is deleted with `expecting` |

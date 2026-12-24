@@ -1191,5 +1191,69 @@
 			<string>%lld éléments ont gardé</string>
 		</dict>
 	</dict>
+	<key>connections.import.title</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Importer %d connexion depuis votre configuration SSH ?</string>
+			<key>other</key>
+			<string>Importer %d connexions depuis votre configuration SSH ?</string>
+		</dict>
+	</dict>
+	<key>connections.import.known</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d connexion est déjà enregistrée.</string>
+			<key>other</key>
+			<string>%d connexions sont déjà enregistrées.</string>
+		</dict>
+	</dict>
+	<key>connections.import.unusable</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d connexion a été ignorée, car NSpace ne peut pas l’utiliser.</string>
+			<key>other</key>
+			<string>%d connexions ont été ignorées, car NSpace ne peut pas les utiliser.</string>
+		</dict>
+	</dict>
+	<key>%@ holds %lld items with unsafe names, which were not copied.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$@ contient %2$#@items@.</string>
+		<key>items</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld élément au nom dangereux, qui n’a pas été copié</string>
+			<key>other</key>
+			<string>%lld éléments aux noms dangereux, qui n’ont pas été copiés</string>
+		</dict>
+	</dict>
 </dict>
 </plist>
