@@ -1438,3 +1438,9 @@
 "The answer of the server cannot be read, or is too long." = "La réponse du serveur est illisible ou trop longue.";
 "The server answered about another address." = "Le serveur a répondu au sujet d’une autre adresse.";
 "The server did not store the whole file." = "Le serveur n’a pas enregistré tout le fichier.";
+
+/* S3 (P5) */
+"This address does not answer like an S3 server." = "Cette adresse ne répond pas comme un serveur S3.";
+"The clock of this Mac and that of the server are too far apart." = "L’horloge de ce Mac et celle du serveur sont trop décalées.";
+"This file is in an archive and has to be restored there first." = "Ce fichier est archivé et doit d’abord y être restauré.";
+"Parts of an unfinished upload may be left on the server." = "Des parties d’un envoi inachevé sont peut-être restées sur le serveur.";

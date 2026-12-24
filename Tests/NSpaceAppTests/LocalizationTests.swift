@@ -373,6 +373,9 @@ enum FormatProblem: Error, Equatable {
         "on run argv", "set theComment to item 1 of argv", "tell application \"Finder\"", "repeat with thePath in rest of argv",
         "set comment of (POSIX file (thePath as text) as alias) to theComment", "end repeat", "end tell", "end run",
         "HTTP %@", "EEE, dd MMM yyyy HH:mm:ss zzz",                                 // WebDAV: a status, and the date format of HTTP
+        "<CompleteMultipartUpload xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">",    // S3: two requests, and the header with the signature
+        "<Delete xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Quiet>true</Quiet>",
+        "AWS4-HMAC-SHA256 Credential=%@/%@, SignedHeaders=%@, Signature=%@",
         "not a setting value",                                                      // decoding detail, replaced by a message
         "merge = recursive union; a same-named source file replaces a target file; same-named subfolders recurse; a file and a folder of the same name are both kept",
     ]
