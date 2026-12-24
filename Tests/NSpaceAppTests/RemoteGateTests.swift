@@ -224,7 +224,7 @@ private enum Kind: CaseIterable { case list, icons, columns }
     @Test func aSelectionThatIsPartlyRemoteIsNeverCutDown() {
         let local = FileItem(url: URL(fileURLWithPath: "/usr/a"), name: "a", isDirectory: false, isPackage: false, isSymlink: false,
                              isHidden: false, size: 1, modified: nil, created: nil, contentTypeID: nil)
-        #expect(RemoteGate.localURLs(of: [local]) == [local.url])
+        #expect(RemoteGate.localURLs(of: [local]) == [URL(fileURLWithPath: "/usr/a")])
         #expect(RemoteGate.localURLs(of: [local, remoteItem("b")]) == nil)
     }
 

@@ -184,22 +184,18 @@ enum FileContextMenuBuilder {
         encrypted.image = NSImage(systemSymbolName: "lock.doc", accessibilityDescription: nil)
         tagged(encrypted, "compressWithPassword")
 
-        guard selection.contains(where: { ArchiveEngineNode.isSupportedArchive(nameURL($0)) }) else { return }
+        // An archive is known by its name alone, so one on a server gets its entries too, disabled
+        guard selection.contains(where: { ArchiveEngineNode.isSupportedArchive(name: $0.name) }) else { return }
         add(menu, "menu.extract", #selector(FileListViewController.extractItems(_:)), target,
             symbol: "arrow.up.bin")
         add(menu, "menu.extractTo", #selector(FileListViewController.extractItemsTo(_:)), target,
             symbol: "arrow.up.bin.fill")
-        if let single, ArchiveEngineNode.isBrowsable(nameURL(single)) {
+        if let single, ArchiveEngineNode.isBrowsable(name: single.name) {
             let browse = menu.addItem(withTitle: L10n.t("menu.browseArchive"),
                                       action: #selector(MainWindowController.showArchiveBrowser(_:)), keyEquivalent: "")
             browse.image = NSImage(systemSymbolName: "archivebox", accessibilityDescription: nil)
             tagged(browse, "browseArchive")
         }
-    }
-
-    /// An archive is known by its name alone, so one on a server gets its entries too, disabled
-    private static func nameURL(_ item: FileItem) -> URL {
-        item.location.localURL ?? URL(fileURLWithPath: "/").appendingPathComponent(item.name)
     }
 
     // MARK: Construction helpers

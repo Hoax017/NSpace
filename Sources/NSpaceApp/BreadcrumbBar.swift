@@ -44,8 +44,6 @@ final class BreadcrumbBar: NSView {
     private let ellipsis = EllipsisButton()
 
     private(set) var location = FileLocation(onThisMac: FileManager.default.homeDirectoryForCurrentUser)
-    /// For self-tests, which run on this Mac
-    var url: URL { location.urlOnThisMac }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -73,7 +71,10 @@ final class BreadcrumbBar: NSView {
 
     /// Every level from the root down to the location itself
     static func ancestry(of location: FileLocation) -> [FileLocation] {
-        if let remote = location.remote {
+        let path: String
+        switch location {
+        case .local(let local): path = local.path
+        case .remote(let remote):
             return (0...remote.components.count).map {
                 .remote(RemoteLocation(connection: remote.connection, components: Array(remote.components.prefix($0))))
             }
@@ -82,7 +83,7 @@ final class BreadcrumbBar: NSView {
         // macOS returns "/.." for "/", which does not equal itself, causing an infinite loop and memory blowup)
         var cursor = URL(fileURLWithPath: "/")
         var levels = [FileLocation(onThisMac: cursor)]
-        for part in location.urlOnThisMac.standardizedFileURL.path.split(separator: "/") {
+        for part in path.split(separator: "/") {
             cursor.appendPathComponent(String(part))
             levels.append(FileLocation(onThisMac: cursor))
         }
@@ -251,7 +252,7 @@ final class BreadcrumbBar: NSView {
     /// Whether the "…" collapsed segment exists
     var uiTestHasEllipsis: Bool { !ellipsis.isHidden }
     /// URLs of the collapsed middle levels (source of the "…" menu)
-    var uiTestCollapsedURLs: [URL] { collapsed.map(\.urlOnThisMac) }
+    var uiTestCollapsedURLs: [URL] { collapsed.compactMap(\.localURL) }
     /// Really builds the "…" menu (same builder as the click popup); returns nil with nothing collapsed
     func uiTestEllipsisMenu() -> NSMenu? {
         guard !ellipsis.isHidden else { return nil }
@@ -288,12 +289,12 @@ final class BreadcrumbBar: NSView {
         guard let sp = superview,
               let b = hitTest(convert(p, to: sp)) as? SegmentButton else { return nil }
         _ = b.target?.perform(b.action, with: b)
-        return b.location.urlOnThisMac
+        return b.location.localURL
     }
 
     /// (URL, frame) of the visible segments (bar local coordinates)
     var uiTestVisibleSegments: [(url: URL, frame: NSRect)] {
-        levels.filter { !$0.button.isHidden }.map { ($0.location.urlOnThisMac, $0.button.frame) }
+        levels.filter { !$0.button.isHidden }.compactMap { level in level.location.localURL.map { ($0, level.button.frame) } }
     }
     /// Frames of the visible chevrons (bar local coordinates)
     var uiTestVisibleChevronFrames: [NSRect] {

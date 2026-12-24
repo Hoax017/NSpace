@@ -84,6 +84,7 @@ final class SidebarModel {
     let bookmarkStore: BookmarkStore
     let colors: any SidebarColorStoring
     private let volumeInfo = VolumeInfo()
+    private let defaults: UserDefaults
 
     /// Stash shelf controller (injected by MainWindowController; consumed by the StashShelfView area since M14)
     var stash: StashShelfController?
@@ -92,7 +93,8 @@ final class SidebarModel {
     var onChange: (() -> Void)?
     private var volumeWatchTask: Task<Void, Never>?
 
-    init(bookmarkStore: BookmarkStore, colors: (any SidebarColorStoring)? = nil) {
+    init(bookmarkStore: BookmarkStore, colors: (any SidebarColorStoring)? = nil, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         self.bookmarkStore = bookmarkStore
         self.colors = colors ?? SidebarColorsHost.store
     }
@@ -105,9 +107,9 @@ final class SidebarModel {
             // I-14 one-time reseed: old plain-array archives (non-empty counted as "already seeded") meant default seeds were never injected;
             // merge missing items once; after that, seeds the user deletes stay deleted, and "Restore Default Bookmarks" in settings can bring them back any time
             let seedsMergedKey = TestIsolation.defaultsKey("seedsMergedV2")
-            if !UserDefaults.standard.bool(forKey: seedsMergedKey) {
+            if !self.defaults.bool(forKey: seedsMergedKey) {
                 await self.bookmarkStore.restoreMissingSeeds(Self.seedPlaces())
-                UserDefaults.standard.set(true, forKey: seedsMergedKey)
+                self.defaults.set(true, forKey: seedsMergedKey)
             }
             ProblemAlert.show(await self.bookmarkStore.takeProblem())
             ProblemAlert.show(self.colors.takeProblem())

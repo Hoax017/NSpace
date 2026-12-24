@@ -87,8 +87,11 @@ public enum ArchiveFormat: Sendable, Equatable {
     case sevenZip, rar               // read by the system tar; see "Review for L52" in ROADMAP.md
 
     /// Detects by URL extension (multi-part suffixes match first; returns nil when unknown)
-    public static func detect(_ url: URL) -> ArchiveFormat? {
-        let n = url.lastPathComponent.lowercased()
+    public static func detect(_ url: URL) -> ArchiveFormat? { detect(name: url.lastPathComponent) }
+
+    /// By the name alone, which is all there is of a file on a server
+    public static func detect(name: String) -> ArchiveFormat? {
+        let n = name.lowercased()
         if n.hasSuffix(".tar.gz") || n.hasSuffix(".tgz") { return .tarGz }
         if n.hasSuffix(".tar.bz2") || n.hasSuffix(".tbz2") || n.hasSuffix(".tbz") { return .tarBz2 }
         if n.hasSuffix(".tar.xz") || n.hasSuffix(".txz") { return .tarXz }
@@ -127,8 +130,10 @@ public extension ArchiveEngineNode {
     }
 
     /// Whether this URL is an archive this machine can extract (the context menu uses this to decide whether to show "Extract")
-    static func isSupportedArchive(_ url: URL) -> Bool {
-        guard let fmt = ArchiveFormat.detect(url) else { return false }
+    static func isSupportedArchive(_ url: URL) -> Bool { isSupportedArchive(name: url.lastPathComponent) }
+
+    static func isSupportedArchive(name: String) -> Bool {
+        guard let fmt = ArchiveFormat.detect(name: name) else { return false }
         switch fmt {
         case .zip: return toolExists(Tools.unzip)
         case .tarGz, .tarBz2, .tarXz, .tar, .sevenZip, .rar: return toolExists(Tools.tar)
@@ -190,10 +195,12 @@ public func archiveTree(_ entries: [ArchiveEntry]) -> ArchiveTreeNode {
 
 public extension ArchiveEngineNode {
     /// Whether `list` can read this file
-    static func isBrowsable(_ url: URL) -> Bool {
-        guard let format = ArchiveFormat.detect(url) else { return false }
+    static func isBrowsable(_ url: URL) -> Bool { isBrowsable(name: url.lastPathComponent) }
+
+    static func isBrowsable(name: String) -> Bool {
+        guard let format = ArchiveFormat.detect(name: name) else { return false }
         switch format {
-        case .gzip, .bzip2, .xz: return isSupportedArchive(url)
+        case .gzip, .bzip2, .xz: return isSupportedArchive(name: name)
         default: return toolExists(Tools.tar)
         }
     }

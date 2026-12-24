@@ -36,7 +36,7 @@
 			<property name="index" code="pidx" type="integer" access="r" description="The pane's number in its window, from 1.">
 				<cocoa key="paneNumber"/>
 			</property>
-			<property name="path" code="HSpp" type="file" access="rw" description="The folder the pane shows. Set it to a folder to go there, or to a file to show that file selected in its folder.">
+			<property name="path" code="HSpp" type="file" access="rw" description="The folder the pane shows. Set it to a folder to go there, or to a file to show that file selected in its folder. It is missing value while the pane shows a folder on a server.">
 				<cocoa key="location"/>
 			</property>
 			<property name="selection" code="sele" access="rw" description="The selected items. Set it to items of the folder the pane shows; an empty list selects nothing.">

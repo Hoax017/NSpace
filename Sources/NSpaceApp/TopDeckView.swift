@@ -1,4 +1,5 @@
 import AppKit
+import NSpaceContracts
 import TabDrag
 
 // Direction contract, copied from the top of docs/design/M17-deck-spec.md (the sole authority)
@@ -39,7 +40,7 @@ protocol TopDeckDelegate: AnyObject {
     func deckDetachWorkspace(_ index: Int, at screenPoint: NSPoint)
     func deckAdoptWorkspace(_ payload: TabDragPayload, gap: Int)
     /// Navigation history (popped up by long-pressing the back/forward segment; most recent first)
-    func deckHistory(forward: Bool) -> [URL]
+    func deckHistory(forward: Bool) -> [FileLocation]
     func deckJumpHistory(forward: Bool, index: Int)
 }
 
@@ -333,18 +334,24 @@ final class TopDeckView: NSVisualEffectView {
         let seg = Int(loc.x / (navControl.bounds.width / 3))
         let forward: Bool
         if seg <= 0 { forward = false } else if seg == 1 { forward = true } else { return }
-        guard let urls = deckDelegate?.deckHistory(forward: forward), !urls.isEmpty else { return }
+        guard let menu = historyMenu(forward: forward) else { return }
+        menu.popUp(positioning: nil, at: NSPoint(x: loc.x, y: navControl.bounds.height + 2), in: navControl)
+    }
+
+    /// nil when there is no history that way
+    func historyMenu(forward: Bool) -> NSMenu? {
+        guard let places = deckDelegate?.deckHistory(forward: forward), !places.isEmpty else { return nil }
         let menu = NSMenu()
-        for (i, url) in urls.enumerated() {
-            let item = menu.addItem(withTitle: url.path == "/" ? "/" : url.lastPathComponent,
+        for (i, place) in places.enumerated() {
+            let item = menu.addItem(withTitle: WorkspaceManager.title(of: place),
                                     action: #selector(navHistoryPicked(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = NavHistoryPick(forward: forward, index: i)
-            let icon = NSWorkspace.shared.icon(forFile: url.path)
+            let icon = place.localURL.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSWorkspace.shared.icon(for: .folder)
             icon.size = NSSize(width: 14, height: 14)
             item.image = icon
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: loc.x, y: navControl.bounds.height + 2), in: navControl)
+        return menu
     }
 
     @objc private func navHistoryPicked(_ sender: NSMenuItem) {

@@ -1338,3 +1338,4 @@
 
 "remote.reason.localOnly" = "This works only with files on this Mac.";
 "remote.reason.notYet" = "This does not work on a server yet.";
+"remote.noConnection" = "The connection of this folder is not available on this Mac.";

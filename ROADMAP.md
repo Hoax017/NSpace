@@ -295,13 +295,13 @@ Build step, no Xcode needed: each extension is a plain SwiftPM executable whose 
 Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L40 and track A.
 
 - [x] **V1** (XL) Design note: a file system provider contract covering list, stat, read, write, move, delete, watch, cancellation and capability flags. See `docs/design/virtual-file-system.md`, which also splits V2 to V7 into steps
-- [ ] **V2** (L) Move local file access behind the contract, with no behaviour change
+- [x] **V2** (L) Move local file access behind the contract, with no behaviour change
   - [x] V2a `LocalFiles`, the provider for this Mac
   - [x] V2b `FileItem` and `DirectorySnapshot` carry a location, and DirectoryReader reads through the contract
   - [x] V2c Navigation and saved state use locations
   - [x] V2d Operations, conflicts, trash and history use locations. An operation, or an undo, that names a server is refused with a message until V3c
   - [x] V2e Local-only features are disabled, with a reason, away from this Mac. The table is `RemoteGate`: V3c and V4c take their commands out of it
-  - [ ] V2f `FileItem.url` is gone, and connections may open
+  - [x] V2f `FileItem.url` is gone, `pod-lint-swift.sh` refuses a path built from display text, and a pane can show a folder on a server. Nothing in the app connects yet: that comes with V4c and phase 3
 - [ ] **V3** (L) Streaming transfers between any two providers
   - [x] V3a: pod `RemoteTransfer`, one file at a time, and moves that keep the original until its copy is confirmed. Tested against the in-memory servers only
   - [x] V3b: moves and copies done by the server itself, small files side by side
@@ -384,7 +384,8 @@ Things only a person can judge in the running app. Use `~/nspace-test` files onl
 - [ ] In list, icon and column views, try the context menu, the Batch Tools menu, the AirDrop and Terminal buttons and the side panel buttons on local files: all work as before, and none shows a "server" reason
 - [ ] Switch between list, icons and columns with items selected, and go up a folder: the selection and the folder you came from stay selected
 - [ ] Get Info, Select by Pattern and Hide on local files: same as before
-- [ ] After V2f, open a folder on a server: gated menu entries are gray, a pause of the pointer shows the reason, and VoiceOver reads it. Space, Delete, a double click and a drop show it as a message
+- [ ] Restart with tabs, panes and a second window open, detach a tab to a new window, and drop a file on the stash and out again: titles, the icon in the title bar and the sidebar selection follow as before
+- [ ] When a connection can be opened (V4c), open a folder on a server: gated menu entries are gray, a pause of the pointer shows the reason, and VoiceOver reads it. Space, Delete, a double click and a drop show it as a message
 
 ### Drag and drop
 

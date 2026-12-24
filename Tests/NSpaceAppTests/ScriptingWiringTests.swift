@@ -89,10 +89,10 @@ private let repositoryRoot = URL(fileURLWithPath: #filePath)
 
     @Test func pathGoesToAFolderAndShowsAFileSelected() async throws {
         try await withPane { pane, grid, dir in
-            #expect(pane.location.standardizedFileURL == dir.standardizedFileURL)
+            #expect(pane.location?.standardizedFileURL == dir.standardizedFileURL)
             let sub = dir.appendingPathComponent("sub")
             pane.location = sub
-            #expect(grid.activePane.activeTab.browser.current.standardizedFileURL == sub.standardizedFileURL)
+            #expect(grid.activePane.activeTab.browser.location.localURL?.standardizedFileURL == sub.standardizedFileURL)
 
             let file = sub.appendingPathComponent("b.txt")
             pane.location = dir.appendingPathComponent("top.txt")
@@ -101,7 +101,7 @@ private let repositoryRoot = URL(fileURLWithPath: #filePath)
             }
             pane.location = sub
             await eventually("sub listed") {
-                grid.activePane.activeTab.model.items.contains { $0.url.lastPathComponent == "b.txt" }
+                grid.activePane.activeTab.model.items.contains { $0.name == "b.txt" }
             }
             pane.selectedItems = [file]
             #expect(pane.selectedItems.map(\.lastPathComponent) == ["b.txt"])
@@ -128,7 +128,7 @@ private let repositoryRoot = URL(fileURLWithPath: #filePath)
         pane.selectedItems = [dir.appendingPathComponent("sub/inner.txt")]
         pane.isActive = false
         #expect(box.errors.map(\.code) == [-43, -1728, -50])
-        #expect(grid.activePane.activeTab.browser.current.standardizedFileURL == dir.standardizedFileURL)
+        #expect(grid.activePane.activeTab.browser.location.localURL?.standardizedFileURL == dir.standardizedFileURL)
 
         let gone = ScriptPane(grid: grid, index: 3, windowID: 7)
         gone.location = dir

@@ -36,10 +36,10 @@ final class FileColumnViewController: NSViewController, LocationAwareView {
     }
 
     /// Status bar counts (focused column semantics: N items / M selected)
-    var statusCounts: (items: Int, selected: Int) {
-        guard columns.indices.contains(focusedColumnIndex) else { return (0, 0) }
+    var statusCounts: (items: Int, selected: Int, leftOut: Int) {
+        guard columns.indices.contains(focusedColumnIndex) else { return (0, 0, 0) }
         let col = columns[focusedColumnIndex]
-        return (col.items.count, col.selectedItems.count)
+        return (col.items.count, col.selectedItems.count, col.unsafeNames)
     }
 
     var selectedItems: [FileItem] {
@@ -71,7 +71,6 @@ final class FileColumnViewController: NSViewController, LocationAwareView {
     var currentLocation: FileLocation {
         columns.indices.contains(focusedColumnIndex) ? columns[focusedColumnIndex].location : model.location
     }
-    var currentDirectory: URL { currentLocation.urlOnThisMac }
 
     init(model: DirectoryViewModel) {
         self.model = model
@@ -586,7 +585,10 @@ extension FileColumnViewController: @preconcurrency QLPreviewPanelDataSource, @p
 final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
     let location: FileLocation
     private(set) var items: [FileItem] = []
+    /// See `DirectoryViewModel.unsafeNames`
+    private(set) var unsafeNames = 0
     private(set) var isLoading = false
+    let problemLabel = NSTextField(wrappingLabelWithString: "")
     let tableView = FocusReportingTableView()
     private let scroll = NSScrollView()
     private weak var owner: FileColumnViewController?
@@ -660,14 +662,22 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
         separator.setContentHuggingPriority(.init(1), for: .vertical)
         separator.setContentCompressionResistancePriority(.init(1), for: .vertical)
 
+        problemLabel.textColor = .secondaryLabelColor
+        problemLabel.alignment = .center
+        problemLabel.translatesAutoresizingMaskIntoConstraints = false
+
         addSubview(scroll)
         addSubview(separator)
+        addSubview(problemLabel)
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: 220),
             scroll.topAnchor.constraint(equalTo: topAnchor),
             scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: separator.leadingAnchor),
+            problemLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
+            problemLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            problemLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
             separator.topAnchor.constraint(equalTo: topAnchor),
             separator.bottomAnchor.constraint(equalTo: bottomAnchor),
             separator.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -690,7 +700,9 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
                                   sort: owner?.model.sort ?? SortSpec())
         let needsTagsFirst = owner?.model.tagsShapeList ?? false
         loadTask = Task { [weak self, reader] in
-            let snap = try? await reader.load(request)
+            var snap: DirectorySnapshot?
+            var problem: String?
+            do { snap = try await reader.load(request) } catch { problem = error.localizedDescription }
             let loaded = snap?.items ?? []
             // A filter or tag sort cannot show anything before the tags are known
             let tags = needsTagsFirst ? try? await Engines.metadata.read(loaded.compactMap(\.location.localURL)) : nil
@@ -701,7 +713,9 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
                 self.desiredSelection = self.selectedItems.map(\.location)
             }
             if let tags { self.metadata = tags }
-            // Read failed → empty column in place (no alert)
+            // Read failed → empty column in place (no alert). On a server that is common, so the column says why.
+            self.unsafeNames = snap?.unsafeNames ?? 0
+            self.problemLabel.stringValue = self.location.remote == nil ? "" : problem ?? ""
             self.items = self.owner?.model.arranged(
                 loaded, metadata: self.metadata,
                 applyFilter: self.location == self.owner?.model.location) ?? loaded

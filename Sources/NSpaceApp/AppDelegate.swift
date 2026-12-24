@@ -352,10 +352,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @discardableResult
-    func openWindow(at directory: URL, selecting: URL? = nil, orderFront: Bool = true) -> MainWindowController {
+    func openWindow(at directory: URL, selecting: URL? = nil) -> MainWindowController {
+        openWindow(at: FileLocation(onThisMac: directory), selecting: selecting)
+    }
+
+    @discardableResult
+    func openWindow(at location: FileLocation, selecting: URL? = nil, orderFront: Bool = true) -> MainWindowController {
         let wc = MainWindowController(kernel: kernel, frecencyStore: frecencyStore,
                                       trashLedger: trashLedger,
-                                     initialDirectory: directory, select: selecting)
+                                     initialLocation: location, select: selecting)
         wc.coordinator.history = historyStore
         wc.stashShelf.onItemsChanged = { [weak self] items, store in
             self?.extensionBridge.stashChanged(items, store: store)
@@ -428,9 +433,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Each saved "window" = one set of workspaces (M17): each becomes its own OS window, and its workspace array restores itself
         var first: MainWindowController?
         for ws in snapshot.windows {
-            let firstPane = ws.workspaces.first(where: { !$0.panes.isEmpty })
-            let dir = URL(fileURLWithPath: firstPane?.panes.first?.tab.path ?? NSHomeDirectory())
-            let wc = openWindow(at: dir, orderFront: first == nil)
+            let firstPane = ws.workspaces.first(where: { !$0.panes.isEmpty })?.panes.first
+            let wc = openWindow(at: PaneViewController.restoredLocation(of: firstPane?.tab ?? SessionTab(path: "")),
+                                orderFront: first == nil)
             wc.restoreWorkspaces(ws)
             if first == nil { first = wc }
         }

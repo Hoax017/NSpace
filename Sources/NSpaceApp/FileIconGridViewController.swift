@@ -201,7 +201,7 @@ final class FileIconItem: NSCollectionViewItem {
 /// double-click opens, context menu reuses the builder, drag-out/drop use the same volume rules, space for Quick Look.
 /// Inline rename isn't supported in this phase (the menu item is honestly grayed out, no faking).
 @MainActor
-final class FileIconGridViewController: NSViewController, LocationRevealTarget, LocationAwareView {
+final class FileIconGridViewController: NSViewController, FileRevealTarget, LocationAwareView {
     let model: DirectoryViewModel
     weak var coordinator: FileOpsCoordinator?
     var onNavigate: ((FileLocation) -> Void)?
@@ -250,7 +250,6 @@ final class FileIconGridViewController: NSViewController, LocationRevealTarget, 
     var focusTarget: NSView { collectionView }
 
     /// Current directory (destination of empty-space Copy Path / New / Paste; same semantics as the list view)
-    var currentDirectory: URL { model.directory }
     var currentLocation: FileLocation { model.location }
 
     init(model: DirectoryViewModel) {

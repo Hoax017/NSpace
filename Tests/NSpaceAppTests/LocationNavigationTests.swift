@@ -75,8 +75,8 @@ import Testing
         let home = FileLocation(onThisMac: FileManager.default.homeDirectoryForCurrentUser)
         #expect(PaneViewController.restoredLocation(of: SessionTab(path: "/usr")) == local("/usr"))
         #expect(PaneViewController.restoredLocation(of: SessionTab(path: "/no-such-folder")) == home)
-        // Until V2f, when the rest of the pane no longer needs a URL
-        #expect(PaneViewController.restoredLocation(of: SessionTab(location: remote("srv"))) == home)
+        // Also when nothing can reach the server now
+        #expect(PaneViewController.restoredLocation(of: SessionTab(location: remote("srv"))) == remote("srv"))
     }
 
     @Test func aWorkspaceOnAServerIsNamedAfterItsFolderAndHasNoLocalPath() {

@@ -1,4 +1,5 @@
 import AppKit
+import NSpaceContracts
 import SessionStore
 
 /// Pane layout (v1 subset of QSpace's 12 layouts)
@@ -50,22 +51,27 @@ final class PaneGridController: NSViewController {
     /// Pane pool: at most 4, created lazily, not destroyed on layout switches
     private var pool: [PaneViewController] = []
     private(set) var activePaneIndex = 0
-    private let initialDirectory: URL
+    private let initialLocation: FileLocation
+    /// Where every pane reads its folders
+    private let fileSystems: any FileSystemResolving
 
     /// File operations bridge (injected by MainWindowController and passed down to each pane)
     var coordinator: FileOpsCoordinator? {
         didSet { pool.forEach { $0.coordinator = coordinator } }
     }
 
-    var onActiveLocationChange: ((URL) -> Void)?
+    var onActiveLocationChange: ((FileLocation) -> Void)?
     /// Active pane count/selection changes propagate up (re-validates deck action buttons' enabled state; M17)
     var onActiveStatusChange: (() -> Void)?
 
     var activePane: PaneViewController { pool[activePaneIndex] }
     var visiblePanes: [PaneViewController] { Array(pool.prefix(layout.paneCount)) }
 
-    init(initialDirectory: URL) {
-        self.initialDirectory = initialDirectory
+    convenience init(initialDirectory: URL) { self.init(initialLocation: FileLocation(onThisMac: initialDirectory)) }
+
+    init(initialLocation: FileLocation, fileSystems: any FileSystemResolving = Engines.fileSystems) {
+        self.initialLocation = initialLocation
+        self.fileSystems = fileSystems
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -106,16 +112,16 @@ final class PaneGridController: NSViewController {
         while pool.count < count {
             let index = pool.count
             // A new pane opens at the active pane's current location (QSpace convention); the first opens the initial directory
-            let dir = pool.isEmpty ? initialDirectory : activePane.activeTab.browser.current
-            let pane = PaneViewController(directory: dir)
+            let place = pool.isEmpty ? initialLocation : activePane.activeTab.browser.location
+            let pane = PaneViewController(location: place, fileSystems: fileSystems)
             pane.coordinator = coordinator
             pane.onRequestFocus = { [weak self, weak pane] in
                 guard let self, let pane, let i = self.pool.firstIndex(where: { $0 === pane }) else { return }
                 self.setActivePane(i)
             }
-            pane.onLocationChange = { [weak self, weak pane] url in
+            pane.onLocationChange = { [weak self, weak pane] location in
                 guard let self, let pane else { return }
-                if pane === self.activePane { self.onActiveLocationChange?(url) }
+                if pane === self.activePane { self.onActiveLocationChange?(location) }
             }
             pane.onStatusChange = { [weak self, weak pane] in
                 guard let self, let pane else { return }
@@ -224,7 +230,7 @@ final class PaneGridController: NSViewController {
         // Click within the same pane: do not re-push location/status. Selection changes inside a pane already update the deck through pane.onStatusChange,
         // and another push here carries the "pre-selection" stale value, causing a double-refresh stutter (I-33); only cross-pane switches need this push.
         guard !sameAsActive else { return }
-        onActiveLocationChange?(activePane.activeTab.browser.current)
+        onActiveLocationChange?(activePane.activeTab.browser.location)
         onActiveStatusChange?()
     }
 

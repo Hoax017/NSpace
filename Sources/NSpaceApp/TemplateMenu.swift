@@ -14,7 +14,7 @@ extension FileOpsCoordinator {
         let spec = OperationSpec(kind: .copy, sources: [template.url], destination: directory,
                                  newName: TemplateLibrary.targetName(for: template, in: directory))
         submit(spec) { receipt in
-            if let url = receipt?.createdURLs.first { list?.prepareReveal(url, rename: true) }
+            if let item = receipt?.created.first { list?.prepareReveal(item, rename: true) }
             onComplete?(receipt)
         }
     }

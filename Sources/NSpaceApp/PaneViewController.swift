@@ -44,7 +44,7 @@ final class PaneViewController: NSViewController {
     var activeTab: Tab { tab! }
 
     /// Location change, passed up (window title)
-    var onLocationChange: ((URL) -> Void)?
+    var onLocationChange: ((FileLocation) -> Void)?
     /// User interaction in this pane → request to become the active pane
     var onRequestFocus: (() -> Void)?
     /// Count/selection change, passed up (the deck revalidates action button enabled state from it; M17)
@@ -74,14 +74,19 @@ final class PaneViewController: NSViewController {
     private let pathHint = NSTextField(labelWithString: "")
     private var pathHintFadeWorkItem: DispatchWorkItem?
     private let contentContainer = NSView()
-    private let statusBar = StatusBarView()
+    let statusBar = StatusBarView()   // internal: tests read it
     private(set) var isActivePane = false
     /// Pane-level suspension (set when the layout switches away): tab switches don't resume the watcher while set; north star of zero background power
     private(set) var isPaneSuspended = false
 
-    init(directory: URL) {
+    private let fileSystems: any FileSystemResolving
+
+    convenience init(directory: URL) { self.init(location: FileLocation(onThisMac: directory)) }
+
+    init(location: FileLocation, fileSystems: any FileSystemResolving = Engines.fileSystems) {
+        self.fileSystems = fileSystems
         super.init(nibName: nil, bundle: nil)
-        installTab(at: FileLocation(onThisMac: directory))
+        installTab(at: location)
     }
 
     @available(*, unavailable)
@@ -109,11 +114,7 @@ final class PaneViewController: NSViewController {
         }
         pathEditor.onRevealFile = { [weak self] location in
             self?.endPathEditing()
-            if let url = location.localURL {
-                self?.revealFile(url)
-            } else if let folder = location.parent {
-                self?.navigate(to: folder)   // The views select by URL until V2e
-            }
+            self?.revealFile(location)
         }
         pathEditor.onCancel = { [weak self] in self?.endPathEditing() }
         // Reset on focus loss: don't take focus (it's already where the user just clicked), just dismiss the editor so the breadcrumbs show again
@@ -123,6 +124,7 @@ final class PaneViewController: NSViewController {
             self?.activeTab.browser.location ?? FileLocation(onThisMac: FileManager.default.homeDirectoryForCurrentUser)
         }
         pathEditor.onInvalid = { [weak self] message in self?.flashPathHint(message) }
+        pathEditor.fileSystems = fileSystems
         pathEditor.isHidden = true
 
         // Window-level key changes don't send didEndEditing (see the windowDidResignKey comment), so a notification has to close this gap.
@@ -236,7 +238,7 @@ final class PaneViewController: NSViewController {
             }
         }
         let browser = BrowserState(location: location)
-        let model = DirectoryViewModel(location: location)
+        let model = DirectoryViewModel(location: location, fileSystems: fileSystems)
         // Externalized default preferences: initialize from settings (hidden files/default sort key and direction/folders first/view mode)
         model.includeHidden = Preferences.showHiddenByDefault
         let defaultSortKey = SortSpec.Key(rawValue: Preferences.defaultSortKey) ?? .name
@@ -386,11 +388,11 @@ final class PaneViewController: NSViewController {
         if isViewLoaded, !pathEditor.isHidden { endPathEditing() }
         breadcrumb.setLocation(activeTab.browser.location)
         syncEmptyTrashButton()
-        onLocationChange?(activeTab.browser.current)
+        onLocationChange?(activeTab.browser.location)
         applyActiveTint()
         // Status bar: counts refresh at once; volume capacity is read once per directory/tab change (read-only statfs, no polling)
         updateStatusCounts()
-        statusBar.updateVolume(for: activeTab.browser.current)
+        statusBar.updateVolume(for: activeTab.browser.location)
     }
 
     /// While a tag filter hides items the pill says so, in every view mode, and one click ends it
@@ -408,6 +410,7 @@ final class PaneViewController: NSViewController {
         var items = activeTab.model.items.count
         var selected = 0
         var bytes: Int64 = 0
+        var leftOut = activeTab.model.unsafeNames
         switch activeTab.viewMode {
         case .list:
             let sel = activeTab.listVC.selectedItems
@@ -422,11 +425,12 @@ final class PaneViewController: NSViewController {
             if let vc = activeTab.columnVC {
                 let counts = vc.statusCounts
                 items = counts.items
+                leftOut = counts.leftOut
                 selected = counts.selected
                 bytes = vc.selectedItems.reduce(0) { $0 + ($1.size ?? 0) }
             }
         }
-        statusBar.update(itemCount: items, selectedCount: selected, selectedBytes: bytes)
+        statusBar.update(itemCount: items, selectedCount: selected, selectedBytes: bytes, leftOut: leftOut)
         onStatusChange?()
     }
 
@@ -441,8 +445,8 @@ final class PaneViewController: NSViewController {
 
     /// UISelfTest (M21): selects the first n items in list mode, refreshes counts, returns whether the status bar selection pill is visible
     func uiTestSelectFirstItemsAndPillVisible(_ n: Int) -> Bool {
-        let urls = Array(activeTab.model.items.prefix(n)).map(\.url)
-        activeTab.listVC.select(urls: urls)
+        let items = Array(activeTab.model.items.prefix(n)).map(\.location)
+        activeTab.listVC.select(items)
         updateStatusCounts()
         return statusBar.selectionPillVisible
     }
@@ -466,9 +470,6 @@ final class PaneViewController: NSViewController {
     func uiTestBlurPathEditor() {
         view.window?.makeFirstResponder(focusTarget)
     }
-
-    /// UISelfTest (I-53): current directory (what the address bar should reflect)
-    var uiTestCurrentURL: URL { activeTab.browser.current }
 
     /// UISelfTest (I-53): current text of the address bar editor
     var uiTestPathEditorText: String { pathEditor.stringValue }
@@ -503,17 +504,6 @@ final class PaneViewController: NSViewController {
         }
     }
 
-    /// UISelfTest (I-59): the current directory **as the view sees it** (source of truth for copyPath's fallback with no selection).
-    /// In column view currentDirectory comes from the focused column and lags browser.current during async chain building;
-    /// assertions must watch this value, since watching browser.current would pass before the column chain is in place.
-    var uiTestViewCurrentDirectory: URL {
-        switch activeTab.viewMode {
-        case .list:    return activeTab.listVC.currentDirectory
-        case .icons:   return activeTab.iconVC?.currentDirectory ?? activeTab.browser.current
-        case .columns: return activeTab.columnVC?.currentDirectory ?? activeTab.browser.current
-        }
-    }
-
     /// UISelfTest (I-59): clears the current view's selection (simulates "clicking empty space in a folder")
     func uiTestClearSelection() {
         switch activeTab.viewMode {
@@ -535,9 +525,7 @@ final class PaneViewController: NSViewController {
         (activeTab.model.sort.key.rawValue, activeTab.model.sort.ascending)
     }
 
-    /// UISelfTest (I-57): the directory the breadcrumbs currently show / whether visible.
-    /// "Breadcrumbs shown again" must verify content: an assertion on !isHidden alone stays green even with breadcrumb.isHidden=false deleted.
-    var uiTestBreadcrumbURL: URL { breadcrumb.url }
+    /// UISelfTest (I-57): whether the breadcrumbs are visible
     var uiTestBreadcrumbVisible: Bool { !breadcrumb.isHidden }
 
     /// UISelfTest (I-57): whether the address bar still holds the field editor (it must be released after exiting editing;
@@ -645,9 +633,9 @@ final class PaneViewController: NSViewController {
         }
     }
 
-    /// A tab on a server, which only a later version writes for now, opens the home folder as an older version would:
-    /// the rest of the pane still asks for a URL of this Mac. V2f returns `tab.location` here, so the tab keeps its place.
+    /// A tab on a server keeps its place, also when nothing can reach it now: the pane then shows why.
     static func restoredLocation(of tab: SessionTab) -> FileLocation {
+        if let location = tab.location { return location }
         let fm = FileManager.default
         var isDir: ObjCBool = false
         return FileLocation(onThisMac: (fm.fileExists(atPath: tab.path, isDirectory: &isDir) && isDir.boolValue)
@@ -790,21 +778,22 @@ final class PaneViewController: NSViewController {
     }
 
     /// Pasted file path (.apk etc) or package path (.app): enters its parent and selects the item (Finder semantics)
-    private func revealFile(_ fileURL: URL) {
+    private func revealFile(_ item: FileLocation) {
         // The target is hidden and hidden files aren't showing: the user **named this file explicitly**.
         // Without turning them on we'd jump to the parent and select nothing, which to the user looks like "Return did nothing".
         // Turn on hidden files for this pane (per pane, ⌘⇧. turns it off any time) so the user really sees what they asked for.
-        if Self.isHiddenItem(fileURL), !activeTab.model.includeHidden {
+        if Self.isHiddenItem(item), !activeTab.model.includeHidden {
             // Not a view change of the folder being left, so no rule takes it up
             activeTab.model.setViewOptions(sort: activeTab.model.sort, includeHidden: true)
         }
-        let parent = fileURL.deletingLastPathComponent()
+        guard let parent = item.parent else { return }
         navigate(to: parent)
-        revealAfterLoad(FileLocation(onThisMac: fileURL))
+        revealAfterLoad(item)
     }
 
     /// Whether this is a hidden item: dot prefix, or the macOS hidden flag (the latter is UF_HIDDEN, which the dot prefix doesn't cover)
-    private static func isHiddenItem(_ url: URL) -> Bool {
+    private static func isHiddenItem(_ item: FileLocation) -> Bool {
+        guard let url = item.localURL else { return item.displayName?.hasPrefix(".") ?? false }
         if url.lastPathComponent.hasPrefix(".") { return true }
         return (try? url.resourceValues(forKeys: [.isHiddenKey]))?.isHidden ?? false
     }
@@ -902,10 +891,6 @@ final class PaneViewController: NSViewController {
         updateStatusCounts()
     }
 
-    /// Navigation history (for the long-press history menu): most recent first
-    var backHistory: [URL] { activeTab.browser.backHistory.map(\.urlOnThisMac) }
-    var forwardHistory: [URL] { activeTab.browser.forwardHistory.map(\.urlOnThisMac) }
-
     /// Jumps to back/forward history item `index` (0 = most recent)
     func jumpBackHistory(to index: Int) {
         if activeTab.browser.jumpBack(to: index) != nil { applyLocation() }
@@ -932,7 +917,7 @@ final class PaneViewController: NSViewController {
     /// and hiding alone would needlessly cost the breadcrumbs some width.
     private func syncEmptyTrashButton() {
         guard isViewLoaded else { return }
-        let show = TrashLocation.isTrashRoot(activeTab.browser.current) && pathEditor.isHidden
+        let show = (activeTab.browser.location.localURL.map(TrashLocation.isTrashRoot) ?? false) && pathEditor.isHidden
         emptyTrashButton.isHidden = !show
         emptyTrashWidth.constant = show ? emptyTrashButton.intrinsicContentSize.width : 0
         breadcrumbTrailing.constant = show ? -4 : 0
@@ -940,8 +925,7 @@ final class PaneViewController: NSViewController {
     }
 
     @objc private func emptyTrashClicked(_ sender: Any?) {
-        let here = activeTab.browser.current
-        guard TrashLocation.isTrashRoot(here) else { return }
+        guard let here = activeTab.browser.location.localURL, TrashLocation.isTrashRoot(here) else { return }
         onRequestFocus?()
         coordinator?.emptyTrash(at: here, in: view.window)
     }

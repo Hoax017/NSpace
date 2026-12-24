@@ -1,4 +1,5 @@
 import AppKit
+import NSpaceContracts
 import NSpaceKernel
 import BookmarkStore
 import StashStore
@@ -33,6 +34,8 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
     /// Right column container: deck on top + pane matrix filling the rest (the only vertical divider is shared by this column and the left one)
     private let contentColumn = NSView()
     private var savedSidebarWidth: CGFloat = 200
+    /// Window size and sidebar state
+    private let defaults: UserDefaults
     /// I-22: collapse state is fully self-managed. Never use NSSplitView's collapse mechanism: it keeps collapse in private state,
     /// and later layouts reapply isHidden (measured: width back to 202 but still hidden=true), so expanding always fails.
     private var sidebarCollapsedState = false
@@ -42,14 +45,17 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
 
     init(kernel: OperationKernel, frecencyStore: FrecencyStore? = nil,
          trashLedger: TrashLedger? = nil,
-         initialDirectory: URL, select: URL? = nil) {
+         initialLocation: FileLocation, select: URL? = nil,
+         fileSystems: any FileSystemResolving = Engines.fileSystems,
+         supportDirectory supportDir: URL = AppDelegate.supportDirectory,
+         defaults: UserDefaults = .standard) {
         self.kernel = kernel
-        self.grid = PaneGridController(initialDirectory: initialDirectory)
+        self.defaults = defaults
+        self.grid = PaneGridController(initialLocation: initialLocation, fileSystems: fileSystems)
         self.coordinator = FileOpsCoordinator(kernel: kernel, grid: grid)
         self.coordinator.frecencyStore = frecencyStore   // M28: app-wide open/enter accounting
         self.coordinator.trashLedger = trashLedger       // "Put Back" ledger (same instance app-wide)
-        let supportDir = AppDelegate.supportDirectory
-        let model = SidebarModel(bookmarkStore: BookmarkStore(directory: supportDir))
+        let model = SidebarModel(bookmarkStore: BookmarkStore(directory: supportDir), defaults: defaults)
         self.sidebar = SidebarViewController(model: model)
         self.stashShelf = StashShelfController(store: StashStore(directory: supportDir))
 
@@ -139,7 +145,7 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
         // Restore the self-managed frame, which must come **after** assigning contentViewController:
         // that assignment squeezes the window back to its content-fitted size (600×400 clamp), and restoring earlier would be overwritten
         // (the full root cause of the user's "size is not persisted"; autosave was dropped because it carries the system tiling tilingState)
-        if let saved = UserDefaults.standard.string(forKey: Self.frameDefaultsKey) {
+        if let saved = defaults.string(forKey: Self.frameDefaultsKey) {
             let r = NSRectFromString(saved)
             if r.width >= 600, r.height >= 400 { window.setFrame(r, display: false) }
         }
@@ -148,10 +154,10 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
             grid.apply(layout: l)
         }
         savedSidebarWidth = {
-            let w = UserDefaults.standard.double(forKey: Self.sidebarWidthKey)
+            let w = defaults.double(forKey: Self.sidebarWidthKey)
             return w > 0 ? min(max(w, 160), 320) : 200
         }()
-        let startCollapsed = UserDefaults.standard.bool(forKey: "sidebarCollapsed")
+        let startCollapsed = defaults.bool(forKey: "sidebarCollapsed")
         sidebarCollapsedState = startCollapsed
         deck.setSidebarCollapsed(startCollapsed)
         DispatchQueue.main.async { [weak self] in
@@ -176,11 +182,11 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
             guard let pane = self?.grid.activePane else { return nil }
             return DetailSource(folder: pane.activeTab.browser.location, selection: pane.currentSelectedItems(), pane: pane)
         }
-        grid.onActiveLocationChange = { [weak self] url in
-            self?.updateTitle(for: url)
+        grid.onActiveLocationChange = { [weak self] location in
+            self?.updateTitle(for: location)
             self?.detail.noteSelectionChanged()
             // The highlight follows the pane: the old sidebar highlight only showed "what was clicked last" and went on pointing at the old location after a directory change
-            self?.sidebar.syncSelection(to: url)
+            self?.sidebar.syncSelection(to: location.localURL)
             // I-47: persist on navigation (1s debounce); otherwise the location is saved only on clean exit, and an unclean exit (force quit/
             // Mac restart/crash) goes back to home. During restore sessionReady=false, so the noteStateChanged guard prevents self-overwrite.
             (NSApp.delegate as? AppDelegate)?.noteStateChanged()
@@ -193,7 +199,7 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
 
         // Workspace manager: seed a single workspace from the current grid snapshot (grid.view has run loadView, pane pool in place)
         workspaces = WorkspaceManager(initial: grid.sessionWindow())
-        updateTitle(for: initialDirectory)
+        updateTitle(for: initialLocation)
         refreshWorkspaceTabs()
         // I-44: the item to select passed to openWindow(selecting:), located with view mode awareness (the select parameter used to be dropped outright,
         // so third-party "open file location" such as Antigravity reached the parent directory without selecting the file). The pending mechanism handles the first async directory read race.
@@ -235,7 +241,7 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
     /// Persist the frame (called at drag end/move/window close; not written in full screen)
     func persistFrameNow() {
         guard let window, !window.styleMask.contains(.fullScreen) else { return }
-        UserDefaults.standard.set(NSStringFromRect(window.frame), forKey: Self.frameDefaultsKey)
+        defaults.set(NSStringFromRect(window.frame), forKey: Self.frameDefaultsKey)
     }
 
     /// Frame persistence key: UITEST uses the isolated key `windowFrame.uitest`, never touching the user's real `windowFrame`.
@@ -256,8 +262,8 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
         let w = sidebarWrap.frame.width
         if w >= 160 {
             savedSidebarWidth = w
-            UserDefaults.standard.set(w, forKey: Self.sidebarWidthKey)
-            UserDefaults.standard.set(false, forKey: "sidebarCollapsed")
+            defaults.set(w, forKey: Self.sidebarWidthKey)
+            defaults.set(false, forKey: "sidebarCollapsed")
             deck.setSidebarCollapsed(false)
         } else if w < 1 {
             // Collapsed visuals (deck gives way to the traffic lights); collapse state is persisted only by toggleSidebar:
@@ -281,7 +287,7 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
         sidebarCollapsedState = collapsed
         sidebarWrap.isHidden = false
         applyColumnFrames()
-        UserDefaults.standard.set(collapsed, forKey: "sidebarCollapsed")
+        defaults.set(collapsed, forKey: "sidebarCollapsed")
         deck.setSidebarCollapsed(collapsed)
     }
 
@@ -297,15 +303,14 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
         contentColumn.layoutSubtreeIfNeeded()
     }
 
-    private func updateTitle(for url: URL) {
+    private func updateTitle(for location: FileLocation) {
         // QSpace-style title: active directory | other visible pane directories
-        let name: (URL) -> String = { $0.path == "/" ? "/" : $0.lastPathComponent }
-        var parts = [name(url)]
+        var parts = [WorkspaceManager.title(of: location)]
         for pane in grid.visiblePanes where pane !== grid.activePane {
-            parts.append(name(pane.activeTab.browser.current))
+            parts.append(WorkspaceManager.title(of: pane.activeTab.browser.location))
         }
         window?.title = parts.joined(separator: " | ")
-        window?.representedURL = url
+        window?.representedURL = location.localURL   // The proxy icon and its path menu are of this Mac's files
         syncDeck()
         refreshWorkspaceTabs()
         (NSApp.delegate as? AppDelegate)?.noteStateChanged()
@@ -503,8 +508,7 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
     func detachWorkspace(at index: Int, topLeft: NSPoint?) {
         guard workspaces.count > 1, let delegate = NSApp.delegate as? AppDelegate,
               let state = releaseWorkspace(at: index) else { return }
-        let directory = URL(fileURLWithPath: WorkspaceManager.path(of: state) ?? NSHomeDirectory())
-        let controller = delegate.openWindow(at: directory)
+        let controller = delegate.openWindow(at: WorkspaceManager.location(of: state))
         controller.restoreWorkspaces(SessionWorkspaces(workspaces: [state], activeWorkspace: 0))
         if let topLeft { controller.window?.setFrameTopLeftPoint(topLeft) }
         delegate.noteStateChanged()
@@ -681,9 +685,9 @@ extension MainWindowController: TopDeckDelegate {
         finishWorkspaceChange(restoring: true)
     }
 
-    func deckHistory(forward: Bool) -> [URL] {
-        let pane = grid.activePane
-        return forward ? pane.forwardHistory : pane.backHistory
+    func deckHistory(forward: Bool) -> [FileLocation] {
+        let browser = grid.activePane.activeTab.browser
+        return forward ? browser.forwardHistory : browser.backHistory
     }
 
     func deckJumpHistory(forward: Bool, index: Int) {

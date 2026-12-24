@@ -110,6 +110,22 @@
 			<string>%ld éléments</string>
 		</dict>
 	</dict>
+	<key>status.leftOut</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld ignoré à cause de son nom</string>
+			<key>other</key>
+			<string>%ld ignorés à cause de leur nom</string>
+		</dict>
+	</dict>
 	<key>status.selectedPill</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

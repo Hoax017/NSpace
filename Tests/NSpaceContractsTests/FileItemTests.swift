@@ -9,7 +9,7 @@ import Testing
         let item = FileItem(FileEntry(location: location, kind: .folder, modified: date, isHidden: true, isPackage: true, contentTypeID: "x"))
         #expect(item == FileItem(url: url, name: "Thing.app", isDirectory: true, isPackage: true, isSymlink: false, isHidden: true,
                                  size: nil, modified: date, created: nil, contentTypeID: "x"))
-        #expect(item.location == location && item.url == url)
+        #expect(item.location == location && item.location.localURL == url)
         let link = FileItem(FileEntry(location: location, kind: .symlink(target: nil), size: 3))
         #expect(link.isSymlink && !link.isDirectory && link.size == 3)
     }

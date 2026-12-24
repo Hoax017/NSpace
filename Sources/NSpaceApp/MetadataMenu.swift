@@ -224,12 +224,12 @@ final class MetadataActions: NSObject {
     /// Opens the picker on the selection. Reads current tags from disk first: the picker edits them, so they must be exact,
     /// and a selection that cannot be read is reported rather than shown as untagged.
     func editTags(of items: [FileItem], host: MetadataMenuHost) {
-        guard let coordinator, !items.isEmpty else { NSSound.beep(); return }
+        guard let coordinator, !items.isEmpty, let urls = RemoteGate.localURLs(of: items) else { NSSound.beep(); return }
         let window = coordinator.grid?.view.window
         var lists: [[FinderTag]] = []
-        for item in items {
+        for url in urls {
             do {
-                lists.append(try Engines.metadata.tags(of: item.url))
+                lists.append(try Engines.metadata.tags(of: url))
             } catch {
                 Toast.show(error.localizedDescription, in: window)
                 return
@@ -239,7 +239,6 @@ final class MetadataActions: NSObject {
         let state = TagPickerState(selection: lists, known: MetadataMenu.offeredTags(host: host, extra: []))
         let title = items.count == 1 ? L10n.f("tags.picker.titleOne", items[0].name)
                                      : L10n.f("tags.picker.titleN", items.count)
-        let urls = items.map(\.url)
         TagPickerSheet.present(state: state, title: title, in: window) { [weak self] final in
             guard let edit = final.edit else { return }
             Preferences.rememberTags(final.newTags)
@@ -254,12 +253,12 @@ final class MetadataActions: NSObject {
 
     /// Opens the comment editor. As with tags, current values come from disk, and anything unreadable stops here.
     func editComment(of items: [FileItem]) {
-        guard let coordinator, !items.isEmpty else { NSSound.beep(); return }
+        guard let coordinator, !items.isEmpty, let urls = RemoteGate.localURLs(of: items) else { NSSound.beep(); return }
         let window = coordinator.grid?.view.window
         var comments: [String] = []
-        for item in items {
+        for url in urls {
             do {
-                comments.append(try Engines.metadata.comment(of: item.url) ?? "")
+                comments.append(try Engines.metadata.comment(of: url) ?? "")
             } catch {
                 Toast.show(error.localizedDescription, in: window)
                 return
@@ -269,7 +268,6 @@ final class MetadataActions: NSObject {
         let start = CommentEditStart(comments: comments)
         let title = items.count == 1 ? L10n.f("comment.titleOne", items[0].name)
                                      : L10n.f("comment.titleN", items.count)
-        let urls = items.map(\.url)
         CommentSheet.present(start: start, title: title, in: window) { [weak self] text in
             self?.coordinator?.applyMetadata(.comment(text), to: urls, actionName: L10n.t("undo.comment"))
         }
@@ -299,10 +297,9 @@ final class MetadataActions: NSObject {
 
     func editFolderIcon(of items: [FileItem]) {
         let folders = items.filter(Self.isFolder)
-        guard let window = coordinator?.grid?.view.window, !folders.isEmpty else { NSSound.beep(); return }
+        guard let window = coordinator?.grid?.view.window, !folders.isEmpty, let urls = RemoteGate.localURLs(of: folders) else { NSSound.beep(); return }
         let title = folders.count == 1 ? L10n.f("folderIcon.titleOne", folders[0].name)
                                        : L10n.f("folderIcon.titleN", folders.count)
-        let urls = folders.map(\.url)
         FolderIconSheet.present(title: title, in: window) { [weak self] spec in
             self?.coordinator?.applyMetadata(.folderIcon(spec), to: urls, actionName: L10n.t("undo.folderIcon"))
         }
