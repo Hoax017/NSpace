@@ -7,6 +7,7 @@ let pods: [String] = ["DirectoryReader", "Transfer", "PathComplete", "DirectoryW
     + ["RemoteSession", "RemoteEdits"]   // Phase 2: remote file systems
     + ["Connections"]   // Phase 2: virtual file system
     + ["LocalFiles"]   // V2: this Mac behind the file system contract
+    + ["SFTP"]   // P1: phase 3 protocols
 
 let podTargets: [Target] = pods.map {
     .target(name: $0, dependencies: ["NSpaceContracts"], path: "Sources/Pods/\($0)")
@@ -43,7 +44,7 @@ let package = Package(
         .executableTarget(name: "NSpaceShare", dependencies: ["ExtensionBridge"]),
         .target(name: "NSpaceTestSupport", dependencies: ["NSpaceContracts"], path: "Tests/NSpaceTestSupport"),
         .testTarget(name: "NSpaceTestSupportTests", dependencies: ["NSpaceTestSupport", "NSpaceContracts"]),
-        .testTarget(name: "NSpaceContractsTests", dependencies: ["NSpaceContracts"]),
+        .testTarget(name: "NSpaceContractsTests", dependencies: ["NSpaceContracts", "NSpaceTestSupport"]),
         .testTarget(name: "NSpaceKernelTests", dependencies: ["NSpaceKernel", "NSpaceContracts"]),
         .testTarget(name: "NSpaceAppTests", dependencies: ["NSpaceApp", "NSpaceContracts", "NSpaceTestSupport"] + podDeps),
     ] + podTargets + podTestTargets

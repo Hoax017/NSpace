@@ -227,6 +227,38 @@ A stream of bytes loses clones, extended attributes, Finder tags, ACLs and resou
 - **Downloads** get the quarantine attribute, like those of a browser, so Gatekeeper checks an app that came from a server.
 - **Logs** may hold a connection id, an operation and an error code. No name, host, account, URL or header.
 
+### 3.10 SFTP through the system's ssh (P1)
+
+Pod `SFTP`. It speaks SFTP version 3 itself over the standard input and output of `/usr/bin/ssh -s … sftp`.
+
+**Starting ssh.** An argument array, never a shell. Host and user are checked against a list of what a name can hold, because a `ProxyCommand` of the user passes them to a shell, and the host comes after `--`. ssh runs in a session of its own, so it cannot ask on a terminal and its helpers end with it.
+
+**Configuration.** ssh gets a file of ours (`-F`), which holds NSpace's settings, then includes `~/.ssh/config` and `/etc/ssh/ssh_config`, then holds defaults. ssh keeps the first value it reads, so the user's file cannot turn off strict checking, and still gives hosts, keys, agents and jump hosts. ssh passes the file on to the ssh it starts for a jump host, so that one is as strict. The user's own `ControlMaster`, forwardings, `RemoteCommand` and `KnownHostsCommand` do not apply to NSpace. `UpdateHostKeys` is off, which with strict checking means that ssh writes nothing to `known_hosts`.
+
+**Secrets.** `SSH_ASKPASS` and `KnownHostsCommand` are one small script in a private temporary folder, which is removed once connected. The script holds no secret. It inherits ssh's standard error, and that is a socket between this process and ssh: the question goes out on it and the answer comes back on it. The secret is in no argument, environment value or file.
+
+| Rejected | Why |
+|---|---|
+| The secret in the environment | other processes of the user can read it |
+| A named socket or FIFO for the script | any process of the user could connect and ask |
+| A file, removed after use | it stays when NSpace is killed |
+
+Messages of ssh come on the same socket, so a random word per connection marks the questions of the script. Only the ssh of this connection gets the secret, which its process id tells: the one for a jump host is refused. A passphrase goes only to the connection's own key. A server that asks for something other than a password, such as a one-time code, is reported as `.authenticationRequired` with the question as `detail`.
+
+**Host keys.** known_hosts decides first. ssh runs with strict checking and reports the key it saw. Three outcomes:
+
+| Outcome | What happens |
+|---|---|
+| In known_hosts | goes on without a question |
+| Known to neither | ssh stops before any secret is sent. `ServerTrust` is asked. On yes, ssh starts again and `KnownHostsCommand` gives it this one key |
+| Differs from known_hosts, or revoked | `.untrustedServer` with a `detail`. `ServerTrust` is not asked, since a yes there must not outvote known_hosts |
+
+So a server that only NSpace knows costs a second start of ssh, once for each provider object. Rejected: writing accepted keys to `~/.ssh/known_hosts`, and answering ssh's yes or no question, which would make ssh write there.
+
+**Requests.** Up to 64 reads and 32 writes of 32 KB are on their way for one file, and up to 8 requests for names. An answer with an unknown number, a false length or a cut body ends the connection. A cancelled call returns at once; for a change that was already sent it waits up to a second for the outcome. A handle that arrives for a cancelled call is closed.
+
+**What a server can and cannot do.** `.atomicReplace` needs `posix-rename`, `.serverCopy` needs `copy-data`, `space` needs `statvfs`, and the date of a link needs `lsetstat`. Taken names are looked at just before the rename, so `.conditionalWrite` is not claimed. OpenSSH's own rename also refuses to overwrite; some other servers may not.
+
 ## 4. Check on paper
 
 | | SFTP | FTP, FTPS | WebDAV | SMB | S3 | Google Drive |
@@ -239,7 +271,7 @@ A stream of bytes loses clones, extended attributes, Finder tags, ACLs and resou
 | "Only if free" by the server | rename without overwrite | no | `Overwrite: F`, `If-None-Match` | yes | `If-None-Match`, not on all compatible servers | no |
 | Version | size and date, weak | size and date, weak | ETag | size and date, weak | ETag | revision id |
 | Move | yes | `RNFR`, `RNTO` | yes | yes | **no** | yes, by changing the parent |
-| Copy | few servers | no | yes | yes | yes, in parts above 5 GB | files only |
+| Copy | with OpenSSH `copy-data` | no | yes | yes | yes, in parts above 5 GB | files only |
 | Folder delete | item by item | item by item | always recursive | item by item | by prefix, in batches | always recursive |
 | Trash | no | no | no | no | no | yes |
 | Changes | poll | on demand | poll | push | poll, slowly | poll a change list |
