@@ -3,16 +3,17 @@ import NSpaceContracts
 
 // Private concern: every page of a folder from its provider, turned into rows
 
-func scanFolder(_ request: ReadRequest, _ fileSystems: any FileSystemResolving) async throws -> [FileItem] {
+func scanFolder(_ request: ReadRequest, _ fileSystems: any FileSystemResolving) async throws
+    -> (items: [FileItem], unsafeNames: Int) {
     let folder = request.location
     do {
         let provider = try await fileSystems.provider(for: folder)
-        let entries = try await provider.listAll(folder)
+        let listing = try await provider.listing(of: folder)
         if let url = folder.localURL, case .symlink? = try? await provider.stat(folder).kind { throw linkRefused(url) }
         var items: [FileItem] = []
-        items.reserveCapacity(entries.count)
-        for entry in entries where request.includeHidden || !entry.isHidden { items.append(FileItem(entry)) }
-        return items
+        items.reserveCapacity(listing.entries.count)
+        for entry in listing.entries where request.includeHidden || !entry.isHidden { items.append(FileItem(entry)) }
+        return (items, listing.unsafeNames)
     } catch let error as FileSystemError {
         // `detail` holds the system's own sentence, which names the folder and is in the user's language
         let message = error.detail ?? error.localizedDescription

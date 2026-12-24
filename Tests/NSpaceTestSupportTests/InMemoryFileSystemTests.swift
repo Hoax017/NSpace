@@ -399,4 +399,44 @@ private func save(_ system: any FileSystemProvider, _ text: String, to file: Fil
         try await writer.abort()
         #expect(await system.unfinishedUploads == 0)
     }
+
+    @Test func aFolderIsDatedAfterItIsFilled() async throws {
+        let system = InMemoryFileSystem(), date = Date(timeIntervalSince1970: 5)
+        try await system.seed("sub/a")
+        #expect(try await system.setModificationDate(date, of: system.location("sub")).modified == date)
+        let plain = InMemoryFileSystem(.webDAV)
+        try await plain.seedFolder("sub")
+        await expect(.unsupported) { _ = try await plain.setModificationDate(date, of: plain.location("sub")) }
+    }
+
+    @Test func aWholeListingCountsWhatWasLeftOut() async throws {
+        var profile = InMemoryFileSystem.Profile.webDAV
+        profile.pageSize = 1
+        let system = InMemoryFileSystem(profile)
+        for name in ["a", "b"] { try await system.seed(name) }
+        for name in ["../evil", ".."] { try await system.seedRawName(name) }
+        let listing = try await system.listing(of: system.root)
+        #expect(listing.entries.count == 2 && listing.unsafeNames == 2)
+    }
+
+    /// The old file is gone and the new one has no name yet: cleaning up would leave nothing
+    @Test func abortKeepsTheOnlyCopyAfterAHalfDoneReplace() async throws {
+        let system = InMemoryFileSystem(.ftp)
+        try await system.seed("sub/a", "old")
+        await system.inject(.init(.finishReplace, .interrupted))
+        let writer = try await system.write(system.location("sub/a"), options: WriteOptions(disposition: .replace(expecting: nil)))
+        try await writer.write(Data("new".utf8))
+        let failed = await #expect(throws: FileSystemError.self) { _ = try await writer.commit() }
+        #expect(failed?.effect == .unknown && failed?.code == .interrupted)
+        let leftover = try #require(failed?.location)
+        for _ in 0..<2 {
+            let error = await #expect(throws: FileSystemError.self) { try await writer.abort() }
+            #expect(error?.location == leftover)
+        }
+        await expect(.notFound) { _ = try await system.stat(system.location("sub/a")) }
+        // The user, or the app, can still finish it
+        _ = try await system.move(leftover, to: system.location("sub/a"), disposition: .createNew)
+        #expect(await system.text("sub/a") == "new")
+        #expect(await system.tree() == ["sub/", "sub/a"])
+    }
 }

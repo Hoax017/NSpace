@@ -25,11 +25,11 @@ public actor InMemoryFileSystem: FileSystemProvider {
         /// Has every feature
         public static let full = Profile(capabilities: ProviderCapabilities(
             features: [.serverMove, .serverCopy, .atomicReplace, .conditionalWrite, .rangedRead, .trash,
-                       .recursiveDelete, .realFolders, .symlinks, .modificationDate],
+                       .recursiveDelete, .realFolders, .symlinks, .modificationDate, .settableDates],
             changes: .push, names: NameRules(isCaseSensitive: true, maxNameBytes: 255), maxConcurrentRequests: 8))
 
         public static let sftp = Profile(capabilities: ProviderCapabilities(
-            features: [.serverMove, .atomicReplace, .rangedRead, .realFolders, .symlinks, .modificationDate],
+            features: [.serverMove, .atomicReplace, .rangedRead, .realFolders, .symlinks, .modificationDate, .settableDates],
             changes: .poll(minimumInterval: .seconds(10)), names: NameRules(maxNameBytes: 255), maxConcurrentRequests: 4),
             versionStrength: .weak)
 
@@ -43,7 +43,7 @@ public actor InMemoryFileSystem: FileSystemProvider {
             changes: .poll(minimumInterval: .seconds(30)), maxConcurrentRequests: 4))
 
         public static let smb = Profile(capabilities: ProviderCapabilities(
-            features: [.serverMove, .serverCopy, .atomicReplace, .conditionalWrite, .rangedRead, .realFolders, .modificationDate],
+            features: [.serverMove, .serverCopy, .atomicReplace, .conditionalWrite, .rangedRead, .realFolders, .modificationDate, .settableDates],
             changes: .push,
             names: NameRules(isCaseSensitive: false, forbiddenCharacters: ["\\", ":", "*", "?", "\"", "<", ">", "|"],
                              reservedNames: ["con", "prn", "aux", "nul"], allowsTrailingDotOrSpace: false, maxNameBytes: 255),
@@ -57,14 +57,16 @@ public actor InMemoryFileSystem: FileSystemProvider {
 
         /// Ids instead of paths, and several items of one name in a folder
         public static let googleDrive = Profile(capabilities: ProviderCapabilities(
-            features: [.serverMove, .serverCopy, .atomicReplace, .rangedRead, .trash, .recursiveDelete, .realFolders, .modificationDate],
+            features: [.serverMove, .serverCopy, .atomicReplace, .rangedRead, .trash, .recursiveDelete, .realFolders, .modificationDate, .settableDates],
             changes: .poll(minimumInterval: .seconds(30)), names: NameRules(isCaseSensitive: true, allowsDuplicates: true),
             maxConcurrentRequests: 4), usesItemIDs: true)
     }
 
     public enum Operation: Hashable, Sendable, CaseIterable {
         case capabilities, list, stat, openRead, read, openWrite, write, commit, abort
-        case createFolder, createSymlink, move, copy, delete, trash, restore, watch, space
+        case createFolder, createSymlink, move, copy, delete, trash, restore, watch, space, setDate
+        /// The second step of a commit that replaces a file without `.atomicReplace`: the old file is gone by then
+        case finishReplace
     }
 
     public struct Fault: Sendable {
@@ -133,6 +135,8 @@ public actor InMemoryFileSystem: FileSystemProvider {
     private var arrivals: [(operation: Operation, wake: CheckedContinuation<Void, Never>)] = []
     private var watchers: [UUID: (folder: Int, stream: AsyncThrowingStream<FolderChange, any Error>.Continuation)] = [:]
     private var openUploads: Set<UUID> = []
+    /// Uploads whose content is the only copy left, under a temporary name
+    private var stranded: [UUID: FileLocation] = [:]
     private var unsafeNames: [Int: Int] = [:]
 
     /// Every call that reached the server, in order
@@ -583,6 +587,14 @@ public actor InMemoryFileSystem: FileSystemProvider {
             // Checked again: someone else may have taken the name during the upload
             let (existing, _) = try target(file, options.disposition)
             try checkSize(Int64(data.count), replacing: existing, at: file)
+            if let existing, !supports(.atomicReplace), let fault = nextFault(for: .finishReplace) {
+                let parent = nodes[existing]!.parent
+                remove(existing)
+                let leftover = location(of: add(RemoteName(sanitizing: ".nspace-partial-\(upload)"), to: parent, .file(data)))
+                openUploads.remove(upload)
+                stranded[upload] = leftover
+                throw FileSystemError(fault.code, at: leftover, effect: .unknown, retryAfter: fault.retryAfter)
+            }
             let result = try put(data, modified: options.modified, at: file, over: existing)
             openUploads.remove(upload)
             return result
@@ -591,6 +603,7 @@ public actor InMemoryFileSystem: FileSystemProvider {
 
     /// Cleans up in a task of its own, because the caller's task may be cancelled already
     fileprivate func abort(_ upload: UUID, file: FileLocation) async throws {
+        if let leftover = stranded[upload] { throw FileSystemError(.serverFailure, at: leftover, effect: .unknown) }
         guard openUploads.contains(upload) else { return }
         try await Task { try await perform(.abort, at: file) { _ = openUploads.remove(upload) } }.value
     }
@@ -609,6 +622,15 @@ public actor InMemoryFileSystem: FileSystemProvider {
             _ = try target(link, .createNew)
             let (parent, name) = try place(link)
             return entry(add(name, to: parent, .symlink(text)))
+        }
+    }
+
+    public func setModificationDate(_ date: Date, of item: FileLocation) async throws -> FileEntry {
+        try await perform(.setDate, at: item, changes: true) {
+            try require(.settableDates, at: item)
+            let id = try find(item)
+            touch(id) { $0.modified = date }
+            return entry(id)
         }
     }
 

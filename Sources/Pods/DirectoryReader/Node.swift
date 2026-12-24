@@ -12,10 +12,10 @@ public actor DirectoryReader: DirectoryReading {
     public func load(_ request: ReadRequest) async throws -> DirectorySnapshot {
         generation += 1
         let gen = generation
-        var items = try await scanFolder(request, fileSystems)
+        var (items, unsafeNames) = try await scanFolder(request, fileSystems)
         try Task.checkCancellation()
         sortItems(&items, by: request.sort)
         try Task.checkCancellation()
-        return DirectorySnapshot(location: request.location, generation: gen, items: items)
+        return DirectorySnapshot(location: request.location, generation: gen, items: items, unsafeNames: unsafeNames)
     }
 }

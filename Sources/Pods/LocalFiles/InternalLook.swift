@@ -137,7 +137,7 @@ func volumeCapabilities(_ path: String, _ location: FileLocation) throws -> Prov
     } catch { throw failure(error, at: location) }
 
     var features: ProviderCapabilities.Features = [
-        .serverMove, .serverCopy, .atomicReplace, .rangedRead, .recursiveDelete, .realFolders, .modificationDate,
+        .serverMove, .serverCopy, .atomicReplace, .rangedRead, .recursiveDelete, .realFolders, .modificationDate, .settableDates,
     ]
     if values.volumeSupportsSymbolicLinks ?? true { features.insert(.symlinks) }
     if values.volumeIsReadOnly != true,

@@ -112,11 +112,17 @@ struct StagedFile: Sendable {
         let info = try file.info(location)
         if let size = options.size, size != info.st_size { throw FileSystemError(.invalidRequest, at: location) }
         if let modified = options.modified {
-            let seconds = modified.timeIntervalSince1970.rounded(.down)
-            let date = timespec(tv_sec: Int(seconds), tv_nsec: Int((modified.timeIntervalSince1970 - seconds) * 1e9))
+            let date = timespec(modified)
             guard futimens(file.descriptor, [date, date]) == 0 else { throw failure(errno, at: location) }
         }
         guard fsync(file.descriptor) == 0 else { throw failure(errno, at: location) }
+    }
+}
+
+extension timespec {
+    init(_ date: Date) {
+        let seconds = date.timeIntervalSince1970.rounded(.down)
+        self.init(tv_sec: Int(seconds), tv_nsec: Int((date.timeIntervalSince1970 - seconds) * 1e9))
     }
 }
 

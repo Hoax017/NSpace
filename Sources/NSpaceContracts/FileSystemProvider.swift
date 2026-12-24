@@ -130,6 +130,8 @@ public struct ProviderCapabilities: Sendable, Equatable {
         public static let symlinks = Features(rawValue: 1 << 8)
         /// `WriteOptions.modified` is kept
         public static let modificationDate = Features(rawValue: 1 << 9)
+        /// `setModificationDate` works, for folders too
+        public static let settableDates = Features(rawValue: 1 << 10)
     }
 
     public enum ChangeDetection: Sendable, Equatable {
@@ -178,6 +180,18 @@ public struct ListPage: Sendable {
     public init(entries: [FileEntry], next: ListCursor? = nil, unsafeNames: Int = 0) {
         self.entries = entries
         self.next = next
+        self.unsafeNames = unsafeNames
+    }
+}
+
+/// Every page of a folder together
+public struct FolderListing: Sendable {
+    public let entries: [FileEntry]
+    /// Items left out by the provider, over all pages. Whoever copies or shows the folder says so: it is not whole.
+    public let unsafeNames: Int
+
+    public init(entries: [FileEntry], unsafeNames: Int = 0) {
+        self.entries = entries
         self.unsafeNames = unsafeNames
     }
 }
@@ -264,9 +278,15 @@ public protocol FileWriter: Sendable {
     func write(_ data: Data) async throws
     /// Puts the file in place and returns what is there now. After an error the caller still calls `abort`.
     /// An error with `effect == .unknown` means the file may be in place.
+    ///
+    /// Without `.atomicReplace` the old file goes before the new one gets its name. When that second step fails, the
+    /// error has `effect == .unknown` and the location of the new content under its temporary name.
     func commit() async throws -> FileEntry
     /// Removes what was sent. Does nothing after a successful `commit`. Must work from a cancelled task.
     /// Throws when something may be left on the server, with the location of the leftover when known.
+    ///
+    /// Never removes the only copy: when `commit` removed the old file and could not put the new one in its place,
+    /// `abort` leaves the content where it is and throws, each time it is called, with that location.
     func abort() async throws
 }
 
@@ -303,6 +323,10 @@ public protocol FileSystemProvider: Sendable {
 
     func createSymlink(_ link: FileLocation, target: String) async throws -> FileEntry
 
+    /// Dates an item that exists. Filling a folder changes its date, so a copied folder gets its own last, once it is full:
+    /// that is why `createFolder` takes no date. A link itself is dated, not its target.
+    func setModificationDate(_ date: Date, of item: FileLocation) async throws -> FileEntry
+
     /// Moves or renames within this provider. A change of letter case only is a rename, not a conflict.
     func move(_ item: FileLocation, to target: FileLocation, disposition: WriteDisposition) async throws -> FileEntry
 
@@ -334,6 +358,10 @@ extension FileSystemProvider {
         throw FileSystemError(.unsupported, at: link)
     }
 
+    public func setModificationDate(_ date: Date, of item: FileLocation) async throws -> FileEntry {
+        throw FileSystemError(.unsupported, at: item)
+    }
+
     public func move(_ item: FileLocation, to target: FileLocation, disposition: WriteDisposition) async throws -> FileEntry {
         throw FileSystemError(.unsupported, at: item)
     }
@@ -358,21 +386,25 @@ extension FileSystemProvider {
 
     public func disconnect() async {}
 
-    /// Every page of a folder. Throws rather than return a listing that is not complete.
-    public func listAll(_ folder: FileLocation) async throws -> [FileEntry] {
-        var entries: [FileEntry] = []
+    /// The entries of `listing(of:)`, for a caller to whom items with unsafe names do not matter
+    public func listAll(_ folder: FileLocation) async throws -> [FileEntry] { try await listing(of: folder).entries }
+
+    /// Every page of a folder. Throws rather than return only some of the pages.
+    public func listing(of folder: FileLocation) async throws -> FolderListing {
+        var entries: [FileEntry] = [], unsafeNames = 0
         var cursor: ListCursor?
         repeat {
             try Task.checkCancellation()
             let page = try await list(folder, after: cursor)
             entries += page.entries
+            unsafeNames += page.unsafeNames
             // A server that hands back the same cursor would keep us here for ever
             guard page.next == nil || page.next != cursor else {
                 throw FileSystemError(.serverFailure, at: folder, detail: "The listing does not advance")
             }
             cursor = page.next
         } while cursor != nil
-        return entries
+        return FolderListing(entries: entries, unsafeNames: unsafeNames)
     }
 }
 

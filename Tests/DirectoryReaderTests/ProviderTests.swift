@@ -22,9 +22,10 @@ private struct One: FileSystemResolving {
         profile.pageSize = 2
         let system = InMemoryFileSystem(profile)
         for name in ["c", "a", ".hidden", "b", "d"] { _ = try await system.seed("/\(name)") }
+        try await system.seedRawName("../evil")
         let reader = DirectoryReader(fileSystems: One(system: system))
         let shown = try await reader.load(ReadRequest(location: system.root))
-        #expect(shown.items.map(\.name) == ["a", "b", "c", "d"] && shown.location == system.root)
+        #expect(shown.items.map(\.name) == ["a", "b", "c", "d"] && shown.location == system.root && shown.unsafeNames == 1)
         #expect(try shown.items.first?.location == #require(system.location("/a")))
         #expect(try await reader.load(ReadRequest(location: system.root, includeHidden: true)).items.count == 5)
     }

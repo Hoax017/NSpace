@@ -63,6 +63,14 @@ public struct LocalFiles: FileSystemProvider {
         }
     }
 
+    public func setModificationDate(_ date: Date, of item: FileLocation) async throws -> FileEntry {
+        try await disk.change(at: item) { path, _ in
+            let times = [timespec(tv_sec: 0, tv_nsec: Int(UTIME_OMIT)), timespec(date)]
+            guard utimensat(AT_FDCWD, path, times, AT_SYMLINK_NOFOLLOW) == 0 else { throw failure(errno, at: item) }
+            return try resultingEntry(path, item)
+        }
+    }
+
     public func move(_ item: FileLocation, to target: FileLocation, disposition: WriteDisposition) async throws -> FileEntry {
         let destination = try localPath(target)
         return try await disk.change(at: item) { path, _ in

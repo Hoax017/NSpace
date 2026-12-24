@@ -327,6 +327,19 @@ private func readAll(_ reader: any FileReader, by count: Int = 4) async throws -
         }
     }
 
+    @Test func aFolderAndALinkGetADateOfTheirOwn() async throws {
+        try await inFolder { dir in
+            let sub = try folder(dir.appendingPathComponent("sub")), date = Date(timeIntervalSince1970: 1_500_000_000.5)
+            try file(dir.appendingPathComponent("sub/a"))
+            #expect(try await files.setModificationDate(date, of: sub).modified == date)
+            let link = try await files.createSymlink(try at(dir.appendingPathComponent("link")), target: "sub").location
+            let later = Date(timeIntervalSince1970: 1_600_000_000)
+            #expect(try await files.setModificationDate(later, of: link).modified == later)
+            #expect(try await files.stat(sub).modified == date, "the target keeps its date")
+            #expect(await code { _ = try await files.setModificationDate(date, of: try at(dir.appendingPathComponent("none"))) } == .notFound)
+        }
+    }
+
     @Test func moveKeepsWhatIsInTheWay() async throws {
         try await inFolder { dir in
             let a = try file(dir.appendingPathComponent("a"), "a"), b = try file(dir.appendingPathComponent("b"), "b")

@@ -56,9 +56,12 @@ public struct DirectorySnapshot: Sendable {
     /// Generation token: stale slow-load results must not overwrite a newer navigation (spec 3.2)
     public let generation: UInt64
     public let items: [FileItem]
+    /// Items the provider left out because of their name. Always 0 on this Mac.
+    public let unsafeNames: Int
 
-    public init(location: FileLocation, generation: UInt64, items: [FileItem]) {
+    public init(location: FileLocation, generation: UInt64, items: [FileItem], unsafeNames: Int = 0) {
         self.location = location; self.generation = generation; self.items = items
+        self.unsafeNames = unsafeNames
     }
 
     public init(directory: URL, generation: UInt64, items: [FileItem]) {
