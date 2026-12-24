@@ -8,4 +8,7 @@ enum Message {
     static var notWebDAV: String { String(localized: "This address does not answer like a WebDAV server.") }
     static var compressed: String { String(localized: "The server changes this file while sending it, so an exact copy is not possible.") }
     static var noMove: String { String(localized: "This server cannot rename, so an upload could not be kept hidden until it is complete.") }
+    static var unreadable: String { String(localized: "The answer of the server cannot be read, or is too long.") }
+    static var anotherAddress: String { String(localized: "The server answered about another address.") }
+    static var incomplete: String { String(localized: "The server did not store the whole file.") }
 }

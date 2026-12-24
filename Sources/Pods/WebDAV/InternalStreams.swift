@@ -182,7 +182,7 @@ actor Writer: FileWriter {
         try Task.checkCancellation()
         guard !data.isEmpty else { return }
         count += Int64(data.count)
-        if let size = options.size, count > size { throw FileSystemError(.invalidRequest, at: location, detail: "More than the size given") }
+        if let size = options.size, count > size { throw FileSystemError(.invalidRequest, at: location) }
         if upload == nil {
             guard start.count + data.count > Self.small else { return start.append(data) }
             try await open()
@@ -241,7 +241,7 @@ actor Writer: FileWriter {
         guard phase == .open else { throw FileSystemError(.invalidRequest, at: location) }
         try Task.checkCancellation()
         phase = .finished
-        guard options.size == nil || options.size == count else { throw FileSystemError(.invalidRequest, at: location, detail: "Less than the size given") }
+        guard options.size == nil || options.size == count else { throw FileSystemError(.invalidRequest, at: location) }
         if let upload {
             upload.finishSending()
             do {
@@ -259,7 +259,7 @@ actor Writer: FileWriter {
         // A full disk, or a server that does not understand chunks, can hide behind a "Created"
         let arrived = try await client.stat(staged)
         guard arrived.kind == .file, arrived.size == nil || arrived.size == count else {
-            throw FileSystemError(.serverFailure, at: location, detail: "The server stored \(arrived.size ?? 0) of \(count) bytes")
+            throw FileSystemError(.serverFailure, at: location, detail: Message.incomplete)
         }
 
         do {

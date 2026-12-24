@@ -234,8 +234,8 @@ A stream of bytes loses clones, extended attributes, Finder tags, ACLs and resou
 | Address | path | path | path | path | key | id |
 | List | handle, in batches | `MLSD`, else `LIST` to parse | `PROPFIND` depth 1, one answer | in batches | 1000 keys a page, with a delimiter | pages with a token |
 | Read a range | yes | `REST` | `Range`, usually | yes | yes | yes, except Google documents |
-| Staged write | temporary name, rename | temporary name, rename | temporary name, `MOVE` | temporary name, rename | multipart, or one `PUT` | upload session |
-| Atomic replace | with OpenSSH `posix-rename` | no | `MOVE` with overwrite, up to the server | yes | yes | yes, a new revision |
+| Staged write | temporary name, rename | temporary name, rename | temporary name, `MOVE` (4.1) | temporary name, rename | multipart, or one `PUT` | upload session |
+| Atomic replace | with OpenSSH `posix-rename` | no | no, Apache deletes first (4.1) | yes | yes | yes, a new revision |
 | "Only if free" by the server | rename without overwrite | no | `Overwrite: F`, `If-None-Match` | yes | `If-None-Match`, not on all compatible servers | no |
 | Version | size and date, weak | size and date, weak | ETag | size and date, weak | ETag | revision id |
 | Move | yes | `RNFR`, `RNTO` | yes | yes | **no** | yes, by changing the parent |
@@ -256,6 +256,47 @@ What the check changed in the contract:
 - **FTP and SFTP versions are weak.** Equal weak versions prove nothing. V6 therefore keeps the downloaded original and says "possibly changed" when only a weak check is available.
 - **SFTP names can be any bytes.** Hence an `ItemID` with the raw bytes next to a readable name.
 - **SMB** is mounted by macOS already, and a mounted share is a `.local` location. P4 stays with that (section 7). The contract allows both.
+
+### 4.1 WebDAV as built (P3)
+
+Pod `WebDAV`, over URLSession. Checked against the Apache 2.4 that comes with macOS, run as the user on 127.0.0.1, and against scripted servers. Statements about other servers come from their documentation or source, and were not run.
+
+**Root.** The root of the connection is `initialPath`. Above it a server usually speaks no WebDAV (`/remote.php/dav/files/me` on Nextcloud).
+
+**An upload, step by step.**
+
+1. Look at the target. A name that is taken, a folder, or another version is refused before anything is sent.
+2. `PUT` to `.nspace-partial-<random>` in the same folder. Up to 256 KB go out in one request, which can be repeated after signing in. More is streamed and cannot be repeated, so an empty file is sent first when it is not known yet that the server takes uploads, and always with Digest, whose nonce can run out.
+3. Look at the size of what arrived. Without a known size the body goes out in chunks, and some servers store such a body as an empty file and answer "Created".
+4. `MOVE` to the final name, under a condition:
+
+| At the target | Sent | Who checks |
+|---|---|---|
+| Must be free | `Overwrite: F` | the server, always |
+| A file with an ETag | `Overwrite: T` and `If: <target> (["etag"])`, right after a look, even when the caller does not care about the version. Otherwise a folder that took the name in between would be deleted with all it holds | the server |
+| A file with an ETag, and the server refuses the tag it just gave (Go's library, so rclone too) | `Overwrite: T`, right after a look. `.conditionalWrite` is no longer reported | NSpace, with a small gap |
+| A file without an ETag | `Overwrite: T`, right after a look at size and date | NSpace, with a small gap |
+| The server names its methods, and `MOVE` is not among them | nothing: uploads are `.unsupported` | |
+
+Rejected: `PUT` straight to the final name with `If-None-Match` or `If-Match`. It is one step less, but a broken upload can leave half a file there, and everybody sees it grow. Rejected: `LOCK`. A lock stays behind when the connection drops, and other people are then locked out.
+
+**No `.atomicReplace`.** RFC 4918 lets a server delete the target before the move, and Apache does: in a test with 1500 replacements, about one look in twenty found no file. After a `MOVE` that failed, the provider looks. If the old file is gone and the new one still has its hidden name, that is the only copy: `commit` and `abort` both say where it is, and nothing removes it.
+
+**Lost answers.** Each change is sent once. URLSession repeats a `GET` by itself when a connection breaks, but not `PUT`, `MOVE`, `COPY`, `DELETE`, `MKCOL` or `PROPFIND` (tried, and one test counts a lost `DELETE`). A `DELETE` carries `If-Match` when the tag is strong.
+
+**Versions.** The ETag without its `W/`, or else size and date. Apache calls a tag weak for the first second, because it counts in seconds, and strong after that. A tag seen as weak stays weak for the life of the provider, or an unchanged file would look edited. Folders have no version.
+
+**Letter case.** On a server that takes "a" and "A" for one name, `Overwrite: T` from one to the other could delete the item before it moves. Before a move or copy between two names that differ only so, the provider lists the folder: with one of them there, it is a rename, through a third name when the server refuses the direct way.
+
+**Signing in.** NSpace makes the `Authorization` header itself: Digest (SHA-256, MD5) before Basic, or a bearer token. URLSession offers Digest too, but learns the challenge by sending the start of an upload twice. Nothing is sent before the server asks. Basic and tokens need TLS, or the user's consent through `acceptsClearText`. Kerberos and client certificates are never offered. A redirect is never followed, except the one that adds the slash of a folder, and that request is built anew for our own server.
+
+**Answers.** Addresses in a listing are read for the name in them and never contacted. One that names another host, another folder, an encoded slash, "..", or bytes that are not UTF-8 is left out and counted in `unsafeNames`. XML with a document type or an encoding other than UTF-8 and its relatives is refused, and so is more than 64 MB, 500,000 items or 32 levels. A listing that is cut short fails as a whole.
+
+**Memory.** An open file has a URLSession of its own, kept for the next file. Its delegate does not return while the reader has more than 1 MB waiting, which stops the network. `suspend` and `resume` do not work for this: called in quick succession they get lost, and the task then hangs or fills the memory at full speed.
+
+**Compressed answers.** URLSession unpacks a body with `Content-Encoding` even if none was asked for, so a server that labels "a.tar.gz" that way would give other bytes than the file. Such a download is refused.
+
+**Not done.** Upload dates (`X-OC-Mtime` on Nextcloud and ownCloud), names that are not UTF-8, and resuming an upload.
 
 ## 5. The in-memory provider
 

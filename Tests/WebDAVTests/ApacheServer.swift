@@ -88,6 +88,17 @@ final class ApacheServer: Sendable {
             Listen 127.0.0.1:\(plain)
             Listen 127.0.0.1:\(secure)
             \(modules)
+            # One process that stays. Apache otherwise ends spare ones, and closes connections that wait when many tests run at once.
+            ServerLimit 1
+            StartServers 1
+            ThreadLimit 400
+            ThreadsPerChild 400
+            MaxRequestWorkers 400
+            MinSpareThreads 1
+            MaxSpareThreads 400
+            AsyncRequestWorkerFactor 10
+            MaxKeepAliveRequests 0
+            KeepAliveTimeout 120
             DocumentRoot "\(folder)"
             DavLockDB "\(folder)/logs/locks"
             <Directory "\(folder)">
@@ -177,10 +188,12 @@ actor TestCredentials: CredentialSource {
 actor TestTrust: ServerTrust {
     private let answer: Bool
     private(set) var asked: [ServerIdentity] = []
-    init(_ answer: Bool) { self.answer = answer }
+    private let delay: Duration
+    init(_ answer: Bool, after delay: Duration = .zero) { (self.answer, self.delay) = (answer, delay) }
 
     func isTrusted(_ identity: ServerIdentity, for connection: ConnectionID) async -> Bool {
         asked.append(identity)
+        do { try await Task.sleep(for: delay) } catch { return false }
         return answer
     }
 }

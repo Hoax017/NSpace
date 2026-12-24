@@ -19,7 +19,14 @@ struct Report: Sendable, Equatable {
 }
 
 struct MultistatusError: Error, Equatable {
-    let reason: String
+    enum Reason: Sendable {
+        case tooLarge, tooDeep, tooManyItems, longText
+        case notUTF8, otherEncoding, openDeclaration, documentType, entity
+        case notWellFormed, notMultistatus
+        case cancelled
+    }
+
+    let reason: Reason
 }
 
 struct MultistatusLimits: Sendable {
@@ -32,7 +39,7 @@ struct MultistatusLimits: Sendable {
 enum Multistatus {
     /// Throws rather than return only the part that could be read. `isCancelled` is asked now and then.
     static func reports(in data: Data, limits: MultistatusLimits = MultistatusLimits(), isCancelled: () -> Bool = { false }) throws -> [Report] {
-        guard data.count <= limits.bytes else { throw MultistatusError(reason: "too large") }
+        guard data.count <= limits.bytes else { throw MultistatusError(reason: .tooLarge) }
         try check(data)
         return try withoutActuallyEscaping(isCancelled) { isCancelled in
             let reader = Reader(limits: limits, isCancelled: isCancelled)
@@ -43,7 +50,7 @@ enum Multistatus {
             parser.delegate = reader
             let isWhole = parser.parse()
             if let problem = reader.problem { throw MultistatusError(reason: problem) }
-            guard isWhole, reader.isFinished else { throw MultistatusError(reason: "not well-formed") }
+            guard isWhole, reader.isFinished else { throw MultistatusError(reason: .notWellFormed) }
             return reader.reports
         }
     }
@@ -54,23 +61,23 @@ enum Multistatus {
         var start = data[...]
         if start.starts(with: [0xEF, 0xBB, 0xBF]) { start = start.dropFirst(3) }
         start = start.drop { [0x20, 0x09, 0x0A, 0x0D].contains($0) }
-        guard start.first == UInt8(ascii: "<"), !data.contains(0) else { throw MultistatusError(reason: "not XML in UTF-8") }
+        guard start.first == UInt8(ascii: "<"), !data.contains(0) else { throw MultistatusError(reason: .notUTF8) }
         guard data.range(of: Data("<!DOCTYPE".utf8)) == nil, data.range(of: Data("<!ENTITY".utf8)) == nil else {
-            throw MultistatusError(reason: "a document type")
+            throw MultistatusError(reason: .documentType)
         }
         guard start.starts(with: Data("<?xml".utf8)) else { return }
-        guard let end = start.prefix(512).range(of: Data("?>".utf8)) else { throw MultistatusError(reason: "a declaration without an end") }
+        guard let end = start.prefix(512).range(of: Data("?>".utf8)) else { throw MultistatusError(reason: .openDeclaration) }
         let declaration = String(decoding: start[..<end.lowerBound], as: UTF8.self).lowercased()
         guard declaration.contains("encoding") else { return }
         let encoding = declaration.firstMatch(of: /encoding\s*=\s*["']([a-z0-9_.\-]+)["']/).map { String($0.1) }
         guard let encoding, ["utf-8", "utf8", "us-ascii", "ascii", "iso-8859-1", "iso-8859-15", "windows-1252"].contains(encoding) else {
-            throw MultistatusError(reason: "another encoding")
+            throw MultistatusError(reason: .otherEncoding)
         }
     }
 
     private final class Reader: NSObject, XMLParserDelegate {
         private(set) var reports: [Report] = []
-        private(set) var problem: String?
+        private(set) var problem: MultistatusError.Reason?
         private(set) var isFinished = false
         private let limits: MultistatusLimits
         private let isCancelled: () -> Bool
@@ -97,7 +104,7 @@ enum Multistatus {
             return formatter
         }
 
-        private func fail(_ reason: String, _ parser: XMLParser) {
+        private func fail(_ reason: MultistatusError.Reason, _ parser: XMLParser) {
             if problem == nil { problem = reason }
             parser.abortParsing()
         }
@@ -106,13 +113,13 @@ enum Multistatus {
                     attributes: [String: String] = [:]) {
             guard problem == nil else { return }
             open.append(namespaceURI == "DAV:" ? element : "?")
-            guard open.count <= limits.depth else { return fail("too deep", parser) }
-            guard open[0] == "multistatus" else { return fail("not a multistatus", parser) }
+            guard open.count <= limits.depth else { return fail(.tooDeep, parser) }
+            guard open[0] == "multistatus" else { return fail(.notMultistatus, parser) }
             text = nil
             switch open.count {
             case 2 where element == "response":
-                guard reports.count < limits.items else { return fail("too many items", parser) }
-                if reports.count % 1000 == 0, isCancelled() { return fail("cancelled", parser) }
+                guard reports.count < limits.items else { return fail(.tooManyItems, parser) }
+                if reports.count % 1000 == 0, isCancelled() { return fail(.cancelled, parser) }
                 report = Report()
             case 3 where open[1] == "response":
                 if open[2] == "propstat" {
@@ -137,7 +144,7 @@ enum Multistatus {
         private func add(_ characters: String, _ parser: XMLParser) {
             guard text != nil else { return }
             text! += characters
-            if text!.utf8.count > limits.textBytes { fail("a text that is too long", parser) }
+            if text!.utf8.count > limits.textBytes { fail(.longText, parser) }
         }
 
         func parser(_ parser: XMLParser, didEndElement element: String, namespaceURI: String?, qualifiedName: String?) {
@@ -190,13 +197,13 @@ enum Multistatus {
         private static func count(_ text: String) -> Int64? { Int64(text).flatMap { $0 >= 0 ? $0 : nil } }
 
         func parser(_ parser: XMLParser, resolveExternalEntityName name: String, systemID: String?) -> Data? {
-            fail("an external entity", parser)
+            fail(.entity, parser)
             return nil
         }
 
-        func parser(_ parser: XMLParser, foundInternalEntityDeclarationWithName name: String, value: String?) { fail("an entity", parser) }
+        func parser(_ parser: XMLParser, foundInternalEntityDeclarationWithName name: String, value: String?) { fail(.entity, parser) }
         func parser(_ parser: XMLParser, foundExternalEntityDeclarationWithName name: String, publicID: String?, systemID: String?) {
-            fail("an entity", parser)
+            fail(.entity, parser)
         }
     }
 }

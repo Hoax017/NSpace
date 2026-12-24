@@ -42,6 +42,9 @@ final class Client: Sendable {
 
     private struct State: Sendable {
         var wire: Wire?
+        /// For open files, one each. A few are kept, so that the next file finds a connection.
+        var lanes: [ObjectIdentifier: Wire] = [:]
+        var idleLanes: [Wire] = []
         var facts = Facts()
         /// Tags seen as weak. See `version`.
         var weakTags: Set<String> = []
@@ -60,19 +63,46 @@ final class Client: Sendable {
     func note(_ change: (inout Facts) -> Void) { state.withLock { change(&$0.facts) } }
 
     func disconnect() {
-        let wire = state.withLock {
-            let wire = $0.wire
+        let wires = state.withLock {
+            let wires = [$0.wire].compactMap(\.self) + $0.lanes.values
             $0.wire = nil
+            $0.lanes = [:]
+            $0.idleLanes = []
             $0.facts = Facts()
-            return wire
+            return wires
         }
-        wire?.close()
+        for wire in wires { wire.close() }
+    }
+
+    private func makeWire() -> Wire { Wire(host: address.host, port: address.port, connection: address.connection, trust: trust) }
+
+    private func takeLane() -> Wire {
+        state.withLock {
+            if let lane = $0.idleLanes.popLast() { return lane }
+            let lane = makeWire()
+            $0.lanes[ObjectIdentifier(lane)] = lane
+            return lane
+        }
+    }
+
+    private func giveBack(_ lane: Wire) {
+        let isKept = state.withLock {
+            // Closed by `disconnect` in the meantime
+            guard $0.lanes[ObjectIdentifier(lane)] != nil else { return false }
+            if $0.idleLanes.count < Self.places {
+                $0.idleLanes.append(lane)
+                return true
+            }
+            $0.lanes[ObjectIdentifier(lane)] = nil
+            return false
+        }
+        if !isKept { lane.close() }
     }
 
     private var wire: Wire {
         state.withLock {
             if let wire = $0.wire { return wire }
-            let wire = Wire(host: address.host, port: address.port, connection: address.connection, trust: trust)
+            let wire = makeWire()
             $0.wire = wire
             return wire
         }
@@ -82,7 +112,7 @@ final class Client: Sendable {
 
     func own(_ location: FileLocation) throws -> RemoteLocation {
         guard let remote = location.remote, remote.connection == address.connection else {
-            throw FileSystemError(.invalidRequest, at: location, detail: "Not a location of this provider")
+            throw FileSystemError(.invalidRequest, at: location)
         }
         // The provider makes no ids, so one that comes along means nothing
         return RemoteLocation(connection: remote.connection, components: remote.components.map { .init(name: $0.name) })
@@ -105,6 +135,9 @@ final class Client: Sendable {
         try await gate.enter()
         defer { gate.leave() }
         let location = FileLocation.remote(target)
+        let wire = rule == .stream ? takeLane() : self.wire
+        var isStreaming = false
+        defer { if rule == .stream, !isStreaming { giveBack(wire) } }
         // Enough for a public server that wants a login to write, a nonce that ran out, and a password typed wrong twice
         for _ in 0..<5 {
             try Task.checkCancellation()
@@ -125,7 +158,10 @@ final class Client: Sendable {
                 switch rule {
                 case .collect where answer.isSuccess:
                     answer.body = try await exchange.answerBody(within: patience.silence, atMost: patience.work)
-                case .stream where answer.isSuccess: handle?(exchange)
+                case .stream where answer.isSuccess:
+                    isStreaming = true
+                    exchange.afterwards { [weak self] in self?.giveBack(wire) }
+                    handle?(exchange)
                 case .collect, .stream: exchange.abandon()
                 case .ignore: break
                 }
@@ -180,9 +216,9 @@ final class Client: Sendable {
         }
         do {
             return (answer, try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() })
-        } catch let error as MultistatusError {
+        } catch is MultistatusError {
             try Task.checkCancellation()
-            throw FileSystemError(.serverFailure, at: .remote(target), detail: "XML: \(error.reason)")
+            throw FileSystemError(.serverFailure, at: .remote(target), detail: Message.unreadable)
         }
     }
 
@@ -210,7 +246,7 @@ final class Client: Sendable {
         }
         let wanted = address.names(of: target)
         guard let report = reports.first(where: { $0.names.map { Self.mayBe($0, wanted) } ?? false })?.report else {
-            throw FileSystemError(.serverFailure, at: location, detail: "The answer is about another address")
+            throw FileSystemError(.serverFailure, at: location, detail: Message.anotherAddress)
         }
         if let status = report.status, !(200..<300).contains(status) { throw Self.error(status, at: location) }
         return report
@@ -253,7 +289,7 @@ final class Client: Sendable {
             if report.status == 404 || report.status == 410 { continue }
             entries.append(entry(report, at: folder.appending(name)))
         }
-        guard let own else { throw FileSystemError(.serverFailure, at: location, detail: "The answer is about another address") }
+        guard let own else { throw FileSystemError(.serverFailure, at: location, detail: Message.anotherAddress) }
         // 507 here means that the server stopped before the end
         if let status = own.status, !(200..<300).contains(status) { throw Self.error(status, at: location) }
         guard own.isFolder != false else { throw FileSystemError(.wrongKind, at: location) }
@@ -289,7 +325,7 @@ final class Client: Sendable {
     private func version(_ report: Report) -> ContentVersion? {
         guard let tag = report.tag, tag.utf8.count <= 1024 else {
             guard let size = report.size, let modified = report.modified else { return nil }
-            return ContentVersion(token: "size \(size) date \(Int64(modified.timeIntervalSince1970))", strength: .weak)
+            return ContentVersion(token: "\(size)@\(Int64(modified.timeIntervalSince1970))", strength: .weak)
         }
         let isWeak = tag.hasPrefix("W/")
         let token = isWeak ? String(tag.dropFirst(2)) : tag

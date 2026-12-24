@@ -328,6 +328,10 @@ Each provider is its own pod and can run in parallel. Depends on V7. Dependency 
 - [ ] **P1** (L) SFTP, through the system's `/usr/bin/ssh`. Decided on 2026-12-24
 - [ ] **P2** (M) FTP and FTPS
 - [ ] **P3** (M) WebDAV
+  - [x] Provider: pod `WebDAV` over URLSession. Passes the conformance suite against the Apache of macOS, with and without Digest, and tests against scripted hostile servers. How it writes safely: `docs/design/virtual-file-system.md`, 4.1
+  - [ ] App: open a saved WebDAV connection through the provider, with the certificate question and the consent to an unencrypted password. With V4c
+  - [ ] `Support/Info.plist` has no App Transport Security exception, so macOS will refuse plain http and accepted certificates in the packaged app
+  - [ ] Check against real servers: Nextcloud, a NAS, rclone. See the manual checklist
 - [ ] **P4** (M) SMB, mounted by macOS: connect, save and reconnect a share, no SMB client of our own. Decided on 2026-12-24
 - [ ] **P5** (L) S3 and S3-compatible, with multipart upload
 - [ ] **P6** (M) Remote commands over SSH, and a process console. Through the system's `ssh`, like P1
@@ -665,6 +669,16 @@ Switch NSpace alone to French: System Settings > General > Language & Region > A
 - [ ] More > Import from SSH Config… lists the hosts and asks before it adds anything. A second import finds nothing new
 - [ ] Keyboard only: arrows, Return to edit, Delete to delete, Option-Up and Option-Down to reorder, Tab through the whole sheet, Esc to cancel
 - [ ] VoiceOver reads folders, connections, every field of the sheet, a problem when Save refuses, and why Connect is off
+
+### WebDAV
+
+Once a connection can be opened in the app. Use an account and a folder made for the test.
+
+- [ ] Nextcloud over https with an app password: browse, upload, replace, rename, delete, and names with accents and emoji
+- [ ] A NAS with its own certificate: the question shows the fingerprint, "no" sends no password, and "yes" is remembered for this connection only
+- [ ] Plain http: the password is not sent before the user agrees
+- [ ] Copy a file of several GB each way: memory stays flat, and cancelling leaves no `.nspace-partial-` file on the server
+- [ ] Turn off the network during an upload: the error says so, and the old file is intact
 
 ### Overall feel
 

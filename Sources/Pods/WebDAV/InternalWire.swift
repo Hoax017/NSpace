@@ -6,8 +6,9 @@ import Security
 // Private concern: one request and its answer over URLSession, with nothing kept on disk and no more than a few chunks in memory.
 //
 // Seen on macOS 26 and relied on, with a test for each: URLSession sends a GET again by itself when the connection breaks, but no
-// request that changes something. A suspended task stops reading from the network. A content coding is undone even when none was
-// asked for. A redirect is followed only if the delegate says so.
+// request that changes something. A content coding is undone even when none was asked for. A redirect is followed only if the
+// delegate says so. A delegate that does not return stops the network, while `suspend` and `resume` in quick succession get lost: the
+// task then hangs, or fills the memory as fast as the server can send.
 
 /// Everything that is waited for has an end, even when the server says nothing
 public struct WebDAVPatience: Sendable {
@@ -36,6 +37,8 @@ enum WireFailure: Error, Equatable {
     case malformed
     case closed
     case notSecure
+    /// macOS lets an app use http only when its Info.plist says so
+    case notAllowed
 
     /// `isChange` is true when the request could have changed something that the user can see
     func error(at location: FileLocation, isChange: Bool) -> FileSystemError {
@@ -44,10 +47,10 @@ enum WireFailure: Error, Equatable {
         case .unreachable: FileSystemError(.offline, at: location)
         case .untrusted: FileSystemError(.untrustedServer, at: location)
         case .notSecure: FileSystemError(.serverFailure, at: location, detail: "TLS")
+        case .notAllowed: FileSystemError(.unsupported, at: location, detail: "NSAppTransportSecurity")
         case .broken, .closed: FileSystemError(.interrupted, at: location, effect: effect)
         case .silent: FileSystemError(.timedOut, at: location, effect: effect)
-        case .tooLong: FileSystemError(.serverFailure, at: location, effect: effect, detail: "The answer is too long")
-        case .malformed: FileSystemError(.serverFailure, at: location, effect: effect, detail: "The answer cannot be read")
+        case .tooLong, .malformed: FileSystemError(.serverFailure, at: location, effect: effect, detail: Message.unreadable)
         }
     }
 }
@@ -58,6 +61,7 @@ final class Wire: Sendable {
     private let session: URLSession
     private let traffic: Traffic
 
+    /// A wire takes any number of exchanges, but only one with a body that is streamed: its reader holds up the whole wire.
     init(host: String, port: Int, connection: ConnectionID, trust: any ServerTrust) {
         let settings = URLSessionConfiguration.ephemeral
         settings.urlCache = nil
@@ -105,6 +109,8 @@ private final class Traffic: NSObject, URLSessionDataDelegate, @unchecked Sendab
     private let trust: any ServerTrust
     private let lock = NSLock()
     private var exchanges: [Int: Exchange] = [:]
+    /// Certificates the user is being asked about
+    private var questions = 0
 
     init(host: String, port: Int, connection: ConnectionID, trust: any ServerTrust) {
         self.host = host
@@ -113,7 +119,22 @@ private final class Traffic: NSObject, URLSessionDataDelegate, @unchecked Sendab
         self.trust = trust
     }
 
-    func add(_ exchange: Exchange) { lock.withLock { exchanges[exchange.key] = exchange } }
+    func add(_ exchange: Exchange) {
+        let isAsking = lock.withLock {
+            exchanges[exchange.key] = exchange
+            return questions > 0
+        }
+        if isAsking { exchange.hold(true) }
+    }
+
+    /// The time the user takes to read a fingerprint is not the server's silence
+    private func isAsking(_ begins: Bool) {
+        let (all, isOver) = lock.withLock {
+            questions += begins ? 1 : -1
+            return (Array(exchanges.values), questions == 0)
+        }
+        for exchange in all { exchange.hold(!isOver) }
+    }
 
     func closeAll() {
         let all = lock.withLock { Array(exchanges.values) }
@@ -132,7 +153,7 @@ private final class Traffic: NSObject, URLSessionDataDelegate, @unchecked Sendab
         // macOS may have to ask a certificate authority, which blocks
         let check = Certificate(trust: certificate)
         let isOurs = space.host.lowercased() == host.trimmingCharacters(in: ["[", "]"]) && space.port == port
-        DispatchQueue.global(qos: .userInitiated).async { [connection, trust, host, port] in
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
             if check.isTrustedByTheSystem { return completionHandler(.useCredential, URLCredential(trust: check.trust)) }
             // An exception is for this server. A proxy in between gets none.
             guard isOurs, let leaf = check.leaf else { return completionHandler(.cancelAuthenticationChallenge, nil) }
@@ -140,7 +161,9 @@ private final class Traffic: NSObject, URLSessionDataDelegate, @unchecked Sendab
                                           label: UntrustedText.display(String((SecCertificateCopySubjectSummary(leaf) as String? ?? "").prefix(200))),
                                           sha256: Data(SHA256.hash(data: SecCertificateCopyData(leaf) as Data)))
             Task {
+                isAsking(true)
                 let isAccepted = await trust.isTrusted(identity, for: connection)
+                isAsking(false)
                 completionHandler(isAccepted ? .useCredential : .cancelAuthenticationChallenge, isAccepted ? URLCredential(trust: check.trust) : nil)
             }
         }
@@ -207,7 +230,7 @@ final class Exchange: @unchecked Sendable {
     let key: Int
     private let task: URLSessionDataTask
     private let pipe: BodyPipe?
-    private let lock = NSLock()
+    private let lock = NSCondition()
 
     // Guarded by the lock
     private var rule: Body
@@ -215,13 +238,16 @@ final class Exchange: @unchecked Sendable {
     private var chunks: [Data] = []
     private var held = 0
     private var ignored = 0
-    private var isSuspended = false
+    private var whenOver: (@Sendable () -> Void)?
     private var end: Result<Void, WireFailure>?
+    /// URLSession is done with it, which comes a little after an end from our side
+    private var hasEnded = false
     private var changes = 0
     private var lastSign = ContinuousClock.now
+    private var isHeld = false
     private var waiting: [UUID: CheckedContinuation<Void, Never>] = [:]
 
-    /// Above it the network has to wait, and it goes on below a quarter of it
+    /// Above it the network has to wait
     private static let mostHeld = 1 << 20
 
     fileprivate init(task: URLSessionDataTask, rule: Body, pipe: BodyPipe?) {
@@ -244,6 +270,7 @@ final class Exchange: @unchecked Sendable {
             body()
             changes += 1
             lastSign = .now
+            lock.broadcast()
             defer { waiting = [:] }
             return waiting.values
         }
@@ -251,6 +278,8 @@ final class Exchange: @unchecked Sendable {
     }
 
     fileprivate func sent() { change {} }
+    /// While held, silence has no limit
+    fileprivate func hold(_ isHeld: Bool) { change { self.isHeld = isHeld } }
 
     fileprivate func received(_ response: HTTPURLResponse) {
         change { head = response }
@@ -288,20 +317,31 @@ final class Exchange: @unchecked Sendable {
             case .stream:
                 chunks.append(data)
                 held += data.count
-                if held > Self.mostHeld, !isSuspended {
-                    isSuspended = true
-                    task.suspend()
-                }
             }
         }
+        // On the queue of the delegate, which is a thread of its own and not one of Swift's
+        lock.withLock { while rule == .stream, end == nil, held > Self.mostHeld { lock.wait() } }
+    }
+
+    /// Runs the body when the connection is free again, at once if it is
+    func afterwards(_ body: @escaping @Sendable () -> Void) {
+        let isOver = lock.withLock {
+            if !hasEnded { whenOver = body }
+            return hasEnded
+        }
+        if isOver { body() }
     }
 
     fileprivate func ended(_ error: (any Error)?) {
         change {
-            guard end == nil else { return }
-            end = error.map { .failure(Self.failure($0)) } ?? .success(())
+            hasEnded = true
+            if end == nil { end = error.map { .failure(Self.failure($0)) } ?? .success(()) }
         }
         pipe?.close()
+        lock.withLock { () -> (@Sendable () -> Void)? in
+            defer { whenOver = nil }
+            return whenOver
+        }?()
     }
 
     /// Ends it from our side
@@ -319,7 +359,8 @@ final class Exchange: @unchecked Sendable {
         guard let error = error as? URLError else { return .broken }
         return switch error.code {
         case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .notConnectedToInternet, .internationalRoamingOff, .dataNotAllowed,
-             .callIsActive, .appTransportSecurityRequiresSecureConnection: .unreachable
+             .callIsActive: .unreachable
+        case .appTransportSecurityRequiresSecureConnection: .notAllowed
         // We cancel only after noting why, so this one is a certificate that was refused
         case .cancelled, .userCancelledAuthentication, .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateHasUnknownRoot,
              .serverCertificateNotYetValid: .untrusted
@@ -344,7 +385,7 @@ final class Exchange: @unchecked Sendable {
             }
             let (found, seen, silentSince) = try lock.withLock { (try look(), changes, max(lastSign, start)) }
             if let found { return found }
-            let until = min(silentSince + limit, deadline ?? silentSince + limit)
+            let until = lock.withLock { isHeld } ? .now + .seconds(60) : min(silentSince + limit, deadline ?? silentSince + limit)
             guard until > .now else {
                 stop(.silent)
                 throw WireFailure.silent
@@ -404,11 +445,7 @@ final class Exchange: @unchecked Sendable {
                 let part = first.prefix(count)
                 if part.count == first.count { chunks.removeFirst() } else { chunks[0] = first.dropFirst(count) }
                 held -= part.count
-                if isSuspended, held < Self.mostHeld / 4 {
-                    isSuspended = false
-                    lastSign = .now
-                    task.resume()
-                }
+                lock.broadcast()
                 return Data(part)
             }
             switch end {

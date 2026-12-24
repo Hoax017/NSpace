@@ -71,8 +71,8 @@ extension Client {
         if facts.classes == nil {
             let root = RemoteLocation(connection: address.connection)
             let answer = try await send("OPTIONS", root, asFolder: true)
-            // Some servers do not know OPTIONS. That is no reason not to try the rest.
-            guard answer.isSuccess || [404, 405, 501].contains(answer.status) else { throw error(answer, at: .remote(root), isReading: true) }
+            // Some servers do not know OPTIONS, or forbid it. That is no reason not to try the rest.
+            guard answer.isSuccess || [400, 403, 404, 405, 501].contains(answer.status) else { throw error(answer, at: .remote(root), isReading: true) }
             func words(_ header: String) -> Set<String> {
                 Set((answer.isSuccess ? answer.header(header) ?? "" : "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) })
             }
