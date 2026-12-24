@@ -8,7 +8,7 @@ import NSpaceContracts
 /// The file system of this Mac, every mounted volume included.
 ///
 /// What a caller should know beyond the contract:
-/// - A folder is one page. A listing gives no `version`; `stat` does.
+/// - A folder is one page.
 /// - Versions are weak: inode, size and date, which a tool can put back after an edit.
 /// - `expecting` is looked at just before the change, not by the system, so `.conditionalWrite` is not claimed.
 /// - `move` stays on one volume and answers `.unsupported` across two: the caller then streams, copies or asks Transfer.

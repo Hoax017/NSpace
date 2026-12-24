@@ -79,7 +79,7 @@ private func entries(_ urls: [URL], stop: StopFlag, address: (URL) -> URL) throw
         } else {
             values.isRegularFile == true ? .file : .other
         }
-        entries.append(entry(location, kind: kind, values, version: nil))
+        entries.append(entry(location, kind: kind, values, version: fileInfo(url.path).map(version)))
     }
     return entries
 }
