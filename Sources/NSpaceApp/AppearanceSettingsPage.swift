@@ -147,6 +147,9 @@ final class AppearanceSettingsPage: NSObject, SettingsPage {
         b.title = ""
         b.tag = tag
         b.toolTip = tooltip
+        b.setAccessibilityRole(.radioButton)
+        b.setAccessibilityLabel(tooltip)
+        b.focusRingType = .exterior
         b.isBordered = false
         b.wantsLayer = true
         b.target = self
@@ -185,19 +188,21 @@ final class AppearanceSettingsPage: NSObject, SettingsPage {
         }
         for b in accentButtons {
             b.layer?.borderWidth = b.tag == selectedTag ? 2 : 0
+            b.setAccessibilityValue(b.tag == selectedTag ? 1 : 0)
         }
     }
 
-    // MARK: List font size (11-14 popup)
+    // MARK: List font size (11-18 popup)
 
     private func buildFontRow() -> NSView {
         let label = NSTextField(labelWithString: L10n.t("settings.appearance.fontSize"))
         label.font = .systemFont(ofSize: 12)
         let popup = NSPopUpButton()
-        for size in 11...14 {
+        for size in 11...18 {
             popup.addItem(withTitle: "\(size)")
             popup.lastItem?.tag = size
         }
+        popup.setAccessibilityLabel(label.stringValue)
         popup.selectItem(withTag: Preferences.listFontSize)
         popup.target = self
         popup.action = #selector(fontSizeChanged(_:))
@@ -237,6 +242,7 @@ final class AppearanceSettingsPage: NSObject, SettingsPage {
         let slider = NSSlider(value: Preferences.inactivePaneDimming * 100, minValue: 0, maxValue: 30,
                               target: self, action: #selector(dimChanged(_:)))
         slider.isContinuous = true
+        slider.setAccessibilityLabel(label.stringValue)
         slider.widthAnchor.constraint(equalToConstant: 160).isActive = true
         dimValueLabel.font = .systemFont(ofSize: 11)
         dimValueLabel.textColor = .secondaryLabelColor

@@ -24,6 +24,7 @@ final class ArchiveSettingsPage: NSObject, SettingsPage {
         if let idx = Preferences.archiveFormatOptions.firstIndex(where: { $0.id == Preferences.archiveFormat }) {
             formatPopup.selectItem(at: idx)
         }
+        formatPopup.setAccessibilityLabel(formatLabel.stringValue)
         formatPopup.target = self
         formatPopup.action = #selector(formatChanged(_:))
         let formatRow = NSStackView(views: [formatLabel, formatPopup])
@@ -61,7 +62,7 @@ final class ArchiveSettingsPage: NSObject, SettingsPage {
                                action: #selector(wrapperChanged(_:)))
         let wrapperNote = NSTextField(wrappingLabelWithString: L10n.t("settings.extractWrapperNote"))
         wrapperNote.font = .systemFont(ofSize: 11)
-        wrapperNote.textColor = .tertiaryLabelColor
+        wrapperNote.textColor = .secondaryLabelColor
 
         // Keep archive after extracting
         let keepArchive = checkbox("settings.extractKeepArchive",
@@ -75,7 +76,7 @@ final class ArchiveSettingsPage: NSObject, SettingsPage {
         // Says what passwords cover
         let cryptoNote = NSTextField(wrappingLabelWithString: L10n.t("settings.archiveCryptoNote"))
         cryptoNote.font = .systemFont(ofSize: 11)
-        cryptoNote.textColor = .tertiaryLabelColor
+        cryptoNote.textColor = .secondaryLabelColor
 
         let stack = NSStackView(views: [scopeNote, NSBox.separatorLine(), formatRow, levelRow, keepOriginal,
                                         NSBox.separatorLine(), wrapper, wrapperNote, keepArchive,

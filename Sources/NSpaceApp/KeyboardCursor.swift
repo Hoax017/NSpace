@@ -34,9 +34,16 @@ final class KeyboardCursorView: NSView {
 
     override func updateLayer() {
         layer?.borderColor = NSColor.keyboardFocusIndicatorColor.cgColor
+        layer?.borderWidth = DisplayNeeds.increasesContrast ? 2 : 1
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// The cursor is no selection, so VoiceOver does not follow it by itself
+    static func announce(_ name: String?, isSelected: Bool, from view: NSView) {
+        guard let name else { return }
+        Announcer.say(L10n.f(isSelected ? "cursor.selected" : "cursor.notSelected", name), from: view, urgent: true)
+    }
 
     func show(around rect: NSRect?, in host: NSView) {
         guard let rect else {
@@ -65,6 +72,7 @@ extension FocusReportingTableView {
             selectRowIndexes([step.toggle], byExtendingSelection: true)
         }
         isTogglingFromKeyboard = false
+        announce(row: step.toggle)
         keyboardCursorRow = step.next
         scrollRowToVisible(step.next)
     }
@@ -76,8 +84,16 @@ extension FocusReportingTableView {
         keyboardCursorRow = KeyboardSelection.move(cursor: cursor, by: event.keyCode == 125 ? 1 : -1, count: numberOfRows) {
             !(isGroupRowProvider?($0) ?? false)
         }
-        if let row = keyboardCursorRow { scrollRowToVisible(row) }
+        if let row = keyboardCursorRow {
+            scrollRowToVisible(row)
+            announce(row: row)
+        }
         return true
+    }
+
+    private func announce(row: Int) {
+        let cell = view(atColumn: 0, row: row, makeIfNecessary: true) as? NSTableCellView
+        KeyboardCursorView.announce(cell?.textField?.stringValue, isSelected: isRowSelected(row), from: self)
     }
 
     /// Any other change to the selection ends keyboard selection

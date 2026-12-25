@@ -184,16 +184,18 @@ final class ArchivePasswordsSheetController: NSObject, NSTableViewDataSource, NS
         self.list = list
         self.host = host
         super.init()
-        let (scroll, table) = ToolUI.table(columns: [("label", L10n.t("archive.passwords.label"), 360)], source: self, height: 180)
+        let (scroll, table) = ToolUI.table(L10n.t("archive.passwords.title"), columns: [("label", L10n.t("archive.passwords.label"), 360)], source: self, height: 180)
         self.table = table
         removeButton.isEnabled = false
+        let close = ToolUI.button(L10n.t("common.close"), target: self, action: #selector(close))
+        close.keyEquivalent = "\u{1b}"
         let note = NSTextField(wrappingLabelWithString: L10n.t("archive.passwords.note"))
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
         ToolUI.fill(panel, with: [
             ToolUI.title(L10n.t("archive.passwords.title")), note, scroll,
             ToolUI.buttonRow([ToolUI.button(L10n.t("archive.passwords.add"), target: self, action: #selector(addPassword)),
-                              removeButton, ToolUI.button(L10n.t("common.close"), target: self, action: #selector(close))]),
+                              removeButton, close]),
         ])
     }
 
@@ -227,11 +229,10 @@ final class ArchivePasswordsSheetController: NSObject, NSTableViewDataSource, NS
         alert.alertStyle = .warning
         alert.messageText = L10n.f("archive.passwords.remove.title", entry.label)
         alert.informativeText = L10n.t("archive.passwords.remove.message")
-        alert.addButton(withTitle: L10n.t("archive.passwords.remove"))
-        alert.addButton(withTitle: L10n.t("common.cancel"))
+        alert.addDestructiveChoice(L10n.t("archive.passwords.remove"))
         alert.beginSheetModal(for: panel) { [weak self] response in
             MainActor.assumeIsolated {
-                guard response == .alertFirstButtonReturn, let self else { return }
+                guard response == NSAlert.destructiveChoice, let self else { return }
                 do {
                     try self.list.remove(id: entry.id)
                 } catch {

@@ -231,7 +231,7 @@ enum Preferences {
             let v = d.object(forKey: "listFontSize") as? Int ?? 12
             return min(14, max(11, v))
         }
-        set { d.set(min(14, max(11, newValue)), forKey: "listFontSize") }
+        set { d.set(min(18, max(11, newValue)), forKey: "listFontSize") }
     }
 
     /// Highlight the active pane's address bar (on by default)

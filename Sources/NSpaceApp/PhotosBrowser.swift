@@ -114,6 +114,7 @@ final class PhotoGridItem: NSCollectionViewItem {
         let root = NSView()
         root.wantsLayer = true
         root.layer?.cornerRadius = 4
+        [image, badge].forEach { $0.makeDecorative() }
         image.imageScaling = .scaleProportionallyUpOrDown
         image.translatesAutoresizingMaskIntoConstraints = false
         badge.image = NSImage(systemSymbolName: "video.fill", accessibilityDescription: nil)
@@ -134,6 +135,9 @@ final class PhotoGridItem: NSCollectionViewItem {
 
     override var isSelected: Bool {
         didSet {
+            view.setAccessibilitySelected(isSelected)
+            view.layer?.borderColor = NSColor.selectedContentBackgroundColor.cgColor
+            view.layer?.borderWidth = isSelected && DisplayNeeds.needsOutlines ? 2 : 0
             view.layer?.backgroundColor = isSelected ? NSColor.selectedContentBackgroundColor.withAlphaComponent(0.30).cgColor : nil
         }
     }
@@ -194,7 +198,7 @@ final class PhotosBrowserWindowController: NSWindowController, NSWindowDelegate,
     private var exportTask: Task<Void, Never>?
     private var loadTask: Task<Void, Never>?
 
-    private init(library: any PhotoLibraryProviding, destination: @escaping @MainActor () -> URL?) {
+    init(library: any PhotoLibraryProviding, destination: @escaping @MainActor () -> URL?) {
         model = PhotosBrowserModel(library: library)
         self.destination = destination
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 520),

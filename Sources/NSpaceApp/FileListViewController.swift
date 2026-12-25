@@ -222,9 +222,14 @@ final class FileListViewController: NSViewController, FileRevealTarget, Location
         tableView.reloadData()
     }
 
-    /// Row height follows font size (larger fonts get taller rows to avoid clipping): 24 at >=13, otherwise 22
-    private static func rowHeight(for fontSize: CGFloat) -> CGFloat {
-        fontSize >= 13 ? 24 : 22
+    /// Row height follows font size (larger fonts get taller rows to avoid clipping)
+    static func rowHeight(for fontSize: CGFloat) -> CGFloat {
+        switch fontSize {
+        case 17...: 32
+        case 15...: 28
+        case 13...: 24
+        default: 22
+        }
     }
 
     /// Handles the column visibility/font size broadcast: rebuilds columns (reloadData makes cells re-read the font) + syncs row height
@@ -272,6 +277,7 @@ final class FileListViewController: NSViewController, FileRevealTarget, Location
         // Restore the exact-match set; even an empty set (say all selected items were deleted) is selected explicitly to clear, never leaving reloadData's row-number leftovers
         tableView.selectRowIndexes(rows, byExtendingSelection: false)
         if model.items.isEmpty, let text = model.emptyText { showEmptyState(text) }
+        if !model.items.isEmpty { Announcer.sayEmpty(nil, in: model.location, from: tableView) }
         revealPendingIfPossible()
         refreshVisibleDecorations()
         onContentChange?()
@@ -280,6 +286,7 @@ final class FileListViewController: NSViewController, FileRevealTarget, Location
     private func showEmptyState(_ message: String) {
         emptyLabel.stringValue = message
         emptyLabel.isHidden = false
+        Announcer.sayEmpty(message, in: model.location, from: tableView)
     }
 
     /// Tags arrived or changed: updates visible rows in place, never the name editor. Rows scrolled in later read them in viewFor.
@@ -697,9 +704,10 @@ final class FileListViewController: NSViewController, FileRevealTarget, Location
     private func flashRenameError(row: Int) {
         NSSound.beep()
         guard item(atRow: row) != nil else { return }
+        Announcer.say(L10n.t("rename.failed"), from: tableView, urgent: true)
         let rect = tableView.rect(ofRow: row)
         let banner = NSTextField(labelWithString: L10n.t("rename.failed"))
-        banner.textColor = .systemRed
+        banner.textColor = Theme.troubleInk
         banner.backgroundColor = NSColor.textBackgroundColor.withAlphaComponent(0.9)
         banner.drawsBackground = true
         banner.font = .systemFont(ofSize: 11)

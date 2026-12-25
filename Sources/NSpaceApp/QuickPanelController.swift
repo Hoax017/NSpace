@@ -32,7 +32,7 @@ final class QuickPanelController: NSObject {
         field.font = .systemFont(ofSize: 13)
         field.delegate = self
         emptyLabel.font = .systemFont(ofSize: 11)
-        emptyLabel.textColor = .tertiaryLabelColor
+        emptyLabel.textColor = .secondaryLabelColor
         list.onActivate = { [weak self] row in self?.choose(row: row, modifiers: NSEvent.modifierFlags) }
         let separator = NSBox()
         separator.boxType = .separator
@@ -107,7 +107,15 @@ final class QuickPanelController: NSObject {
         queryChanged()
     }
 
-    func moveSelection(by offset: Int) { list.moveSelection(by: offset) }
+    func moveSelection(by offset: Int) {
+        list.moveSelection(by: offset)
+        announceSelection()
+    }
+
+    /// The keyboard stays in the field, so VoiceOver does not see the highlight move
+    private func announceSelection() {
+        Announcer.say(selectedRow?.spoken ?? L10n.t("quick.empty"), from: panel, urgent: true)
+    }
 
     func chooseSelected(modifiers: NSEvent.ModifierFlags) {
         choose(row: list.selectedIndex, modifiers: modifiers)
@@ -124,6 +132,7 @@ final class QuickPanelController: NSObject {
     private func queryChanged() {
         reload(keeping: nil)
         place()
+        announceSelection()
     }
 
     private func reload(keeping id: String?) {

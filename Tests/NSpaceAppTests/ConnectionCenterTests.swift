@@ -566,6 +566,19 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
     private var key: ServerIdentity { ServerIdentity(kind: .sshHostKey, host: "example.test", port: 22, label: "ssh-ed25519", sha256: Data(repeating: 1, count: 32)) }
     private var other: ServerIdentity { ServerIdentity(kind: .sshHostKey, host: "example.test", port: 22, label: "ssh-ed25519", sha256: Data(repeating: 2, count: 32)) }
 
+    @Test func everyQuestionCanBeHeard() {
+        let identity = key
+        let questions: [ConnectionQuestion] = [
+            .secret(.password, saved, rejected: true, isSaved: true, prompt: nil), .newIdentity(identity, saved),
+            .changedIdentity(identity, trusted: [other], saved), .trustFailed("reason", saved), .clearText(saved),
+            .forceShare(name: "Share", app: "Preview", isSilent: false), .shareStays("reason", name: "Share"), .movePassword(saved),
+        ]
+        for question in questions {
+            let problems = AccessibilityAudit.problems(in: AccessibilityAudit.window(of: dialog(question)))
+            #expect(problems.isEmpty, "\(question): \(problems.joined(separator: "\n"))")
+        }
+    }
+
     private func dialog(_ question: ConnectionQuestion) -> ConnectionDialog { ConnectionDialog(ConnectionDialog.content(of: question)) }
     private func texts(_ view: NSView?) -> [String] {
         guard let view else { return [] }

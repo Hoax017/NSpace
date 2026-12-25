@@ -15,6 +15,7 @@ final class ProgressWindowController: NSWindowController {
     private var streamTask: Task<Void, Never>?
     private var scheduleTask: Task<Void, Never>?
     private var model = TaskListModel()
+    private var news = TaskNews()
     private var rows: [UUID: ProgressRowView] = [:]
     private var rates: [UUID: (bytes: Int64, at: Date)] = [:]
     private let stack = NSStackView()
@@ -83,7 +84,7 @@ final class ProgressWindowController: NSWindowController {
             stack.bottomAnchor.constraint(equalTo: list.bottomAnchor),
         ])
         emptyLabel.font = .systemFont(ofSize: 12)
-        emptyLabel.textColor = .tertiaryLabelColor
+        emptyLabel.textColor = .secondaryLabelColor
         emptyLabel.alignment = .center
         emptyLabel.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(emptyLabel)
@@ -142,6 +143,7 @@ final class ProgressWindowController: NSWindowController {
             stack.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -24).isActive = true
         }
+        if let news = news.hear(p, hasUnfinished: model.hasUnfinished) { Announcer.say(news.text, urgent: news.isUrgent) }
         latestRate[p.id] = rate(for: p)
         refresh()
         scheduleVisibility()
@@ -235,6 +237,30 @@ final class ProgressWindowController: NSWindowController {
     }
 }
 
+/// What to say of the tasks: every failure at once, and the end of the last one. Progress is there to be read, and a hundred
+/// files are one piece of news.
+struct TaskNews {
+    private var told: Set<UUID> = []
+    private var done = 0
+
+    mutating func hear(_ task: OperationProjection, hasUnfinished: Bool) -> (text: String, isUrgent: Bool)? {
+        guard task.state.isTerminal else { return nil }
+        let isNew = told.insert(task.id).inserted
+        let kind = L10n.t("tasks.kind.\(task.kind.rawValue)")
+        switch task.state {
+        case .failed(let message, _) where isNew:
+            return (L10n.f("tasks.news.failed", kind, message), true)
+        case .completed where isNew:
+            done += 1
+        default:
+            break
+        }
+        guard !hasUnfinished, done > 0 else { return nil }
+        defer { done = 0 }
+        return (done == 1 ? L10n.f("tasks.news.done", kind) : L10n.f("tasks.news.allDone", done), false)
+    }
+}
+
 /// Grows downward from the top of the scroll view.
 private final class TaskListDocumentView: NSView {
     override var isFlipped: Bool { true }
@@ -263,13 +289,23 @@ final class ProgressRowView: NSView {
     private let priorityButton = NSPopUpButton(frame: .zero, pullsDown: true)
     private var isPaused = false
 
+    private let kindName: String
+
     init(kind: OperationSpec.Kind) {
+        kindName = L10n.t("tasks.kind.\(kind.rawValue)")
         super.init(frame: .zero)
+        // Several rows have the same buttons, so each says what it is for
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel(kindName)
+        bar.setAccessibilityLabel(L10n.f("tasks.progressOf", kindName))
+        cancelButton.setAccessibilityLabel("\(L10n.t("progress.cancel")), \(kindName)")
+        icon.makeDecorative()
         translatesAutoresizingMaskIntoConstraints = false
 
         icon.image = NSImage(systemSymbolName: Self.symbol(kind),
                              accessibilityDescription: nil)
-        icon.contentTintColor = .controlAccentColor
+        icon.contentTintColor = Theme.accent
         bar.isIndeterminate = false
         bar.minValue = 0; bar.maxValue = 1
         bar.controlSize = .small
@@ -334,7 +370,7 @@ final class ProgressRowView: NSView {
         let label = L10n.t("tasks.priority")
         priorityButton.isBordered = false
         priorityButton.toolTip = label
-        priorityButton.setAccessibilityLabel(label)
+        priorityButton.setAccessibilityLabel("\(label), \(kindName)")
         let face = NSMenuItem()
         face.image = NSImage.officialSymbol("flag", accessibility: label)
         priorityButton.menu?.addItem(face)
@@ -369,8 +405,8 @@ final class ProgressRowView: NSView {
         case .failed(let message, _):
             bar.stopAnimation(nil)
             title.stringValue = message
-            title.textColor = .systemRed
-            detail.stringValue = ""
+            title.textColor = Theme.troubleInk
+            detail.stringValue = L10n.t("progress.failed")
         case .completed:
             bar.stopAnimation(nil)
             bar.isIndeterminate = false
@@ -397,7 +433,7 @@ final class ProgressRowView: NSView {
         let key = isPaused ? "tasks.resume" : "tasks.pause"
         pauseButton.image = NSImage.officialSymbol(isPaused ? "play.circle" : "pause.circle", accessibility: L10n.t(key))
         pauseButton.toolTip = L10n.t(key)
-        pauseButton.setAccessibilityLabel(L10n.t(key))
+        pauseButton.setAccessibilityLabel("\(L10n.t(key)), \(kindName)")
         priorityButton.isHidden = entry.priority == nil || entry.phase == .active
         for item in priorityButton.itemArray.dropFirst() {
             item.state = item.tag == entry.priority?.rawValue ? .on : .off

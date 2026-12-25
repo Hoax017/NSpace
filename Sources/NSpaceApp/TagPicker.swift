@@ -66,7 +66,7 @@ final class TagPickerSheet: NSObject {
     /// Sheets have no owner while open; this keeps the controller alive until it closes
     private static var open: TagPickerSheet?
 
-    private init(state: TagPickerState, title: String, onApply: @escaping (TagPickerState) -> Void) {
+    init(state: TagPickerState, title: String, onApply: @escaping (TagPickerState) -> Void) {
         self.state = state
         self.onApply = onApply
         sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 400),
@@ -169,7 +169,7 @@ final class TagPickerSheet: NSObject {
             box.identifier = NSUserInterfaceItemIdentifier(row.tag.name)
             let dot = NSImageView()
             dot.image = TagPalette.menuImage(row.tag.color)
-            dot.setAccessibilityElement(false)
+            dot.makeDecorative()
             let line = NSStackView(views: [dot, box])
             line.orientation = .horizontal
             line.spacing = 4

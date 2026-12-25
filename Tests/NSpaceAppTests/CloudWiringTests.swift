@@ -261,6 +261,10 @@ private final class FakeCloud: CloudSystem, @unchecked Sendable {
                 window.displayIfNeeded()
                 return badges(in: view.view).contains { $0.shownSymbol == CloudLook.symbol(.inCloud) }
             })
+            if kind == .icons {
+                #expect(badges(in: view.view).contains { $0.superview?.accessibilityLabel() == "f000.txt, \(CloudLook.text(CloudFacts(copy: .none)))" },
+                        "an icon is one element, which has to say it")
+            }
             #expect(cloud.reads(of: last) == 0, "a row that is not visible is not read")
             #expect(cloud.changes.isEmpty, "looking downloads nothing")
         }

@@ -644,7 +644,9 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
         }
         tableView.style = .plain
         tableView.headerView = nil
-        tableView.rowHeight = 22
+        tableView.rowHeight = FileListViewController.rowHeight(for: Formatters.listFontSize)
+        NotificationCenter.default.addObserver(self, selector: #selector(fontChanged), name: .nspaceColumnsChanged, object: nil)
+        tableView.setAccessibilityLabel(L10n.f("pane.files", ConnectionDirectory.title(of: location)))
         tableView.usesAutomaticRowHeights = false
         tableView.allowsMultipleSelection = true
         tableView.columnAutoresizingStyle = .noColumnAutoresizing
@@ -698,6 +700,15 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
             // with all content clipped by a zero-width clip layer (exposed after the vertical collapse fix; proved by a layer chain dump: NSClipView 0x393)
             separator.widthAnchor.constraint(equalToConstant: 1),
         ])
+    }
+
+    @objc private func fontChanged() {
+        tableView.rowHeight = FileListViewController.rowHeight(for: Formatters.listFontSize)
+        let selected = tableView.selectedRowIndexes
+        isProgrammaticSelection = true
+        tableView.reloadData()
+        tableView.selectRowIndexes(selected, byExtendingSelection: false)
+        isProgrammaticSelection = false
     }
 
     @available(*, unavailable)
@@ -929,6 +940,7 @@ final class PreviewColumnView: NSView {
     init() {
         super.init(frame: .zero)
         bigIcon.imageScaling = .scaleProportionallyUpOrDown
+        bigIcon.makeDecorative()
 
         nameLabel.font = .systemFont(ofSize: 13, weight: .medium)
         nameLabel.alignment = .center

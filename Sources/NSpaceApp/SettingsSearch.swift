@@ -81,6 +81,9 @@ enum SettingsSearch {
         tabs.selectTabViewItem(at: hit.tabIndex)
         hit.view.scrollToVisible(hit.view.bounds.insetBy(dx: -8, dy: -8))
         flash(hit.view)
+        // The keyboard goes along: to the control itself, or to the one that the text names
+        let stops = KeyboardStops.isStop(hit.view) ? [hit.view] : hit.view.superview.map(KeyboardStops.inside) ?? []
+        if let stop = stops.first { stop.window?.makeFirstResponder(stop) }
     }
 
     /// Flash an accent-colored ring around the control (gone by itself after 1.2s, leaves no residual layer)
@@ -94,11 +97,12 @@ enum SettingsSearch {
         ring.borderColor = Theme.accent.cgColor
         ring.opacity = 0
         layer.addSublayer(ring)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.25) { ring.removeFromSuperlayer() }
+        guard !DisplayNeeds.reducesMotion else { return ring.opacity = 1 }
         let anim = CAKeyframeAnimation(keyPath: "opacity")
         anim.values = [0, 1, 1, 0]
         anim.keyTimes = [0, 0.15, 0.75, 1]
         anim.duration = 1.2
         ring.add(anim, forKey: "flash")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.25) { ring.removeFromSuperlayer() }
     }
 }

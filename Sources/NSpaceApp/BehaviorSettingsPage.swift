@@ -109,6 +109,8 @@ final class BehaviorSettingsPage: NSObject, SettingsPage {
             orderPopup.lastItem?.tag = i
         }
         orderPopup.selectItem(withTag: Preferences.defaultSortAscending ? 0 : 1)
+        keyPopup.setAccessibilityLabel(label.stringValue)
+        orderPopup.setAccessibilityLabel(L10n.t("settings.behavior.sortOrder"))
         orderPopup.target = self
         orderPopup.action = #selector(sortOrderChanged(_:))
 
@@ -133,6 +135,9 @@ final class BehaviorSettingsPage: NSObject, SettingsPage {
         let radios = NSStackView()
         radios.orientation = .horizontal
         radios.spacing = 8
+        radios.setAccessibilityElement(true)
+        radios.setAccessibilityRole(.radioGroup)
+        radios.setAccessibilityLabel(label.stringValue)
         for (i, key) in optionKeys.enumerated() {
             let b = NSButton(radioButtonWithTitle: L10n.t(key), target: self, action: action)
             b.tag = i
@@ -156,6 +161,7 @@ final class BehaviorSettingsPage: NSObject, SettingsPage {
             popup.lastItem?.tag = i
         }
         popup.selectItem(withTag: selectedTag)
+        popup.setAccessibilityLabel(label.stringValue)
         popup.target = self
         popup.action = action
         let row = NSStackView(views: [label, popup])
@@ -181,7 +187,7 @@ final class BehaviorSettingsPage: NSObject, SettingsPage {
     private func note(_ key: String) -> NSTextField {
         let n = NSTextField(wrappingLabelWithString: L10n.t(key))
         n.font = .systemFont(ofSize: 11)
-        n.textColor = .tertiaryLabelColor
+        n.textColor = .secondaryLabelColor
         return n
     }
 

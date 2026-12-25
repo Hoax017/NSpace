@@ -93,7 +93,7 @@ final class HiddenItemsSettingsPage: NSObject, SettingsPage, NSTextFieldDelegate
         rebuildRows()
         let add = NSButton(title: L10n.t("settings.hidden.add"), target: self, action: #selector(addRule(_:)))
         errorLabel.font = .systemFont(ofSize: 11)
-        errorLabel.textColor = .systemRed
+        errorLabel.textColor = Theme.troubleInk
         errorLabel.isHidden = true
 
         let stack = NSStackView(views: [note, rows, add, errorLabel])

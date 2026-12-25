@@ -23,7 +23,7 @@ final class SettingsWindowController: NSWindowController {
     required init?(coder: NSCoder) { fatalError("UI is built in code; no xib") }
 
     private let searchField = NSSearchField()
-    private let resultsTable = NSTableView()
+    private let resultsTable = SearchResultTableView()
     private let resultsScroll = NSScrollView()
     private var resultsHeight: NSLayoutConstraint!
     private weak var tabsRef: NSTabView?
@@ -66,6 +66,11 @@ final class SettingsWindowController: NSWindowController {
         // Settings search at the top: the index is read live from the **assembled view tree**, so it always equals the UI itself
         tabsRef = tabs
         searchField.placeholderString = L10n.t("settings.search.placeholder")
+        searchField.setAccessibilityLabel(L10n.t("settings.search.placeholder"))
+        searchField.delegate = self
+        resultsTable.setAccessibilityLabel(L10n.t("search.results"))
+        resultsTable.onReturn = { [weak self] in self?.resultClicked(nil) }
+        resultsTable.onEscape = { [weak self] in self.map { _ = $0.window?.makeFirstResponder($0.searchField) } }
         searchField.translatesAutoresizingMaskIntoConstraints = false
         searchField.target = self
         searchField.action = #selector(searchChanged(_:))
@@ -121,8 +126,10 @@ final class SettingsWindowController: NSWindowController {
 
     /// internal: driven directly by self-tests, without synthesizing keyboard events
     func applySearch(_ query: String) {
+        let before = hits.count
         hits = SettingsSearch.matches(query, in: searchIndex)
         resultsTable.reloadData()
+        if hits.count != before, !query.isEmpty { Announcer.say(L10n.f("search.count", hits.count), from: searchField) }
         let show = !hits.isEmpty
         resultsScroll.isHidden = !show
         // Height follows the row count, up to 6 rows; 0 = collapsed (a hidden view still occupies its Auto Layout slot)
@@ -174,6 +181,7 @@ final class SettingsWindowController: NSWindowController {
         popup.selectItem(withTag: selectedTag)
         popup.target = self
         popup.action = action
+        popup.setAccessibilityLabel(label.stringValue)
         let row = NSStackView(views: [label, popup])
         row.orientation = .horizontal
         row.spacing = 8
@@ -209,7 +217,7 @@ final class SettingsWindowController: NSWindowController {
 
         let note = NSTextField(wrappingLabelWithString: L10n.t("settings.applyNote"))
         note.font = .systemFont(ofSize: 11)
-        note.textColor = .tertiaryLabelColor
+        note.textColor = .secondaryLabelColor
 
         // I-14: default bookmark seeds can be deleted and restored; the restore button refills missing seeds (dedupes by path, leaves user bookmarks alone)
         let restoreSeeds = NSButton(title: L10n.t("settings.restoreSeeds"), target: self,
@@ -220,19 +228,20 @@ final class SettingsWindowController: NSWindowController {
         clearHistory.bezelStyle = .push
         let clearHistoryNote = NSTextField(wrappingLabelWithString: L10n.t("settings.clearHistory.note"))
         clearHistoryNote.font = .systemFont(ofSize: 11)
-        clearHistoryNote.textColor = .tertiaryLabelColor
+        clearHistoryNote.textColor = .secondaryLabelColor
 
         // M24: global show/hide hotkey (Carbon, no Accessibility permission needed; replaces the Raycast bridge)
         let hotkeyLabel = NSTextField(labelWithString: L10n.t("settings.globalHotkey"))
         hotkeyLabel.font = .systemFont(ofSize: 12)
         hotkeyLabel.widthAnchor.constraint(equalToConstant: 152).isActive = true
         let hotkeyRecorder = GlobalHotkeyRecorderButton()
+        hotkeyRecorder.setAccessibilityLabel(hotkeyLabel.stringValue)
         let hotkeyRow = NSStackView(views: [hotkeyLabel, hotkeyRecorder])
         hotkeyRow.orientation = .horizontal
         hotkeyRow.spacing = 8
         let hotkeyNote = NSTextField(wrappingLabelWithString: L10n.t("settings.globalHotkey.note"))
         hotkeyNote.font = .systemFont(ofSize: 11)
-        hotkeyNote.textColor = .tertiaryLabelColor
+        hotkeyNote.textColor = .secondaryLabelColor
 
         let stack = NSStackView(views: [layoutRow, viewRow, termRow,
                                         NSBox.separatorLine(), hidden, folders,
@@ -318,7 +327,7 @@ final class SettingsWindowController: NSWindowController {
 
         let hint = NSTextField(wrappingLabelWithString: L10n.t("settings.shortcutHint"))
         hint.font = .systemFont(ofSize: 11)
-        hint.textColor = .tertiaryLabelColor
+        hint.textColor = .secondaryLabelColor
         stack.addArrangedSubview(hint)
 
         for entry in KeyBindings.registry {
@@ -326,7 +335,9 @@ final class SettingsWindowController: NSWindowController {
             label.font = .systemFont(ofSize: 12)
             label.widthAnchor.constraint(equalToConstant: 180).isActive = true
             let recorder = ShortcutRecorderButton(bindingID: entry.id)
+            recorder.setAccessibilityLabel(label.stringValue)
             let reset = NSButton()
+            reset.setAccessibilityLabel("\(L10n.t("settings.resetKey")), \(label.stringValue)")
             reset.image = NSImage(systemSymbolName: "arrow.uturn.backward",
                                   accessibilityDescription: L10n.t("settings.resetKey"))
             reset.isBordered = false
@@ -387,7 +398,7 @@ final class SettingsWindowController: NSWindowController {
         refreshRevealState()
         let revealNote = NSTextField(wrappingLabelWithString: L10n.t("settings.reveal.note"))
         revealNote.font = .systemFont(ofSize: 11)
-        revealNote.textColor = .tertiaryLabelColor
+        revealNote.textColor = .secondaryLabelColor
 
         // I-25 UI cleanup: with the default handler locked by the OS, the button could only ever fail (a fake button, violating FG-1), so it was replaced with an honest status statement
         let folderHeader = NSTextField(labelWithString: L10n.t("settings.folderDefault.title"))
@@ -397,7 +408,7 @@ final class SettingsWindowController: NSWindowController {
 
         let limitation = NSTextField(wrappingLabelWithString: L10n.t("settings.limitationNote"))
         limitation.font = .systemFont(ofSize: 11)
-        limitation.textColor = .tertiaryLabelColor
+        limitation.textColor = .secondaryLabelColor
 
         // Full Disk Access buttons and notes all live on the Permissions page (I-09 dedupe); this page keeps only Finder replacement content
         let stack = NSStackView(views: [revealHeader, revealCheck, revealStatus, revealRestore, revealNote,
@@ -426,7 +437,7 @@ final class SettingsWindowController: NSWindowController {
         if FinderIntegration.isDefaultFolderHandler {
             // Should a future system version unlock this, the status turns green as is
             statusLabel.stringValue = L10n.t("settings.isDefault")
-            statusLabel.textColor = .systemGreen
+            statusLabel.textColor = Theme.successInk
         } else {
             statusLabel.stringValue = L10n.t("settings.folderDefault.locked")
             statusLabel.textColor = .secondaryLabelColor
@@ -440,7 +451,7 @@ final class SettingsWindowController: NSWindowController {
         case .nspace:
             revealCheck.state = .on
             revealStatus.stringValue = L10n.t("settings.reveal.on")
-            revealStatus.textColor = .systemGreen
+            revealStatus.textColor = Theme.successInk
         case .finder:
             revealCheck.state = .off
             revealStatus.stringValue = L10n.t("settings.reveal.off")
@@ -449,7 +460,7 @@ final class SettingsWindowController: NSWindowController {
             revealCheck.state = .off
             revealStatus.stringValue = String(format: L10n.t(resolvable ? "settings.reveal.other"
                                                                         : "settings.reveal.stale"), id)
-            revealStatus.textColor = resolvable ? .secondaryLabelColor : .systemRed
+            revealStatus.textColor = resolvable ? .secondaryLabelColor : Theme.troubleInk
         }
     }
 
@@ -504,11 +515,13 @@ final class ShortcutRecorderButton: NSButton {
 
     func refreshTitle() {
         title = KeyBindings.display(bindingID)
+        setAccessibilityValue(title)      // Its name is the command
     }
 
     @objc private func beginRecording() {
         guard monitor == nil else { return }
         title = L10n.t("settings.pressKey")
+        Announcer.say(title, from: self, urgent: true)
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             defer { self.endRecording() }
@@ -560,11 +573,13 @@ final class GlobalHotkeyRecorderButton: NSButton {
 
     func refreshTitle() {
         title = GlobalHotkey.current?.display ?? L10n.t("settings.globalHotkey.unset")
+        setAccessibilityValue(title)
     }
 
     @objc private func beginRecording() {
         guard monitor == nil else { return }
         title = L10n.t("settings.pressKey")
+        Announcer.say(title, from: self, urgent: true)
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             defer { self.endRecording() }
@@ -604,6 +619,23 @@ final class GlobalHotkeyRecorderButton: NSButton {
     }
 }
 
+
+extension SettingsWindowController: NSSearchFieldDelegate {
+    /// Down goes to the hits, Return opens the first one
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard !hits.isEmpty else { return false }
+        switch selector {
+        case #selector(NSResponder.moveDown(_:)):
+            resultsTable.selectRowIndexes([0], byExtendingSelection: false)
+            window?.makeFirstResponder(resultsTable)
+        case #selector(NSResponder.insertNewline(_:)):
+            jumpToResult(0)
+        default:
+            return false
+        }
+        return true
+    }
+}
 
 // MARK: - Settings search results table (data source/delegate)
 

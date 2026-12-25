@@ -21,7 +21,7 @@ final class CommentSheet: NSObject {
     private let text = NSTextView()
     private static var open: CommentSheet?
 
-    private init(start: CommentEditStart, title: String, onSave: @escaping (String) -> Void) {
+    init(start: CommentEditStart, title: String, onSave: @escaping (String) -> Void) {
         self.onSave = onSave
         sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 200),
                          styleMask: [.titled], backing: .buffered, defer: false)

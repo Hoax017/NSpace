@@ -30,6 +30,9 @@ enum KeyBindings {
         // Recent tab switcher: hold the modifiers and press Tab, like the system's app switcher. Same monitor as above.
         Entry(id: "recentTabs", titleKey: "menu.recentTabs", defaultKey: "\t", defaultMods: [.option]),
         Entry(id: "recentTabsBack", titleKey: "menu.recentTabsBack", defaultKey: "\t", defaultMods: [.option, .shift]),
+        // From the files to the sidebar, the toolbar, the path, the side panel and back (R4)
+        Entry(id: "nextArea", titleKey: "menu.nextArea", defaultKey: "\u{F703}", defaultMods: [.command, .option]),
+        Entry(id: "previousArea", titleKey: "menu.previousArea", defaultKey: "\u{F702}", defaultMods: [.command, .option]),
         Entry(id: "bringToActiveSpace", titleKey: "menu.bringToActiveSpace", defaultKey: "", defaultMods: []),
         Entry(id: "newFolder", titleKey: "menu.newFolder", defaultKey: "n", defaultMods: [.command, .shift]),
         Entry(id: "newFile", titleKey: "menu.newFile", defaultKey: "n", defaultMods: [.command, .option]),

@@ -42,6 +42,10 @@ final class CloudBadgeView: NSStackView {
     private var url: URL?
     private var center: CloudCenter?
     private(set) var shownSymbol: String?
+    /// What VoiceOver reads. nil for an item in no cloud folder.
+    private(set) var stateText: String?
+    /// For a parent that is one element and reads the state in its own name
+    var onChange: (() -> Void)?
 
     init() {
         super.init(frame: .zero)
@@ -49,10 +53,11 @@ final class CloudBadgeView: NSStackView {
         spacing = 2
         icon.contentTintColor = .secondaryLabelColor
         icon.symbolConfiguration = .init(pointSize: 11, weight: .regular)
-        icon.setAccessibilityElement(false)
+        icon.makeDecorative()
         percent.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
         percent.textColor = .secondaryLabelColor
         percent.setAccessibilityElement(false)
+        percent.cell?.setAccessibilityElement(false)
         setContentHuggingPriority(.required, for: .horizontal)
         setContentCompressionResistancePriority(.required, for: .horizontal)
         setAccessibilityRole(.staticText)
@@ -94,6 +99,7 @@ final class CloudBadgeView: NSStackView {
 
     func show(_ facts: CloudFacts?, _ progress: CloudProgress?) {
         let text = facts.map { CloudLook.text($0, progress) }
+        defer { if text != stateText { stateText = text; onChange?() } }
         toolTip = text
         setAccessibilityLabel(text)
         setAccessibilityElement(text != nil)

@@ -120,7 +120,7 @@ final class SelectByPatternSheetController: NSObject, NSTextFieldDelegate {
 
     private func refresh() {
         summary.stringValue = model.summary
-        summary.textColor = model.problem == nil ? .secondaryLabelColor : .systemRed
+        summary.textColor = model.problem == nil ? .secondaryLabelColor : Theme.troubleInk
         selectButton.isEnabled = model.problem == nil
     }
 

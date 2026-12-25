@@ -56,7 +56,7 @@ final class BatchRenameSheetController: NSObject, NSTableViewDataSource, NSTable
         stepStack.alignment = .leading
         stepStack.spacing = 4
 
-        let (scroll, table) = ToolUI.table(columns: [
+        let (scroll, table) = ToolUI.table(L10n.t("rename.preview"), columns: [
             ("old", L10n.t("rename.column.old"), 280),
             ("new", L10n.t("rename.column.new"), 280),
             ("status", L10n.t("rename.column.status"), 140),
@@ -182,7 +182,7 @@ final class BatchRenameSheetController: NSObject, NSTableViewDataSource, NSTable
     private func modelChanged() {
         table.reloadData()
         summary.stringValue = model.summary
-        summary.textColor = model.stepError != nil || (model.plan?.blockedCount ?? 0) > 0 ? .systemRed : .secondaryLabelColor
+        summary.textColor = model.stepError != nil || (model.plan?.blockedCount ?? 0) > 0 ? Theme.troubleInk : .secondaryLabelColor
         renameButton.isEnabled = model.canApply && work == nil
     }
 
@@ -260,7 +260,7 @@ final class BatchRenameSheetController: NSObject, NSTableViewDataSource, NSTable
             return ToolUI.cell(in: tableView, text: planned.newName, color: planned.status == .unchanged ? .secondaryLabelColor : .labelColor)
         default:
             var color = NSColor.secondaryLabelColor
-            if case .blocked = planned.status { color = .systemRed }
+            if case .blocked = planned.status { color = Theme.troubleInk }
             return ToolUI.cell(in: tableView, text: BatchRenameModel.text(for: planned.status), color: color)
         }
     }

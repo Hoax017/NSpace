@@ -58,7 +58,7 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
         cautionLabel.textColor = .labelColor
         cautionLabel.preferredMaxLayoutWidth = 440
         problemLabel.font = .systemFont(ofSize: 11)
-        problemLabel.textColor = .systemRed
+        problemLabel.textColor = Theme.troubleInk
         problemLabel.isHidden = true
         problemLabel.preferredMaxLayoutWidth = 440
         let note = NSTextField(wrappingLabelWithString: L10n.t("connections.secretsNote"))

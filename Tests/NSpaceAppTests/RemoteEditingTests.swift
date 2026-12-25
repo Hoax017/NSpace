@@ -474,6 +474,17 @@ private func text(_ edit: RemoteEdit) -> String? { try? String(contentsOf: edit.
 
     // MARK: The panel
 
+    @Test func everythingInThePanelHasAName() async throws {
+        try await with { bench in
+            let editing = bench.launch(settle: .seconds(3600))
+            let panel = RemoteEditsPanelController(editing)
+            editing.onAttention = nil
+            _ = try await bench.open("a.txt", "one", in: editing)
+            let problems = AccessibilityAudit.problems(in: panel.window)
+            #expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")
+        }
+    }
+
     @Test func thePanelTellsTheStateAndOffersTheWayOn() async throws {
         try await with { bench in
             let editing = bench.launch(settle: .seconds(3600))

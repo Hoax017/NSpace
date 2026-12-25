@@ -104,7 +104,7 @@ final class QuickRenameSheetController: NSObject, NSTextViewDelegate {
     private func refresh() {
         model.update(text: text.string)
         summary.stringValue = model.summary
-        summary.textColor = model.problem == nil ? .secondaryLabelColor : .systemRed
+        summary.textColor = model.problem == nil ? .secondaryLabelColor : Theme.troubleInk
         renameButton.isEnabled = model.canApply && work == nil
     }
 

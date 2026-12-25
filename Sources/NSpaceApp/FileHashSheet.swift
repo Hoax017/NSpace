@@ -140,7 +140,7 @@ final class FileHashSheetController: NSObject, NSTableViewDataSource, NSTableVie
             return check
         }
         let options = ToolUI.buttonRow(leading: ToolUI.title(L10n.f("hash.title", files.count)), boxes + [runButton])
-        let (scroll, table) = ToolUI.table(columns: [("name", L10n.t("hash.column.file"), 200)] + HashAlgorithm.allCases.map {
+        let (scroll, table) = ToolUI.table(L10n.f("hash.title", files.count), columns: [("name", L10n.t("hash.column.file"), 200)] + HashAlgorithm.allCases.map {
             ($0.rawValue, $0.rawValue.uppercased(), 150)
         }, source: self, height: 240)
         self.table = table
@@ -205,10 +205,10 @@ final class FileHashSheetController: NSObject, NSTableViewDataSource, NSTableVie
             return ToolUI.cell(in: tableView, text: file.lastPathComponent)
         }
         var color = NSColor.labelColor
-        if case .failed = model.rows[file] { color = .systemRed }
+        if case .failed = model.rows[file] { color = Theme.troubleInk }
         let text = model.text(for: file, algorithm: algorithm)
         if model.matches(file) == true, FileHasher.match(model.expected, in: FileDigest(byteCount: 0, values: [algorithm: text])) != nil {
-            color = .systemGreen
+            color = Theme.successInk
         }
         return ToolUI.cell(in: tableView, text: text, color: color)
     }

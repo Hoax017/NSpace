@@ -25,6 +25,21 @@ enum Theme {
         return color
     }
 
+    /// Text about a problem, a success or a caution. The system's own red, green and orange are made for shapes: on a light window
+    /// small text in them has a contrast of 3.6, 2.2 and 2.3, where 4.5 is needed. Dark mode needs no change.
+    static let troubleInk = ink(.systemRed, darker: 0.24)
+    static let successInk = ink(.systemGreen, darker: 0.44)
+    static let cautionInk = ink(.systemOrange, darker: 0.42)
+
+    private static func ink(_ color: NSColor, darker fraction: CGFloat) -> NSColor {
+        NSColor(name: nil) { appearance in
+            guard appearance.bestMatch(from: [.aqua, .darkAqua]) != .darkAqua else { return color }
+            var mixed = color
+            appearance.performAsCurrentDrawingAppearance { mixed = color.blended(withFraction: fraction, of: .black) ?? color }
+            return mixed
+        }
+    }
+
     /// Applies light/dark mode to NSApp (at launch + on settings changes): nil = system / aqua = light / darkAqua = dark
     static func applyAppearance() {
         switch Preferences.appearanceMode {

@@ -142,6 +142,7 @@ private final class ConflictSheetController: NSObject {
     private func start() {
         guard let conflict = machine.currentConflict else { finish(machine.result); return }
         configure(for: conflict)
+        panel.initialFirstResponder = keepBothButton
         hostWindow.beginSheet(panel) { _ in }   // Decisions go through button actions to finish(endSheet); this callback carries no result
     }
 
@@ -158,6 +159,7 @@ private final class ConflictSheetController: NSObject {
 
     private func configure(for conflict: FileConflict) {
         titleLabel.stringValue = L10n.f("conflict.title", conflict.existing.displayName ?? "/")
+        titleLabel.toolTip = titleLabel.stringValue
         messageLabel.stringValue = L10n.t("conflict.message")
         configureRow(icon: srcIcon, label: srcLabel, title: L10n.t("conflict.source"), entry: conflict.sourceEntry)
         configureRow(icon: dstIcon, label: dstLabel, title: L10n.t("conflict.existing"), entry: conflict.existingEntry)
@@ -193,7 +195,11 @@ private final class ConflictSheetController: NSObject {
 
     private func apply(_ d: ConflictDecision) {
         if applyFolderCheck.state == .on { machine.decideCurrentFolder(d) } else { machine.decideCurrent(d) }
-        if let next = machine.currentConflict { configure(for: next) } else { finish(machine.result) }
+        if let next = machine.currentConflict {
+            configure(for: next)
+            // The panel stays and only its text changes
+            Announcer.say(titleLabel.stringValue, from: panel, urgent: true)
+        } else { finish(machine.result) }
     }
 
     private func finish(_ decisions: [FileLocation: ConflictDecision]?) {
@@ -210,6 +216,8 @@ private final class ConflictSheetController: NSObject {
 
         titleLabel.font = .boldSystemFont(ofSize: 13)
         titleLabel.lineBreakMode = .byTruncatingMiddle
+        [srcIcon, dstIcon].forEach { $0.makeDecorative() }
+        panel.setAccessibilityLabel(L10n.t("conflict.message"))
         messageLabel.font = .systemFont(ofSize: 11)
         messageLabel.textColor = .secondaryLabelColor
         messageLabel.lineBreakMode = .byWordWrapping

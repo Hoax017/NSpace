@@ -169,7 +169,8 @@ import Testing
 
     /// The server is gone before the command said how it ended
     @Test func aLostConnectionIsNoResult() async throws {
-        try await Bench.run("/bin/sh -c \"$line\" & sleep 0.5; exit 255") { bench in
+        // It ends at the first line of the command, however long NSpace takes to send it
+        try await Bench.run("/bin/sh -c \"$line\" & wait; read -r first; exit 255") { bench in
             // The input of a background job is /dev/null, so this shell never gets the command. NSpace cannot know that.
             let result = try await bench.result("echo ran")
             #expect(result.outcome == .connectionLost && result.output.isEmpty)

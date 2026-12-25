@@ -34,7 +34,7 @@ final class FolderIconSheet: NSObject, NSTextFieldDelegate {
     private let apply = NSButton()
     private static var open: FolderIconSheet?
 
-    private init(title: String, onApply: @escaping (FolderIconSpec) -> Void) {
+    init(title: String, onApply: @escaping (FolderIconSpec) -> Void) {
         self.onApply = onApply
         sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 240),
                          styleMask: [.titled], backing: .buffered, defer: false)

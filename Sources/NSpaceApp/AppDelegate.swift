@@ -89,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         ExternalOpenHistory.purgeStoredPath(from: .standard)
         NSApp.mainMenu = MainMenu.build()
+        DisplayNeeds.follow()
         Theme.applyAppearance()   // Appearance: apply light/dark mode at launch (system/light/dark)
         // M28: usage-based ranking; the search panel shares the same frecencyStore (app-wide accounting lives in each window coordinator)
         SearchPanelController.shared.frecencyStore = frecencyStore

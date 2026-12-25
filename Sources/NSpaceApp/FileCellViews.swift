@@ -215,6 +215,7 @@ final class InlineRenameField: NSTextField, NSTextFieldDelegate {
         lineBreakMode = .byTruncatingTail
         focusRingType = .default
         delegate = self
+        setAccessibilityLabel(L10n.t("rename.field"))
     }
 
     @available(*, unavailable)
@@ -292,6 +293,7 @@ final class NameCellView: NSTableCellView {
         ])
         textField = label
         imageView = iconView
+        iconView.makeDecorative()
     }
 
     @available(*, unavailable)
@@ -303,6 +305,7 @@ final class NameCellView: NSTableCellView {
         label.font = .systemFont(ofSize: Formatters.listFontSize)  // Re-read the font size on each configure (takes effect at once on column rebuild)
         baseInk = dimmed ? .secondaryLabelColor : .labelColor
         tint = nil
+        label.setAccessibilityHelp(dimmed ? L10n.t("file.dimmed") : nil)      // Hidden and cut show in grey only
         applyInk()
     }
 

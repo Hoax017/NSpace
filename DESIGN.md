@@ -108,7 +108,7 @@ The palette is **system semantic colors + a single dynamic accent**: there is no
 ### Neutral (three inks + surfaces + hairline)
 - **First-level ink** (`{colors.ink-primary}` = `labelColor`): body text, active tab text, active/existing items.
 - **Second-level ink** (`{colors.ink-secondary}` = `secondaryLabelColor`): default icon button tint, secondary info, inactive tabs, status bar text.
-- **Third-level ink** (`{colors.ink-muted}` = `tertiaryLabelColor`): empty-state icons and copy, missing-target items, sidebar capacity subtitle.
+- **Third-level ink** (`{colors.ink-muted}` = `tertiaryLabelColor`): missing-target and disabled items, decorative icons. Its contrast is about 2:1, so never for text that must be read.
 - **Hairline** (`{colors.hairline}` = `separatorColor`): all separation (between the two deck rows, between panes, top of the status bar, vertical lines between clusters, float bar border).
 - **Surfaces**: window background `windowBackgroundColor` (status bar/tab backing), control background `controlBackgroundColor` (address bar backing); the sidebar and deck are not solid colors but **system materials** (see Elevation & Depth).
 - **Selected row** (`{colors.surface-selected}` = `selectedContentBackgroundColor`): selected state in list/icon/column views, using the system default highlight (no custom accent-28%; this differs from the mockup's `--surface-sel` approximation, and the code uses the system state).
@@ -130,12 +130,12 @@ The palette is **system semantic colors + a single dynamic accent**: there is no
 - **Title** (regular, 13px): sidebar item titles, deck icon SF Symbol `pointSize` (13 / `.regular`).
 - **Body** (regular, 12px, configurable 11–14): file list/icon/column cells. Externalized through `Preferences.listFontSize` (`Formatters.listFontSize`); at font size ≥13 list rows are 24pt, otherwise 22pt (`FileListViewController.rowHeight(for:)`).
 - **Label** (regular, 11px): deck/status bar/workspace tab text, stash empty-state copy, sidebar group headers (`.semibold` here), error banners. The most common size in the interface.
-- **Caption** (regular, 10px): capacity subtitle on sidebar leaf rows (`tertiaryLabelColor`).
+- **Caption** (regular, 10px): capacity subtitle on sidebar leaf rows (`secondaryLabelColor`).
 - **Numeric** (medium/regular, monospaced-digit): all frequently changing digits: stash count pill (12px medium), status bar count/selection pill/available capacity (11px), list size/date columns (`Formatters.listFontSize`). All go through `.monospacedDigitSystemFont`, so digits don't jitter horizontally on refresh.
 
 ### Named Rules
 
-**The Three-Ink Rule.** Text color is chosen only among three inks: `labelColor` (present/active) → `secondaryLabelColor` (secondary/quiet) → `tertiaryLabelColor` (placeholder/missing/units). Hierarchy comes from ink and font size, not colored text. The size column is one application of this rule: value in `labelColor` + unit in `secondaryLabelColor` (`TextCellView.configureSize`), with the unit receding in gray.
+**The Three-Ink Rule.** Text color is chosen only among three inks: `labelColor` (present/active) → `secondaryLabelColor` (secondary/quiet) → `tertiaryLabelColor` (missing/disabled). Text about a problem, success or caution uses `Theme.troubleInk`, `successInk` or `cautionInk`: the system red, green and orange are too light for small text on a light window. Hierarchy comes from ink and font size, not colored text. The size column is one application of this rule: value in `labelColor` + unit in `secondaryLabelColor` (`TextCellView.configureSize`), with the unit receding in gray.
 
 **The File-Colour Exception.** File colours are the user's own marks, so a coloured name is the one exception to the Three-Ink Rule. They use system colours only and show nothing unless the user sets them. A selected row keeps the system's ink.
 
@@ -250,7 +250,7 @@ Constrained by official SF Symbols and semantic colors, each component's shape, 
 - **At rest**: within the 148pt area only the stack + count pill are visible, centered as a group (`|center offset| ≤ 2pt`, I-07 regression). The stack has 3 offset layers.
 - **After 150ms of hover**: the action bar `floatBar` floats up from the bottom (`.menu` material + hairline border + shadow, five 20×20 buttons at spacing 4: copy/move/AirDrop/clear/more). **The float bar is an overlay (positioned by `frame`, not in the main Auto Layout chain, no layout change; FG-4 spatial stability)**; it hides on mouse exit.
 - **Drag hover**: hides the float bar and shows the accent hairline inner ring as a drop highlight (in-place feedback).
-- **Empty state**: `tray.and.arrow.down` (`tertiaryLabelColor`) + "Drop files here to stash" in 11pt muted copy.
+- **Empty state**: `tray.and.arrow.down` (`tertiaryLabelColor`) + "Drop files here to stash" in 11pt `secondaryLabelColor`.
 
 ### Pane address bar (`PaneViewController` / `AddressBarBacking`, `pane-address-active`)
 - 24pt tall, switching between breadcrumbs ⟷ path editor. The backing uses `updateLayer` (appearance-aware, re-resolved automatically on light/dark and theme broadcasts).
@@ -266,7 +266,7 @@ Constrained by official SF Symbols and semantic colors, each component's shape, 
 
 ### Sidebar (`SidebarViewController` / `SidebarLeafCell`)
 - source-list outline, row size `.small`; group headers 11pt `.semibold` `secondaryLabelColor`.
-- Leaf rows: 16×16 icon (accent tint, Finder-blue style) + 13pt title + optional 10pt `tertiaryLabelColor` capacity subtitle + eject button (`eject.fill`, SF10, shown only for ejectable volumes). Missing targets are grayed to `tertiaryLabelColor`.
+- Leaf rows: 16×16 icon (accent tint, Finder-blue style) + 13pt title + optional 10pt `secondaryLabelColor` capacity subtitle + eject button (`eject.fill`, SF10, shown only for ejectable volumes). Missing targets are grayed to `tertiaryLabelColor`.
 - Errors use an in-place banner (dismisses after 3s), never a modal.
 
 ## Error text
@@ -293,6 +293,10 @@ Notes for contributors adding UI. **Any new UI must pass both `grid-lint` and th
 - **Do** make actions hover-reveal with 150ms in-place feedback, and position overlays by `frame` without changing the main chain layout (FG-4 spatial stability).
 - **Do** listen for `.nspaceThemeChanged` and override `viewDidChangeEffectiveAppearance` to re-resolve when caching accent `cgColor`.
 - **Do** wire every new button to a real action + `validate` (FG-1 no fake buttons); put new configurable items in `Preferences` (externalized); route shortcuts through the `KeyBindings` registry.
+
+- **Do** give every control a name and every custom view a role, name and value; add each new window to `AccessibilityWindowTests`. A view that acts on a click also takes the keyboard (`KeyboardStop`) or has a menu command.
+- **Do** say state with a word, shape or line next to colour, ask `DisplayNeeds` before drawing a faint tint or moving something, and speak changes through `Announcer`.
+- **Do** build questions that destroy something with `NSAlert.addDestructiveChoice`: Return is Cancel.
 
 ### Don't:
 - **Don't** hardcode brand hex or flashy web color schemes; apart from rendering `Theme.accentPalette` dots, the presentation layer may not contain `NSColor(hex:)`/`srgbRed:` literals.

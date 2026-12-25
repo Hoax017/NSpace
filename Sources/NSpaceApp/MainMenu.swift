@@ -229,6 +229,10 @@ enum MainMenu {
         KeyBindings.apply("bringToActiveSpace", to: windowMenu.addItem(withTitle: L10n.t("menu.bringToActiveSpace"),
                                                                        action: #selector(AppDelegate.bringWindowsToActiveSpace(_:)),
                                                                        keyEquivalent: ""))
+        KeyBindings.apply("nextArea", to: windowMenu.addItem(withTitle: L10n.t("menu.nextArea"),
+                                                             action: #selector(MainWindowController.focusNextArea(_:)), keyEquivalent: ""))
+        KeyBindings.apply("previousArea", to: windowMenu.addItem(withTitle: L10n.t("menu.previousArea"),
+                                                                 action: #selector(MainWindowController.focusPreviousArea(_:)), keyEquivalent: ""))
         windowMenu.addItem(withTitle: L10n.t("menu.recentTabs"),
                            action: #selector(MainWindowController.showRecentTabs(_:)), keyEquivalent: "")
         windowMenu.addItem(.separator())

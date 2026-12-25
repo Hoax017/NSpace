@@ -10,6 +10,8 @@ struct QuickRow: Equatable {
     var trailing = ""
     /// A chosen sidebar colour, which the row keeps here
     var tint: NSColor?
+
+    var spoken: String { [title, subtitle, trailing].filter { !$0.isEmpty }.joined(separator: ", ") }
 }
 
 /// The list inside the quick panels: a highlighted row driven from outside, since the keyboard stays with the search
@@ -29,6 +31,7 @@ final class QuickListView: NSView {
         let column = NSTableColumn(identifier: .init("main"))
         table.addTableColumn(column)
         table.headerView = nil
+        table.setAccessibilityLabel(L10n.t("quick.list"))
         table.style = .plain
         table.backgroundColor = .clear
         table.rowHeight = Self.rowHeight
@@ -111,6 +114,7 @@ private final class QuickRowCell: NSTableCellView {
     init() {
         super.init(frame: .zero)
         identifier = Self.reuseID
+        icon.makeDecorative()
         icon.contentTintColor = .secondaryLabelColor
         title.font = .systemFont(ofSize: 13)
         title.lineBreakMode = .byTruncatingTail
@@ -118,7 +122,7 @@ private final class QuickRowCell: NSTableCellView {
         subtitle.textColor = .secondaryLabelColor
         subtitle.lineBreakMode = .byTruncatingMiddle
         trailing.font = .systemFont(ofSize: 11)
-        trailing.textColor = .tertiaryLabelColor
+        trailing.textColor = .secondaryLabelColor
         trailing.setContentCompressionResistancePriority(.required, for: .horizontal)
         let texts = NSStackView(views: [title, subtitle])
         texts.orientation = .vertical
@@ -153,7 +157,7 @@ private final class QuickRowCell: NSTableCellView {
         subtitle.stringValue = row.subtitle
         subtitle.isHidden = row.subtitle.isEmpty
         trailing.stringValue = row.trailing
-        setAccessibilityLabel([row.title, row.subtitle, row.trailing].filter { !$0.isEmpty }.joined(separator: ", "))
+        setAccessibilityLabel(row.spoken)
     }
 }
 
