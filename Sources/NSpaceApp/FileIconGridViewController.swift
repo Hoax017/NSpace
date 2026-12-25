@@ -138,6 +138,15 @@ final class FileIconItem: NSCollectionViewItem {
         view = root
         imageView = icon
         textField = label
+        // One element an item, with its tags in the name, and not a picture, a text and dots
+        icon.makeDecorative()
+        root.setAccessibilityElement(true)
+        root.setAccessibilityRole(.image)
+        root.setAccessibilityChildren([])
+    }
+
+    private func nameElement() {
+        view.setAccessibilityLabel([label.stringValue, tagDots.accessibilityLabel()].compactMap { $0 }.joined(separator: ", "))
     }
 
     override var isSelected: Bool { didSet { updateSelection() } }
@@ -149,6 +158,9 @@ final class FileIconItem: NSCollectionViewItem {
         backdrop.layer?.backgroundColor = active
             ? NSColor.selectedContentBackgroundColor.withAlphaComponent(0.30).cgColor
             : NSColor.clear.cgColor
+        backdrop.layer?.borderColor = NSColor.selectedContentBackgroundColor.cgColor
+        backdrop.layer?.borderWidth = active && DisplayNeeds.needsOutlines ? 2 : 0
+        view.setAccessibilitySelected(isSelected)
     }
 
     func apply(_ layout: IconLayout) {
@@ -166,11 +178,14 @@ final class FileIconItem: NSCollectionViewItem {
         label.stringValue = name
         baseInk = dimmed ? .secondaryLabelColor : .labelColor
         tint = nil
+        view.setAccessibilityHelp(dimmed ? L10n.t("file.dimmed") : nil)
+        nameElement()
         applyInk()
     }
 
     func decorate(_ decoration: FileDecoration) {
         tagDots.show(decoration.tags)
+        nameElement()
         tint = decoration.tint
         if let image = decoration.icon { icon.image = image }
         applyInk()
@@ -465,6 +480,7 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget, Loca
         collectionView.reloadData()
         select(kept.map(\.location), scroll: false)   // An empty set goes through too → deselectAll clears explicitly (deleted items don't "drift" onto new ones)
         if model.items.isEmpty, let text = model.emptyText { showEmptyState(text) }
+        if !model.items.isEmpty { Announcer.sayEmpty(nil, in: model.location, from: collectionView) }
         revealPendingIfPossible()
         refreshVisibleDecorations()
         onContentChange?()
@@ -473,6 +489,7 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget, Loca
     private func showEmptyState(_ message: String) {
         emptyLabel.stringValue = message
         emptyLabel.isHidden = false
+        Announcer.sayEmpty(message, in: model.location, from: collectionView)
     }
 
     /// Tags arrived or changed: visible items update in place, and items scrolled in later read them when built
@@ -672,6 +689,7 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget, Loca
         }
         // Programmatic changes reach no delegate
         selectionDidChange()
+        KeyboardCursorView.announce(fileItem(at: path)?.name, isSelected: collectionView.selectionIndexPaths.contains(path), from: collectionView)
         showCursor(at: paths[step.next])
     }
 
@@ -679,7 +697,9 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget, Loca
     func moveKeyboardCursor(by offset: Int) {
         let paths = orderedPaths
         guard let cursor = keyboardCursor.flatMap(paths.firstIndex) else { return }
-        showCursor(at: paths[KeyboardSelection.move(cursor: cursor, by: offset, count: paths.count, isItem: { _ in true })])
+        let path = paths[KeyboardSelection.move(cursor: cursor, by: offset, count: paths.count, isItem: { _ in true })]
+        showCursor(at: path)
+        KeyboardCursorView.announce(fileItem(at: path)?.name, isSelected: collectionView.selectionIndexPaths.contains(path), from: collectionView)
     }
 
     private func showCursor(at path: IndexPath) {
