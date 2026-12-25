@@ -42,7 +42,7 @@ final class KindGroupsSettingsPage: NSObject, SettingsPage {
         actions.orientation = .horizontal
         actions.spacing = 8
         errorLabel.font = .systemFont(ofSize: 11)
-        errorLabel.textColor = .systemRed
+        errorLabel.textColor = Theme.troubleInk
         errorLabel.isHidden = true
 
         let stack = NSStackView(views: [note, rows, actions, errorLabel])
@@ -99,6 +99,7 @@ final class KindGroupsSettingsPage: NSObject, SettingsPage {
                               target: self, action: action)
         button.isBordered = false
         button.toolTip = title
+        button.setAccessibilityLabel("\(title), \(groups[tag].name)")
         button.tag = tag
         return button
     }
