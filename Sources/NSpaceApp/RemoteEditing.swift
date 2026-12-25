@@ -353,6 +353,8 @@ final class RemoteEditing {
                 problems[id] = Self.message(error)
                 needsUser = true
             }
+            // The list follows on its own, a moment later. Until then a finished transfer would be shown with its old state.
+            await readList()
             transfers[id] = nil
             progress[id] = nil
             if !isClosing, let edit = try? await edits.noteChange(id) { consider(edit) }     // Saved again meanwhile
