@@ -1,5 +1,6 @@
 import Foundation
 import NSpaceContracts
+import NSpaceSSH
 import NSpaceTestSupport
 import Testing
 @testable import SFTP

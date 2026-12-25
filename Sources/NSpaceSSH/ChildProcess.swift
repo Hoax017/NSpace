@@ -1,12 +1,12 @@
 import Foundation
 
-// Private concern: the child process and the two sockets to it. Used on one serial queue only.
+// The child process and the two sockets to it. Used on one serial queue only.
 //
 // Process cannot start a new session, hence posix_spawn. A session of its own keeps ssh off the terminal NSpace may have been
 // started from, and makes a process group: helpers of ssh, such as a ProxyCommand, end with it.
 
-struct LaunchFailure: Error {
-    let reason: String
+package struct LaunchFailure: Error {
+    package let reason: String
 }
 
 private func socketPair() throws -> (ours: Int32, theirs: Int32) {
@@ -21,7 +21,7 @@ private func socketPair() throws -> (ours: Int32, theirs: Int32) {
 }
 
 /// Our end of a socket. Never blocks: what the other side does not take yet waits here.
-final class Duplex {
+package final class Duplex {
     private let descriptor: Int32
     private let queue: DispatchQueue
     private let reading: any DispatchSourceRead
@@ -32,25 +32,33 @@ final class Duplex {
     private let sources = DispatchGroup()
     private let received: (Data) -> Void
     private let ended: () -> Void
+    /// How often it reads before others on the queue get their turn
+    private let burst: Int
 
-    init(_ descriptor: Int32, on queue: DispatchQueue, received: @escaping (Data) -> Void, ended: @escaping () -> Void) {
+    /// `burst` keeps a side that never stops talking from holding the queue: what is left comes with the next event
+    package init(_ descriptor: Int32, on queue: DispatchQueue, burst: Int = .max, received: @escaping (Data) -> Void, ended: @escaping () -> Void) {
         self.descriptor = descriptor
         self.queue = queue
+        self.burst = burst
         self.received = received
         self.ended = ended
         reading = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: queue)
         sources.enter()
         reading.setCancelHandler { [sources] in sources.leave() }
-        reading.setEventHandler { [weak self] in self?.readAll() }
+        reading.setEventHandler { [weak self] in self?.read(times: burst) }
         reading.activate()
     }
 
     /// Takes everything that is there. Also called when the process has ended, for its last words.
-    func readAll() {
+    package func readAll() { read(times: .max) }
+
+    private func read(times: Int) {
         var buffer = [UInt8](repeating: 0, count: 1 << 16)
-        while !isClosed {
+        var left = times
+        while !isClosed, left > 0 {
             let count = recv(descriptor, &buffer, buffer.count, 0)
             if count > 0 {
+                left -= 1
                 received(Data(buffer.prefix(count)))
             } else if count < 0, errno == EINTR {
                 continue
@@ -65,7 +73,7 @@ final class Duplex {
         }
     }
 
-    func write(_ data: Data) {
+    package func write(_ data: Data) {
         guard !isClosed, !data.isEmpty else { return }
         outbound.append(data)
         if writing == nil { flush() }
@@ -97,7 +105,7 @@ final class Duplex {
         writing = nil
     }
 
-    func close() {
+    package func close() {
         guard !isClosed else { return }
         isClosed = true
         outbound = []
@@ -109,18 +117,20 @@ final class Duplex {
     }
 }
 
-final class ChildProcess: @unchecked Sendable {
-    let pid: pid_t
+package final class ChildProcess: @unchecked Sendable {
+    package let pid: pid_t
     /// Our ends: the protocol, and the child's standard error
-    let channel: Int32
-    let errors: Int32
+    package let channel: Int32
+    package let errors: Int32
+    /// Known once it exited by itself, and nil when a signal ended it
+    package private(set) var exitCode: Int32?
     private let queue: DispatchQueue
     private var source: (any DispatchSourceProcess)?
     private var exited: (() -> Void)?
     private var isReaped = false
 
     /// `exited` runs on the queue, once, after the process is gone
-    init(_ path: String, _ arguments: [String], environment: [String: String], on queue: DispatchQueue,
+    package init(_ path: String, _ arguments: [String], environment: [String: String], on queue: DispatchQueue,
          exited: @escaping () -> Void) throws {
         let channel = try socketPair()
         defer { Darwin.close(channel.theirs) }
@@ -184,6 +194,7 @@ final class ChildProcess: @unchecked Sendable {
         killpg(pid, SIGKILL)    // What it started and left behind
         var status: Int32 = 0
         while waitpid(pid, &status, 0) < 0, errno == EINTR {}
+        if status & 0x7F == 0 { exitCode = status >> 8 & 0xFF }
         isReaped = true
         source?.cancel()
         source = nil
@@ -192,7 +203,7 @@ final class ChildProcess: @unchecked Sendable {
     }
 
     /// Ends the process whatever it is doing. The caller has closed the sockets, so an idle one leaves on its own first.
-    func stop(after grace: Duration) {
+    package func stop(after grace: Duration) {
         guard !isReaped else { return }
         queue.asyncAfter(deadline: .now() + grace.seconds) { self.signal(SIGTERM) }
         queue.asyncAfter(deadline: .now() + grace.seconds + 2) { self.signal(SIGKILL) }

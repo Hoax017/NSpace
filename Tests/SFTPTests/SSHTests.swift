@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import NSpaceContracts
+@testable import NSpaceSSH
 import NSpaceTestSupport
 import Testing
 @testable import SFTP

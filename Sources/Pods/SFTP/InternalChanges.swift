@@ -1,5 +1,6 @@
 import Foundation
 import NSpaceContracts
+import NSpaceSSH
 
 // Private concern: folders, links, dates, moves, copies and deletes. The server's "failure" says nothing about the reason, so
 // after one the items are looked at.

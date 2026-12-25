@@ -1,5 +1,6 @@
 import Foundation
 import NSpaceContracts
+import NSpaceSSH
 
 // Private concern: files on their way to a final name. The content goes to a temporary name in the same folder, and the
 // last step is one rename. A name without that prefix is therefore always a whole file.

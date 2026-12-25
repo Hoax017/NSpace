@@ -1,5 +1,6 @@
 import Foundation
 import NSpaceContracts
+import NSpaceSSH
 
 // Private concern: waiting. Every wait on the server goes through here, so that it ends when the task is cancelled, even
 // when the server says nothing, and so that an answer nobody waits for any more can still be cleaned up after.
@@ -91,10 +92,6 @@ final class Promise<Value: Sendable>: @unchecked Sendable {
 private struct UncheckedBox<Value>: @unchecked Sendable {
     let value: Value
     init(_ value: Value) { self.value = value }
-}
-
-extension Duration {
-    var seconds: Double { self / .seconds(1) }
 }
 
 /// Lets so many callers in at once, in the order they came
