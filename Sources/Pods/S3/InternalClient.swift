@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import NSpaceContracts
+import NSpaceWeb
 
 // Private concern: one request at a time, signed for the right region, and its answer turned into an entry or an error.
 
@@ -125,7 +126,7 @@ final class Client: Sendable {
     private func takeLane() -> Wire {
         state.withLock {
             if let lane = $0.idleLanes.popLast() { return lane }
-            let lane = Wire(endpoint: endpoint, trust: trust)
+            let lane = Wire(endpoint.server, trust: trust)
             $0.lanes[ObjectIdentifier(lane)] = lane
             return lane
         }
@@ -148,7 +149,7 @@ final class Client: Sendable {
     private var wire: Wire {
         state.withLock {
             if let wire = $0.wire { return wire }
-            let wire = Wire(endpoint: endpoint, trust: trust)
+            let wire = Wire(endpoint.server, trust: trust)
             $0.wire = wire
             return wire
         }
@@ -255,8 +256,8 @@ final class Client: Sendable {
         let wire = rule == .stream ? takeLane() : self.wire
         var isStreaming = false
         defer { if rule == .stream, !isStreaming { giveBack(wire) } }
-        let exchange = wire.send(request, keeping: rule == .stream ? .stream : .collect(XMLLimits().bytes))
         do {
+            let exchange = try await wire.send(request, keeping: rule == .stream ? .stream : .collect(XMLLimits().bytes))
             let head = try await exchange.answerHead(within: limit)
             var answer = Answer(status: head.statusCode, head: head)
             switch rule {
@@ -403,12 +404,4 @@ final class Client: Sendable {
         return FileSystemError(code, at: location, effect: effect, retryAfter: retryAfter, detail: detail)
     }
 
-}
-
-/// A value behind a lock
-final class Locked<Value: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: Value
-    init(_ value: Value) { self.value = value }
-    func withLock<T>(_ body: (inout Value) throws -> T) rethrows -> T { try lock.withLock { try body(&value) } }
 }

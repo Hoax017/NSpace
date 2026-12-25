@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import NSpaceContracts
+import NSpaceWeb
 
 // Private concern: requests that change something. Each is sent once. What is under the target name is looked at just before, and
 // the server is asked to check it again in the same step where it can.

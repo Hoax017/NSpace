@@ -70,3 +70,22 @@ public final class S3: FileSystemProvider {
 
     public func disconnect() async { await client.disconnect() }
 }
+
+/// Everything that is waited for has an end, even when the server says nothing
+public struct S3Patience: Sendable {
+    /// Nothing at all from the server, while an answer or more bytes are due
+    public var silence: Duration
+    /// The server's own work: putting the parts of a large file together, or copying one
+    public var work: Duration
+    /// Clearing up after an upload that ended early
+    public var cleaning: Duration
+    /// Before a part of an upload is sent again. Doubled each time.
+    public var retryDelay: Duration
+
+    public init(silence: Duration = .seconds(60), work: Duration = .seconds(900), cleaning: Duration = .seconds(10), retryDelay: Duration = .seconds(1)) {
+        self.silence = silence
+        self.work = work
+        self.cleaning = cleaning
+        self.retryDelay = retryDelay
+    }
+}

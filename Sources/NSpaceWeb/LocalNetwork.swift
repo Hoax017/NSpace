@@ -8,10 +8,10 @@ import Foundation
 /// name, or a second look-up could give another answer. A public name with a private address does not count: on a strange network
 /// that is how a server in between would get a password without a question.
 public enum LocalNetwork {
-    /// The names only this Mac or its network gives out: "localhost", and those of Bonjour
+    /// The names only this Mac or its network gives out: "localhost" and what is below it (RFC 6761), and those of Bonjour
     public static func isLocalName(_ host: String) -> Bool {
         let name = bare(host)
-        return name == "localhost" || name.hasSuffix(".local") && name.count > ".local".count
+        return name == "localhost" || name.hasSuffix(".localhost") || name.hasSuffix(".local") && name.count > ".local".count
     }
 
     /// Whether the text is itself a local address, written in the usual way. Shorthands such as "10.1" or "0x0a000001" are not:

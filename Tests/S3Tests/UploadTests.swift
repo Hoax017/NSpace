@@ -2,6 +2,7 @@ import Foundation
 import NSpaceContracts
 import NSpaceTestSupport
 import Testing
+import NSpaceWeb
 @testable import S3
 
 /// Uploads, conditions, copies and deletions, against `TinyS3` with bent answers

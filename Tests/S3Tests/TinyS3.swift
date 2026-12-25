@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import NSpaceContracts
 import NSpaceTestSupport
+import NSpaceWeb
 @testable import S3
 
 // A small S3 server in memory, on the loopback address. It is NOT a real S3: it does what Amazon's documentation says, as far as
@@ -133,6 +134,7 @@ final class TinyS3: Sendable {
     }
 
     func stop() { server.stop() }
+    var connectionCount: Int { server.connectionCount }
     func keys(_ bucket: String = "bucket") -> [String] { state.withLock { ($0.buckets[bucket] ?? [:]).keys.sorted() } }
     func data(_ key: String, _ bucket: String = "bucket") -> Data? { state.withLock { $0.buckets[bucket]?[key]?.data } }
     var uploads: Int { state.withLock { $0.uploads.count } }

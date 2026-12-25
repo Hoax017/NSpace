@@ -1,5 +1,6 @@
 import Foundation
 import NSpaceContracts
+import NSpaceWeb
 
 // Private concern: from a location to the address of a request. Requests are only ever built here, from the connection's own
 // endpoint. What a server sends can change the region, which is a plain word, and nothing else about where a request goes.
@@ -74,11 +75,14 @@ struct Endpoint: Sendable {
         prefersPath || bucket.wholeMatch(of: /[a-z0-9](?:[a-z0-9-]{1,61})[a-z0-9]/) == nil
     }
 
-    /// Whether a certificate of this host can be accepted for this connection
+    /// For the checks before each request. The user is asked about the server of the connection, not about each bucket of it.
+    var server: WebServer { WebServer(connection: connection, name: host, port: port, isSecure: isSecure) { [self] in isOwn(host: $0) } }
+
+    /// Whether this host belongs to the connection, for requests, certificates and consent
     func isOwn(host name: String) -> Bool {
         if isAmazon { return name.wholeMatch(of: /(?:[a-z0-9-]+\.)?s3\.[a-z0-9-]+\.amazonaws\.com(?:\.cn)?/) != nil }
-        let own = host.trimmingCharacters(in: ["[", "]"])
-        return name.trimmingCharacters(in: ["[", "]"]) == own || name.hasSuffix(".\(own)")
+        let own = WebServer.plain(host), name = WebServer.plain(name)
+        return name == own || name.hasSuffix(".\(own)")
     }
 }
 
