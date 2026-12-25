@@ -110,6 +110,16 @@ enum UISelfTest {
                 return finish()
             }
 
+            // scripts/perf.sh
+            if let root = env["NSPACE_PERF_ROOT"], !root.isEmpty {
+                await PerformanceRun(window: wc, root: URL(fileURLWithPath: root), setFile: { file, exists in
+                    guard assertSandboxed(file) else { return false }
+                    if exists { return FileManager.default.createFile(atPath: file.path, contents: nil) }
+                    return (try? FileManager.default.removeItem(at: file)) != nil
+                }, record: record).run()
+                return finish()
+            }
+
             capture(window, "00-baseline")
             let baseline = window.frame
             // Root-cause lock for window size persistence (user report: "size reverts to default after an update"): disable macOS native window restoration,
