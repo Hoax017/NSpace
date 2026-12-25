@@ -224,7 +224,7 @@ final class CheckedSession: NSObject, URLSessionDataDelegate, @unchecked Sendabl
 }
 
 /// Used on one queue after the other, never on two at once
-private struct Certificate: @unchecked Sendable {
+struct Certificate: @unchecked Sendable {
     let trust: SecTrust
     var isTrustedByTheSystem: Bool { SecTrustEvaluateWithError(trust, nil) }
     var leaf: SecCertificate? { (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first }
