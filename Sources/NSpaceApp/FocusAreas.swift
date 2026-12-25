@@ -24,8 +24,16 @@ enum KeyboardStops {
             let frame = view.convert(view.bounds, to: nil)
             return (view, frame.midY, rightToLeft ? -frame.maxX : frame.minX)
         }
-        // Controls of one row are not always centred to the point
-        return placed.sorted { abs($0.row - $1.row) > 8 ? $0.row > $1.row : $0.x < $1.x }.map(\.view)
+        // Controls of one row are not always centred to the point, so a row takes in what is close to its highest one
+        var rows: [(top: CGFloat, stops: [(view: NSView, row: CGFloat, x: CGFloat)])] = []
+        for stop in placed.sorted(by: { $0.row > $1.row }) {
+            if let last = rows.last, last.top - stop.row <= 8 {
+                rows[rows.count - 1].stops.append(stop)
+            } else {
+                rows.append((stop.row, [stop]))
+            }
+        }
+        return rows.flatMap { $0.stops.sorted { $0.x < $1.x }.map(\.view) }
     }
 
     private static func collect(_ view: NSView, into found: inout [NSView]) {
