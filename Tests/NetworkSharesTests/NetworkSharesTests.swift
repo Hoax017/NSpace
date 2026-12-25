@@ -314,7 +314,18 @@ private let noPassword: NetworkShares.Password = { _ in
 @Suite(.serialized) struct SystemSharesTests {
     @Test func aVolumeIsKeptWhileAFileIsOpenAndGoesWhenForced() async throws {
         let volume = try ScratchVolume(), system = SystemShares()
-        let point = try #require(Mount.all().map(\.path).first { $0.hasSuffix(volume.url.path) })
+        let mount = try #require(Mount.all().first { $0.path.hasSuffix(volume.url.path) }), point = mount.path
+        // Unmounting leaves the disk image attached, and `ScratchVolume` finds it by its mount point only
+        defer {
+            if !Mount.all().contains(where: { $0.path == point }) {
+                let detach = Process()
+                detach.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+                detach.arguments = ["detach", "-quiet", "-force", mount.source]
+                #expect(throws: Never.self) { try detach.run() }
+                detach.waitUntilExit()
+                #expect(detach.terminationStatus == 0)
+            }
+        }
         let file = volume.url.appendingPathComponent("a.txt")
         try Data("a".utf8).write(to: file)
         let handle = try FileHandle(forReadingFrom: file)
