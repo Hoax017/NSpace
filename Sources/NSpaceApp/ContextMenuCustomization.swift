@@ -43,6 +43,7 @@ enum ContextMenuCatalog {
         [e("addBookmark")],
         [e("tags"), e("editComment"), e("fileColor"), e("editFolderIcon"), e("removeFolderIcon"), e("hideItems")],
         [e("rename"), e("duplicate"), e("putBack"), e("moveToTrash")],
+        [e("cloudDownload"), e("cloudRemoveDownload"), e("cloudStopDownload")],
         [e("batchTools")],
         [e("compress", "settings.contextMenu.compress"), e("compressWithPassword"), e("extract"), e("extractTo"),
          e("browseArchive")],

@@ -79,6 +79,7 @@ final class FileIconItem: NSCollectionViewItem {
     private let icon = NSImageView()
     private let label = NSTextField(wrappingLabelWithString: "")
     private let tagDots = TagDotsView()
+    private let cloudBadge = CloudBadgeView()
     private var baseInk = NSColor.labelColor
     private var tint: NSColor?
     private var labelBelow: [NSLayoutConstraint] = []
@@ -107,7 +108,11 @@ final class FileIconItem: NSCollectionViewItem {
         root.addSubview(label)
         tagDots.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(tagDots)
+        cloudBadge.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(cloudBadge)
         NSLayoutConstraint.activate([
+            cloudBadge.topAnchor.constraint(equalTo: root.topAnchor, constant: 4),
+            cloudBadge.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 4),
             tagDots.topAnchor.constraint(equalTo: root.topAnchor, constant: 4),
             tagDots.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -4),
             backdrop.topAnchor.constraint(equalTo: root.topAnchor, constant: 2),
@@ -143,10 +148,11 @@ final class FileIconItem: NSCollectionViewItem {
         root.setAccessibilityElement(true)
         root.setAccessibilityRole(.image)
         root.setAccessibilityChildren([])
+        cloudBadge.onChange = { [weak self] in self?.nameElement() }
     }
 
     private func nameElement() {
-        view.setAccessibilityLabel([label.stringValue, tagDots.accessibilityLabel()].compactMap { $0 }.joined(separator: ", "))
+        view.setAccessibilityLabel([label.stringValue, tagDots.accessibilityLabel(), cloudBadge.stateText].compactMap { $0 }.joined(separator: ", "))
     }
 
     override var isSelected: Bool { didSet { updateSelection() } }
@@ -185,6 +191,7 @@ final class FileIconItem: NSCollectionViewItem {
 
     func decorate(_ decoration: FileDecoration) {
         tagDots.show(decoration.tags)
+        cloudBadge.follow(decoration.file)
         nameElement()
         tint = decoration.tint
         if let image = decoration.icon { icon.image = image }
@@ -206,6 +213,7 @@ final class FileIconItem: NSCollectionViewItem {
         icon.alphaValue = 1.0
         label.stringValue = ""
         tagDots.show([])
+        cloudBadge.follow(nil)
         tint = nil
     }
 }

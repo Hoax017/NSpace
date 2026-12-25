@@ -1,6 +1,7 @@
 import AppKit
 import FileInspector
 import FileMetadata
+import FolderSize
 import NSpaceContracts
 import UniformTypeIdentifiers
 
@@ -66,7 +67,7 @@ enum InspectorRows {
 
     /// How far a folder's recursive size has got
     enum FolderBytes: Equatable {
-        case notWanted, calculating, known(Int64), unreadable
+        case notWanted, calculating, known(Int64), unreadable, onlyInCloud
     }
 
     private static func sizeText(_ facts: InspectorFacts, _ folder: FolderBytes) -> String? {
@@ -76,6 +77,7 @@ enum InspectorRows {
         case .calculating: return L10n.t("inspector.calculating")
         case .known(let bytes): return Formatters.size.string(fromByteCount: bytes)
         case .unreadable: return L10n.t("inspector.unreadable")
+        case .onlyInCloud: return L10n.t("cloud.state.inCloud")
         }
     }
 
@@ -188,7 +190,7 @@ final class InspectorSectionView: NSView {
                 } catch is CancellationError {
                     return
                 } catch {
-                    bytes = .unreadable
+                    bytes = (error as? FolderSizeError)?.isOnlyInCloud == true ? .onlyInCloud : .unreadable
                 }
                 guard !Task.isCancelled else { return }
                 self.present(InspectorRows.rows(for: facts, tags: tags, comment: comment, folderBytes: bytes))

@@ -215,7 +215,7 @@ private enum Kind: CaseIterable { case list, icons, columns }
         let tools = RemoteGate.reasons.filter {
             MainWindowController.instancesRespond(to: $0.key) && !FileListViewController.instancesRespond(to: $0.key)
         }
-        #expect(tools.count == 14)
+        #expect(tools.count == 17)
         for (action, reason) in tools {
             let item = entry(action)
             #expect(!RemoteGate.disables(item, for: pane.toolRefusal(of: action)), "\(action) on this Mac")

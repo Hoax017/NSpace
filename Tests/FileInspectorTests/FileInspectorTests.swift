@@ -20,6 +20,20 @@ import UniformTypeIdentifiers
         #expect(CGImageDestinationFinalize(destination))
     }
 
+    @Test func anItemOnlyInTheCloudIsDescribedWithoutItsContents() async throws {
+        let dir = try FaultFixture.tempDir("nspace-inspector")
+        defer { FaultFixture.remove(dir) }
+        let picture = dir.appendingPathComponent("p.png")
+        try writePNG(to: picture, width: 4, height: 2)
+        #expect(try await inspector.inspect(picture).image?.pixelWidth == 4)
+        let away = FileInspector(isOnlyInCloud: { _ in true })
+        let facts = try await away.inspect(picture)
+        #expect(facts.image == nil)
+        #expect(facts.typeID == UTType.png.identifier)
+        #expect(facts.logicalSize ?? 0 > 0)
+        #expect(try await away.inspect(dir).childCount == nil, "listing it would download the list")
+    }
+
     @Test func aFileGivesItsBasics() async throws {
         let dir = try FaultFixture.tempDir("nspace-inspector")
         defer { FaultFixture.remove(dir) }

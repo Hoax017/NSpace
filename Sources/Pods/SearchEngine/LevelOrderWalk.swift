@@ -1,4 +1,5 @@
 import Foundation
+import NSpaceCloudOnly
 
 /// Level-order (BFS) directory walk node: emitted depth is monotonically non-decreasing, so shallow entries are always seen first.
 ///
@@ -17,9 +18,11 @@ enum LevelOrderWalk {
     /// (the old DFS version did `continue` in the skip branch first, so searching "Library"/"node_modules" could never find that directory itself).
     /// - Parameters:
     ///   - skipDirectoryNames: directories with these names are not descended into (still matched)
+    ///   - isOnlyInCloud: folders not descended into, since listing one downloads it (still matched)
     ///   - shouldContinue: returning false stops immediately (cooperative cancellation)
     static func walk(root: URL,
                      skipDirectoryNames: Set<String>,
+                     isOnlyInCloud: (URL) -> Bool = CloudOnly.holds,
                      shouldContinue: () -> Bool,
                      visit: (_ url: URL, _ depth: Int, _ isDirectory: Bool) -> Void) {
         let fm = FileManager.default
@@ -45,7 +48,7 @@ enum LevelOrderWalk {
                         guard shouldContinue() else { return }
                         let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
                         visit(url, depth, isDir)
-                        if isDir, !skipDirectoryNames.contains(url.lastPathComponent) {
+                        if isDir, !skipDirectoryNames.contains(url.lastPathComponent), !isOnlyInCloud(url) {
                             next.append(url)
                         }
                     }

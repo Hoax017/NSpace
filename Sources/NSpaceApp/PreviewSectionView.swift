@@ -1,4 +1,6 @@
 import AppKit
+import NetworkShares
+import NSpaceCloudOnly
 import NSpaceContracts
 import QuickLookUI
 import SidePanel
@@ -57,6 +59,8 @@ final class PreviewSectionView: NSView {
     private var subject: PreviewSubject?
     /// Off in tests: the first QLPreviewView blocks the main thread for seconds while Quick Look starts
     var drawsPreview = true
+    /// Quick Look would download the item, and a selection is no wish for that. A share is not asked: its server may be gone.
+    var isOnlyInCloud: (URL) -> Bool = { Mount.network(at: $0.path) == nil && CloudOnly.holds($0) }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -100,6 +104,11 @@ final class PreviewSectionView: NSView {
         case .nothing:
             setPreviewItem(nil)
             present(message: L10n.t("panel.preview.nothing"), name: "")
+        case .item(let url, let title) where isOnlyInCloud(url):
+            setPreviewItem(nil)
+            present(message: L10n.t("panel.preview.onlyInCloud"), name: title)
+            // Asked again next time, when it may be here
+            self.subject = nil
         case .item(let url, let title):
             setPreviewItem(url)
             present(message: nil, name: title)
@@ -139,6 +148,9 @@ final class PreviewSectionView: NSView {
         previewArea.addSubview(view)
         preview = view
     }
+
+    /// The next `show` looks at the item again
+    func forgetSubject() { subject = nil }
 
     /// The panel was hidden: lets go of the file, and stops any media
     func clear() {

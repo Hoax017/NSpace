@@ -1644,6 +1644,36 @@
 "command.stop" = "Stop";
 "command.title" = "Command on %@";
 "menu.runCommand" = "Run Command…";
+
+/* Cloud folders (C14) */
+"menu.cloudDownload" = "Download Now";
+"menu.cloudRemoveDownload" = "Remove Download";
+"menu.cloudStopDownload" = "Stop Download";
+"cloud.state.inCloud" = "Only in the cloud";
+"cloud.state.downloading" = "Downloading";
+"cloud.state.downloadingPercent" = "Downloading, %@";
+"cloud.state.uploading" = "Uploading";
+"cloud.state.uploadingPercent" = "Uploading, %@";
+"cloud.state.waiting" = "Waiting to upload";
+"cloud.state.downloaded" = "On this Mac and in the cloud";
+"cloud.state.folderHere" = "In the cloud. Items in this folder may not be on this Mac.";
+"cloud.state.failed" = "Cloud problem: %@";
+"cloud.reason.nothingSelected" = "Select an item in a cloud folder first.";
+"cloud.reason.notDownloading" = "Nothing selected is being downloaded.";
+"cloud.reason.cannotStop" = "macOS offers no way to stop this download.";
+"panel.preview.onlyInCloud" = "Only in the cloud. Use File > Download Now to see a preview.";
+"This is not in a cloud folder." = "This is not in a cloud folder.";
+"This is already on this Mac." = "This is already on this Mac.";
+"This is being downloaded." = "This is being downloaded.";
+"This is only in the cloud already." = "This is only in the cloud already.";
+"This is not uploaded yet, so the copy on this Mac is the only one." = "This is not uploaded yet, so the copy on this Mac is the only one.";
+"This has versions in conflict. Resolve them first." = "This has versions in conflict. Resolve them first.";
+"%@ in this folder is only on this Mac, so nothing was removed." = "%@ in this folder is only on this Mac, so nothing was removed.";
+"%@ in this folder has versions in conflict, so nothing was removed." = "%@ in this folder has versions in conflict, so nothing was removed.";
+"%@ in this folder is being downloaded, so nothing was removed." = "%@ in this folder is being downloaded, so nothing was removed.";
+"%@ in this folder is not uploaded yet, so nothing was removed." = "%@ in this folder is not uploaded yet, so nothing was removed.";
+"%@ is only in the cloud." = "%@ is only in the cloud.";
+"%@ is only in the cloud. Download it first, or compare by size and date." = "%@ is only in the cloud. Download it first, or compare by size and date.";
 "tab.bar" = "Tabs";
 "tools.progress" = "Progress";
 "rename.preview" = "Preview of the new names";

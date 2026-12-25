@@ -14,13 +14,17 @@ let pods: [String] = ["DirectoryReader", "Transfer", "PathComplete", "DirectoryW
     + ["FTP"]   // P2
     + ["NetworkShares"]   // P4
     + ["RemoteCommands"]   // P6
+    + ["CloudStatus"]   // C14
 
 /// Pods that reach a server themselves share one checked way out, which alone may make a URLSession or a socket
 let webPods: Set<String> = ["WebDAV", "S3", "FTP"]
 /// Pods that go through the system's ssh share how it is started, whom it trusts and what it may ask
 let sshPods: Set<String> = ["SFTP", "RemoteCommands"]
+/// Pods that read files nobody asked to download share how to tell, and how not to
+let cloudPods: Set<String> = ["CloudStatus", "IconThumb", "FolderSize", "FileInspector", "SearchEngine", "FolderSync"]
 func shared(_ pod: String) -> [Target.Dependency] {
     (webPods.contains(pod) ? ["NSpaceWeb"] : []) + (sshPods.contains(pod) ? ["NSpaceSSH"] : [])
+        + (cloudPods.contains(pod) ? ["NSpaceCloudOnly"] : [])
 }
 let podTargets: [Target] = pods.map {
     .target(name: $0, dependencies: ["NSpaceContracts"] + shared($0), path: "Sources/Pods/\($0)")
@@ -46,11 +50,12 @@ let package = Package(
         .target(name: "NSpaceContracts"),
         .target(name: "NSpaceWeb", dependencies: ["NSpaceContracts"]),
         .target(name: "NSpaceSSH", dependencies: ["NSpaceContracts"]),
+        .target(name: "NSpaceCloudOnly"),
         .testTarget(name: "NSpaceWebTests", dependencies: ["NSpaceWeb", "NSpaceContracts", "NSpaceTestSupport"]),
         .target(name: "NSpaceKernel", dependencies: ["NSpaceContracts"]),
         .executableTarget(
             name: "NSpaceApp",
-            dependencies: ["NSpaceKernel", "NSpaceContracts", "NSpaceWeb"] + podDeps
+            dependencies: ["NSpaceKernel", "NSpaceContracts", "NSpaceWeb", "NSpaceCloudOnly"] + podDeps
         ),
         .executableTarget(
             name: "NSpaceProbe",

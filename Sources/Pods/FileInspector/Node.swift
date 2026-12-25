@@ -1,21 +1,28 @@
 import AVFoundation
 import CoreGraphics
 import Foundation
+import NSpaceCloudOnly
 import NSpaceContracts
 import ImageIO
 import UniformTypeIdentifiers
 
 public struct FileInspector: FileInspecting {
-    public init() {}
+    private let isOnlyInCloud: @Sendable (URL) -> Bool
+
+    /// `isOnlyInCloud` is replaced in tests, which cannot make such a file
+    public init(isOnlyInCloud: @escaping @Sendable (URL) -> Bool = CloudOnly.holds) { self.isOnlyInCloud = isOnlyInCloud }
 
     public func inspect(_ url: URL) async throws -> InspectorFacts {
         let plain = URL(fileURLWithPath: url.path)
-        let base = try await Task.detached(priority: .userInitiated) { () throws -> BaseFacts in
+        let isOnlyInCloud = isOnlyInCloud
+        let (base, hasContents) = try await Task.detached(priority: .userInitiated) { () throws -> (BaseFacts, Bool) in
             try Task.checkCancellation()
-            return try BaseFacts(plain)
+            // Selecting an item must not download it: what needs its contents is left out
+            let hasContents = !isOnlyInCloud(plain)
+            return (try CloudOnly.withoutDownloading { try BaseFacts(plain, hasContents: hasContents) }, hasContents)
         }.value
         try Task.checkCancellation()
-        let media = base.isMedia ? await Self.mediaFacts(plain) : nil
+        let media = base.isMedia && hasContents ? await Self.mediaFacts(plain) : nil
         try Task.checkCancellation()
         return base.facts(url: plain, media: media)
     }
@@ -52,7 +59,7 @@ private struct BaseFacts: Sendable {
 
     var isMedia: Bool { type?.conforms(to: .audiovisualContent) == true && !isSymlink }
 
-    init(_ url: URL) throws {
+    init(_ url: URL, hasContents: Bool) throws {
         let fm = FileManager.default
         let attributes: [FileAttributeKey: Any]
         do {
@@ -83,9 +90,9 @@ private struct BaseFacts: Sendable {
         values = URLResourceValuesBox(read)
         type = read?.contentType
         let isFolder = read?.isDirectory == true && !isSymlink
-        childCount = isFolder && read?.isPackage != true ? (try? fm.contentsOfDirectory(atPath: url.path).count) : nil
-        image = !isSymlink && type?.conforms(to: .image) == true ? Self.imageFacts(url) : nil
-        pageCount = !isSymlink && type?.conforms(to: .pdf) == true
+        childCount = hasContents && isFolder && read?.isPackage != true ? (try? fm.contentsOfDirectory(atPath: url.path).count) : nil
+        image = hasContents && !isSymlink && type?.conforms(to: .image) == true ? Self.imageFacts(url) : nil
+        pageCount = hasContents && !isSymlink && type?.conforms(to: .pdf) == true
             ? CGPDFDocument(url as CFURL).map { $0.numberOfPages } : nil
     }
 

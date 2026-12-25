@@ -10,8 +10,11 @@ public struct FolderSizeError: ClassifiedError, LocalizedError {
     public let technicalDescription: String
     public var errorDescription: String? { localizedDescription }
     public let underlying: (any Error)?
+    /// The folder's list is only in the cloud, so there is nothing on this Mac to add up
+    public let isOnlyInCloud: Bool
 
-    init(_ cls: ErrorClass, _ message: LocalizedStringResource, underlying: (any Error)? = nil) {
+    init(_ cls: ErrorClass, _ message: LocalizedStringResource, underlying: (any Error)? = nil, isOnlyInCloud: Bool = false) {
+        self.isOnlyInCloud = isOnlyInCloud
         self.errorClass = cls
         var english = message
         english.locale = Locale(identifier: "en")
@@ -38,6 +41,7 @@ public enum FolderSizeMode: String, Sendable, CaseIterable {
 
 public protocol FolderSizing: Sendable {
     /// Recursively sums the allocated bytes of all regular files under url (prefers totalFileAllocatedSize, falls back to fileSize).
+    /// Downloads nothing: what is only in the cloud takes no room here and counts as 0, and a folder that is itself only there throws.
     /// Cache hits return directly; deep enumeration concurrency is bounded; cancellation is cooperative via Task.isCancelled and throws CancellationError.
     func size(of url: URL) async throws -> Int64
     /// Invalidates a path's cache (call after its contents change; the next size call recomputes).

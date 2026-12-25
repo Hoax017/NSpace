@@ -30,6 +30,12 @@ import IconThumb
         return url
     }
 
+    @Test func aFileOnlyInTheCloudIsNotRead() async throws {
+        let png = try makePNG(width: 64, height: 64)
+        defer { try? FileManager.default.removeItem(at: png) }
+        #expect(await IconThumb(isOnlyInCloud: { $0 == png }).thumbnail(for: png, size: 32) == nil)
+    }
+
     @Test func generatesThumbnailWithinRequestedPixelBounds() async throws {
         let png = try makePNG(width: 512, height: 512)
         defer { try? FileManager.default.removeItem(at: png) }

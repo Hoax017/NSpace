@@ -1,6 +1,7 @@
 import CryptoKit
 import Darwin
 import Foundation
+import NSpaceCloudOnly
 
 enum ItemType: Sendable, Hashable { case file, folder, link }
 
@@ -66,7 +67,15 @@ enum Disk {
         try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)
     }
 
-    static func sameContents(_ a: URL, _ b: URL) throws -> Bool {
+    /// Reads both, so a file that is only in the cloud is refused: a comparison must not download a folder in silence
+    static func sameContents(_ a: URL, _ b: URL, isOnlyInCloud: (URL) -> Bool) throws -> Bool {
+        for url in [a, b] where isOnlyInCloud(url) {
+            throw SyncError(.external, "\(url.lastPathComponent) is only in the cloud. Download it first, or compare by size and date.")
+        }
+        return try sameContents(a, b)
+    }
+
+    private static func sameContents(_ a: URL, _ b: URL) throws -> Bool {
         try digest(a) == digest(b)
     }
 

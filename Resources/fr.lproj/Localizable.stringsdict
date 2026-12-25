@@ -1431,5 +1431,80 @@
 			<string>%d opérations terminées</string>
 		</dict>
 	</dict>
+	<key>cloud.done.download</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>macOS télécharge %d élément</string>
+			<key>other</key>
+			<string>macOS télécharge %d éléments</string>
+		</dict>
+	</dict>
+	<key>cloud.done.remove</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Téléchargement de %d élément supprimé. Il reste dans le nuage.</string>
+			<key>other</key>
+			<string>Téléchargements de %d éléments supprimés. Ils restent dans le nuage.</string>
+		</dict>
+	</dict>
+	<key>cloud.done.stop</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Arrêt de %d téléchargement demandé au nuage</string>
+			<key>other</key>
+			<string>Arrêt de %d téléchargements demandé au nuage</string>
+		</dict>
+	</dict>
+	<key>cloud.problem.several</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@failed@ sur %2$#@total@. %3$@ : %4$@</string>
+		<key>failed</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Échec pour %d élément</string>
+			<key>other</key>
+			<string>Échec pour %d éléments</string>
+		</dict>
+		<key>total</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d</string>
+			<key>other</key>
+			<string>%d</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

@@ -60,9 +60,12 @@ struct FileDecoration {
     let tint: NSColor?
     /// A folder's icon, custom or not, so a removed custom icon gives way. nil for anything else, which keeps its own icon path.
     let icon: NSImage?
+    /// The file whose cloud state the badge shows. nil on a server.
+    let file: URL?
 
     init(_ item: FileItem, _ metadata: ItemMetadata?, largeIcon: Bool = false) {
         tags = metadata?.tags ?? []
+        file = item.location.localURL
         if !item.isDirectory || item.isPackage {
             icon = nil
         } else if metadata?.hasCustomIcon == true {

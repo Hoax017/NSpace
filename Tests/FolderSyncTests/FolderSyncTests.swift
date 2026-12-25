@@ -183,6 +183,18 @@ private final class Recorder: @unchecked Sendable {
         #expect(try f.plan().identicalCount == 1)
     }
 
+    @Test func comparingContentsDoesNotDownloadWhatIsOnlyInTheCloud() throws {
+        let f = try Fixture()
+        try f.write(f.left, "a.txt", "abcd", age: 500)
+        try f.write(f.right, "a.txt", "abcd", age: 10)
+        func plan(_ comparison: SyncComparison) throws -> SyncPlan {
+            try SyncPlanner.plan(left: f.left, right: f.right, options: SyncOptions(comparison: comparison), isOnlyInCloud: { $0.lastPathComponent == "a.txt" })
+        }
+        let error = #expect(throws: SyncError.self) { try plan(.contents) }
+        #expect(error?.technicalDescription.contains("only in the cloud") == true)
+        #expect(paths(try plan(.sizeAndDate), .replace) == ["a.txt"], "size and date need no contents")
+    }
+
     @Test func contentComparisonIgnoresDates() throws {
         let f = try Fixture()
         try f.write(f.left, "same.txt", "abcd", age: 500)

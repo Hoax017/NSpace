@@ -256,6 +256,7 @@ final class NameCellView: NSTableCellView {
     private let iconView = NSImageView()
     private let label = NSTextField(labelWithString: "")
     private let tagDots = TagDotsView()
+    private let cloudBadge = CloudBadgeView()
     private var editor: InlineRenameField?
     private var baseInk = NSColor.labelColor
     private var tint: NSColor?
@@ -275,6 +276,8 @@ final class NameCellView: NSTableCellView {
         addSubview(iconView)
         addSubview(label)
         addSubview(tagDots)
+        cloudBadge.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(cloudBadge)
         NSLayoutConstraint.activate([
             iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -283,8 +286,10 @@ final class NameCellView: NSTableCellView {
             label.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 8),
             label.trailingAnchor.constraint(equalTo: tagDots.leadingAnchor, constant: -4),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
-            tagDots.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            tagDots.trailingAnchor.constraint(equalTo: cloudBadge.leadingAnchor, constant: -2),
             tagDots.centerYAnchor.constraint(equalTo: centerYAnchor),
+            cloudBadge.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
+            cloudBadge.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
         textField = label
         imageView = iconView
@@ -307,6 +312,7 @@ final class NameCellView: NSTableCellView {
     /// Call after `configure`, and on its own when only the decoration changed (keeps a rename in progress)
     func decorate(_ decoration: FileDecoration) {
         tagDots.show(decoration.tags)
+        cloudBadge.follow(decoration.file)
         tint = decoration.tint
         if let icon = decoration.icon { iconView.image = icon }
         applyInk()
