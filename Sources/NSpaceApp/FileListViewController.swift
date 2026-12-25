@@ -271,9 +271,7 @@ final class FileListViewController: NSViewController, FileRevealTarget, Location
         }
         // Restore the exact-match set; even an empty set (say all selected items were deleted) is selected explicitly to clear, never leaving reloadData's row-number leftovers
         tableView.selectRowIndexes(rows, byExtendingSelection: false)
-        if model.items.isEmpty, !model.isLoading {
-            showEmptyState(L10n.t("empty.folder"))
-        }
+        if model.items.isEmpty, let text = model.emptyText { showEmptyState(text) }
         revealPendingIfPossible()
         refreshVisibleDecorations()
         onContentChange?()

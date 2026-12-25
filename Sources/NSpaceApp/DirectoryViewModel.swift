@@ -7,6 +7,7 @@ import FolderSize
 import IconThumb
 import FileMetadata
 import FileInspector
+import RemoteSession
 
 /// App-wide shared engine instances (constructed once, injected globally): FolderSize's concurrency limit (=2) and cache apply globally,
 /// and IconThumb's LRU thumbnail cache is reused across panes and tabs. Both are Sendable, so static storage is safe.
@@ -21,7 +22,7 @@ enum Engines {
 
 /// This Mac's files, and the servers of the saved connections. A tab whose connection is missing gets an error that says so,
 /// which the pane shows in place of the list.
-struct AppFileSystems: FileSystemResolving {
+struct AppFileSystems: FileSystemResolving, OpenSessionFinding {
     private let thisMac = LocalFiles()
     /// nil = the app's own
     private let connections: ConnectionCenter?
@@ -32,6 +33,10 @@ struct AppFileSystems: FileSystemResolving {
         guard location.remote != nil else { return try await thisMac.provider(for: location) }
         guard let center = await center() else { throw FileSystemError(.notFound, at: location, detail: L10n.t("remote.noConnection")) }
         return try await center.provider(for: location)
+    }
+
+    @MainActor func openSession(for location: FileLocation) -> RemoteSession? {
+        location.remote.flatMap { place in center()?.openSession(place.connection) }
     }
 
     @MainActor private func center() -> ConnectionCenter? { connections ?? .current }
@@ -77,9 +82,30 @@ final class DirectoryViewModel {
     var onViewOptionsChange: (() -> Void)?
     private var settingViewOptions = false
 
+    /// The folder on its server, when it is on one: the list comes from there, and stays when the server is gone
+    private var server: ServerFolder?
+    /// Off while the window cannot be seen. A server is then not asked, and no age is counted.
+    private var isOnScreen = true
+    /// Why there is no list
+    private(set) var problem: String?
+    private var statusHandlers: [() -> Void] = []
+
+    /// Subscribe to the age of the list and the state of the connection
+    func addOnServerStatus(_ handler: @escaping () -> Void) { statusHandlers.append(handler) }
+    /// nil on this Mac, and while the list is current
+    var serverStatus: ServerStatus? { server?.status }
+    /// Whether a command that needs the server has a chance. Always true on this Mac.
+    var isServerReachable: Bool { server?.isReachable ?? true }
+
+    /// What an empty list means. nil while a folder of this Mac is read, which is over at once.
+    var emptyText: String? {
+        if isLoading { return location.remote == nil ? nil : L10n.t("remote.loading") }
+        return problem ?? L10n.t("empty.folder")
+    }
+
     private func viewOptionsChanged() {
         guard !settingViewOptions else { return }
-        reload()
+        rearrange()
         onViewOptionsChange?()
     }
 
@@ -112,13 +138,13 @@ final class DirectoryViewModel {
     func setTagFilter(_ names: Set<String>) {
         guard names != tagFilter else { return }
         tagFilter = names
-        reload()
+        rearrange()
     }
 
     func setTagSort(ascending: Bool?) {
         guard ascending != tagSortAscending else { return }
         tagSortAscending = ascending
-        reload()
+        rearrange()
     }
 
     /// Applies the tag filter and tag sort to a snapshot. Column view passes `applyFilter: false` for parent columns,
@@ -161,7 +187,7 @@ final class DirectoryViewModel {
         }
         rulesObserver = NotificationCenter.default.addObserver(
             forName: .nspaceHiddenRulesChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.reload() }
+            MainActor.assumeIsolated { self?.rearrange() }
         }
     }
 
@@ -172,11 +198,21 @@ final class DirectoryViewModel {
         tagFilter = []
         metadata = [:]
         lastAppliedGeneration = 0  // Reset the generation baseline for the new directory
+        problem = nil
         startWatching()            // Stop the old stream and open a new one
-        reload()
+        // Until the server answers, the list of the folder before must not pass for this one
+        if target.remote == nil { reload() } else if server?.isOpen != true { show(nil) }
     }
 
+    /// The same contents in another order, or with other items hidden. A server is not asked for that.
+    func rearrange() {
+        guard let server else { return reload() }
+        if server.listing != nil { show(server.listing) }
+    }
+
+    /// The user asks, or something changed: reads the folder again
     func reload() {
+        if location.remote != nil { return reloadFromServer() }
         if watcher == nil { startWatching() }  // Start watching on first load (loadView → reload)
         loadTask?.cancel()
         isLoading = true
@@ -187,24 +223,95 @@ final class DirectoryViewModel {
                 let snap = try await reader.load(request)
                 let tags = needsTagsFirst ? try await Engines.metadata.read(snap.items.compactMap(\.location.localURL)) : nil
                 guard let self, !Task.isCancelled else { return }
-                guard snap.generation > self.lastAppliedGeneration,
-                      snap.location == self.location else { return }
-                self.lastAppliedGeneration = snap.generation
                 if let tags { self.metadata = tags }
-                self.items = self.arranged(snap.items, metadata: self.metadata)
-                self.unsafeNames = snap.unsafeNames
                 self.isLoading = false
-                self.notifyUpdate()
+                self.problem = nil
+                guard self.apply(snap) else { return }
                 if tags == nil { self.refreshMetadata(for: snap.items) }
             } catch is CancellationError {
             } catch {
                 guard let self, !Task.isCancelled else { return }
-                self.isLoading = false
-                self.items = []
-                self.unsafeNames = 0
-                self.notifyUpdate()
-                self.notifyError(readProblem(error, at: request.location))
+                self.showNothing(because: readProblem(error, at: request.location))
             }
+        }
+    }
+
+    private func apply(_ snap: DirectorySnapshot) -> Bool {
+        guard snap.generation > lastAppliedGeneration, snap.location == location else { return false }
+        lastAppliedGeneration = snap.generation
+        items = arranged(snap.items, metadata: metadata)
+        unsafeNames = snap.unsafeNames
+        notifyUpdate()
+        return true
+    }
+
+    /// `reason` nil: nothing is known yet
+    private func showNothing(because reason: String?) {
+        loadTask?.cancel()
+        isLoading = reason == nil
+        problem = reason
+        items = []
+        unsafeNames = 0
+        notifyUpdate()
+        if let reason { notifyError(reason) }
+    }
+
+    // MARK: A folder on a server
+
+    private func reloadFromServer() {
+        guard let server else {
+            startWatching()
+            return
+        }
+        server.refresh()
+    }
+
+    private func follow(_ folder: ServerFolder) {
+        server = folder
+        isLoading = true
+        folder.onContents = { [weak self, weak folder] in
+            guard let self, let folder, self.server === folder else { return }
+            self.show(folder.listing)
+        }
+        folder.onStatus = { [weak self, weak folder] in
+            guard let self, let folder, self.server === folder else { return }
+            // Nothing to show and asked again: the reason of the last failure is over
+            if folder.listing == nil, folder.isWaiting, !self.isLoading { return self.showNothing(because: nil) }
+            // The answer was the list already shown: now it is known what is not in it
+            if folder.listing != nil, self.isLoading, !folder.isWaiting { return self.show(folder.listing) }
+            if folder.listing != nil { self.isLoading = folder.isWaiting }
+            self.statusHandlers.forEach { $0() }
+        }
+        syncServer()
+    }
+
+    private func syncServer() {
+        if isSuspended || !isOnScreen { server?.stop() } else { server?.start() }
+    }
+
+    func setOnScreen(_ visible: Bool) {
+        guard visible != isOnScreen else { return }
+        isOnScreen = visible
+        syncServer()
+    }
+
+    private func show(_ listing: RemoteListing?) {
+        guard let server else { return }
+        guard let listing else {
+            showNothing(because: server.isWaiting ? nil : server.problem)
+            statusHandlers.forEach { $0() }
+            return
+        }
+        loadTask?.cancel()
+        let request = ReadRequest(location: location, includeHidden: includeHidden, sort: sort)
+        loadTask = Task { [weak self, reader] in
+            // Only a cancelled task fails here, and a newer one is then on its way
+            guard let snap = try? await reader.arrange(FolderListing(entries: listing.entries, unsafeNames: listing.unsafeNames), for: request),
+                  let self, !Task.isCancelled, self.server === server else { return }
+            self.isLoading = server.isWaiting
+            self.problem = nil
+            _ = self.apply(snap)
+            self.statusHandlers.forEach { $0() }
         }
     }
 
@@ -227,8 +334,7 @@ final class DirectoryViewModel {
     /// Opens a new watch stream (fully stopping the old one first). If FSEventStream creation fails, silently degrades to manual refresh (⌘R), with no crash or alert.
     private func startWatching() {
         stopWatching()
-        // A folder on a server is read again on request, until V5 polls it
-        guard let folder = location.localURL else { return }
+        guard let folder = location.localURL else { return follow(ServerFolder(location: location, fileSystems: fileSystems)) }
         let w = watchFactory.watch(folder)
         watcher = w
         watchTask = Task { [weak self] in
@@ -252,12 +358,15 @@ final class DirectoryViewModel {
         watchTask = nil
         watcher?.stop()
         watcher = nil
+        server?.stop()
+        server = nil
     }
 
     /// Suspend: really stops the FSEventStream (no callbacks, no power use) and records the directory mtime for comparison on resume
     func suspend() {
         guard !isSuspended else { return }
         isSuspended = true
+        syncServer()
         watcher?.suspend()
         suspendedMTime = currentMTime()
     }
@@ -266,6 +375,7 @@ final class DirectoryViewModel {
     func resume() {
         guard isSuspended else { return }
         isSuspended = false
+        syncServer()
         watcher?.resume()
         let changed = currentMTime() != suspendedMTime
         suspendedMTime = nil
@@ -313,5 +423,5 @@ extension DirectoryViewModel {
     }
 
     /// Whether this directory is the item's parent (i.e. "the target directory has finished loading"; used to void a pending reveal that missed)
-    func isLoadedDirectory(forParentOf item: FileLocation) -> Bool { item.parent == location }
+    func isLoadedDirectory(forParentOf item: FileLocation) -> Bool { !isLoading && item.parent == location }
 }

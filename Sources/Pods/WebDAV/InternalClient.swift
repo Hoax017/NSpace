@@ -1,5 +1,6 @@
 import Foundation
 import NSpaceContracts
+import NSpaceWeb
 
 // Private concern: one WebDAV request at a time, signed in, and its answer turned into an entry or an error.
 
@@ -51,12 +52,11 @@ final class Client: Sendable {
         var weakTagsInOrder: [String] = []
     }
 
-    init(_ profile: ConnectionProfile, credentials: any CredentialSource, trust: any ServerTrust,
-         acceptsClearText: @escaping @Sendable () async -> Bool, patience: WebDAVPatience) throws {
+    init(_ profile: ConnectionProfile, credentials: any CredentialSource, trust: any ServerTrust, patience: WebDAVPatience) throws {
         address = try Address(profile)
         self.patience = patience
         self.trust = trust
-        signIn = SignIn(profile, isSecure: address.isSecure, credentials: credentials, acceptsClearText: acceptsClearText)
+        signIn = SignIn(profile, credentials: credentials)
     }
 
     var facts: Facts { state.withLock { $0.facts } }
@@ -74,7 +74,7 @@ final class Client: Sendable {
         for wire in wires { wire.close() }
     }
 
-    private func makeWire() -> Wire { Wire(host: address.host, port: address.port, connection: address.connection, trust: trust) }
+    private func makeWire() -> Wire { Wire(address.server, trust: trust) }
 
     private func takeLane() -> Wire {
         state.withLock {
@@ -144,8 +144,8 @@ final class Client: Sendable {
             let ticket = await signIn.ticket(method: method, path: address.path(of: target, asFolder: asFolder))
             var request = try request(method, target, asFolder: asFolder, headers: headers, ticket: ticket)
             request.httpBody = body
-            let exchange = wire.send(request, keeping: rule)
             do {
+                let exchange = try await wire.send(request, keeping: rule)
                 // A change may be a lot of work for the server, and it says nothing meanwhile
                 let head = try await exchange.answerHead(within: isChange ? patience.work : patience.silence)
                 if head.statusCode == 401 {
@@ -188,7 +188,7 @@ final class Client: Sendable {
         var headers = ["Content-Type": "application/octet-stream"]
         // Without a length the body goes out in chunks, which some servers store as an empty file. The size is checked before it counts.
         if let size { headers["Content-Length"] = String(size) }
-        return wire.send(try request("PUT", target, asFolder: false, headers: headers, ticket: ticket), body: BodyPipe(), keeping: .ignore)
+        return try await wire.send(try request("PUT", target, asFolder: false, headers: headers, ticket: ticket), body: BodyPipe(), keeping: .ignore)
     }
 
     func needsRehearsal() async -> Bool {
@@ -391,12 +391,4 @@ final class Client: Sendable {
         }
         return FileSystemError(code, at: location, effect: effect, retryAfter: retryAfter, detail: detail)
     }
-}
-
-/// A value behind a lock
-final class Locked<Value: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: Value
-    init(_ value: Value) { self.value = value }
-    func withLock<T>(_ body: (inout Value) throws -> T) rethrows -> T { try lock.withLock { try body(&value) } }
 }

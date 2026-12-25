@@ -64,7 +64,7 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
     }
 
     private func buildUI() {
-        for (id, width) in [("name", 240), ("kind", 100), ("address", 240)] {
+        for (id, width) in [("name", 240), ("kind", 160), ("address", 240)] {
             let column = NSTableColumn(identifier: .init(id))
             column.title = L10n.t("connections.column.\(id)")
             column.width = CGFloat(width)
@@ -215,14 +215,20 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
         guard let row = item as? Row else { return nil }
         switch tableColumn?.identifier.rawValue {
         case "name": return nameCell(row)
-        case "kind": return textCell(row.connection.map { ConnectionText.kind($0.kind) } ?? "")
+        case "kind":
+            guard let connection = row.connection else { return textCell("") }
+            guard !connection.isEncrypted else { return textCell(ConnectionText.kind(connection.kind)) }
+            let text = ConnectionText.kind(connection.kind) + ", " + L10n.t("connections.notEncrypted")
+            let cell = textCell(text, color: .systemOrange)
+            cell.toolTip = text
+            return cell
         default: return textCell(row.connection.map(ConnectionText.address) ?? "")
         }
     }
 
     /// Centred on the same line as the name
-    private func textCell(_ text: String) -> NSView {
-        let label = ToolUI.label(text)
+    private func textCell(_ text: String, color: NSColor = .secondaryLabelColor) -> NSView {
+        let label = ToolUI.label(text, color: color)
         let cell = NSTableCellView()
         cell.textField = label
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -421,13 +427,17 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
             var failure: (any Error)?
             do { saved = try await library.savedSecrets(of: connection.id) } catch { failure = error }
             var trusted: [TrustedServer] = []
+            var consent: ClearTextConsent?
             var lost: (any Error)?
-            do { trusted = try await center.trustedServers(of: connection) } catch { lost = error }
+            do {
+                consent = try await center.trust.clearTextConsent(of: connection)
+                trusted = try await center.trustedServers(of: connection)
+            } catch { lost = error }
             isWorking = false
             updateButtons()
             // Without knowing which secrets are saved, the sheet would claim there are none
             if let failure { return showProblem(L10n.f("connections.failed.edit", connection.name), ConnectionText.reason(failure)) }
-            present(ConnectionForm(connection), isNew: false, savedSecrets: saved, trusted: trusted)
+            present(ConnectionForm(connection), isNew: false, savedSecrets: saved, trusted: trusted, consent: consent)
             guard let lost else { return }
             showProblem(L10n.t("alert.storeProblem.title"), ConnectionText.reason(lost))
             _ = await center.trust.takeProblem()        // Shown just now
@@ -435,20 +445,22 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
     }
 
     private func present(_ form: ConnectionForm, isNew: Bool, savedSecrets: Set<CredentialKind>, trusted: [TrustedServer] = [],
-                         thenConnect: Bool = false) {
+                         consent: ClearTextConsent? = nil, thenConnect: Bool = false) {
         guard let window, window.attachedSheet == nil else { return }
-        let sheet = makeSheet(form, isNew: isNew, savedSecrets: savedSecrets, trusted: trusted, thenConnect: thenConnect)
+        let sheet = makeSheet(form, isNew: isNew, savedSecrets: savedSecrets, trusted: trusted, consent: consent, thenConnect: thenConnect)
         self.sheet = sheet
         sheet.present(in: window)
     }
 
     func makeSheet(_ form: ConnectionForm, isNew: Bool, savedSecrets: Set<CredentialKind>, trusted: [TrustedServer] = [],
-                   thenConnect: Bool = false) -> ConnectionEditSheetController {
+                   consent: ClearTextConsent? = nil, thenConnect: Bool = false) -> ConnectionEditSheetController {
         let others = list.connections.filter { $0.id != form.id }
         return ConnectionEditSheetController(form: form, isNew: isNew, folders: list.folders, savedSecrets: savedSecrets, others: others,
                                              trusted: trusted, forget: { [center] server in
             try await center.trust.forget(server)
             await center.disconnect(form.id)        // It was opened with an identity that no longer counts
+        }, consent: consent, forgetConsent: { [center] in
+            try await center.forgetClearText(of: form.id)
         }, save: { [weak self, library] form in
             do {
                 try await library.save(form.connection, secrets: form.secretChanges)

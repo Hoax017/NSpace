@@ -190,6 +190,21 @@ private final class RefusingCredentialStore: CredentialStore, @unchecked Sendabl
         #expect(manager.connectButton.isEnabled)
     }
 
+    /// Every kind the app offers can be made from what the sheet saves, without reaching a server
+    @Test func theAppsProvidersTakeASavedConnection() throws {
+        struct Nobody: CredentialSource, ServerTrust {
+            func secret(_ kind: CredentialKind, for connection: ConnectionID, rejected: Bool, prompt: ServerPrompt?) async throws -> Secret? { nil }
+            func store(_ secret: Secret, as kind: CredentialKind, for connection: ConnectionID) async throws {}
+            func isTrusted(_ identity: ServerIdentity, for connection: ConnectionID) async -> Bool { false }
+        }
+        for options: ConnectionOptions in [.webdav(WebDAVOptions()), .webdav(WebDAVOptions(usesTLS: false)), .sftp(SFTPOptions()),
+                                           .s3(S3Options(region: "eu-west-1", bucket: "b")), .s3(S3Options(pathStyle: true, usesTLS: false))] {
+            let saved = SavedConnection(name: "x", host: options.kind == .s3 ? "" : "example.test", user: "me", initialPath: "/dav", options: options)
+            let make = try #require(RemoteProviders.app[saved.kind])
+            _ = try make(saved.profile, Nobody(), Nobody())
+        }
+    }
+
     @Test func theSheetWarnsAboutClearTextAndASecondConnectionToOneAccount() async throws {
         try await select(connection("One"))
         var form = ConnectionForm()
@@ -214,6 +229,19 @@ private final class RefusingCredentialStore: CredentialStore, @unchecked Sendabl
         await sheet.removeTrust(in: try #require(sheet.trusted.first))
         #expect(try !texts().contains(key.fingerprint))
         #expect(try await center.trust.all().isEmpty)
+    }
+
+    @Test func aConsentToClearTextIsShownInTheSheetAndCanBeTakenBack() async throws {
+        let one = SavedConnection(name: "Old", host: "example.test", options: .webdav(WebDAVOptions(usesTLS: false)))
+        try await select(one)
+        try await center.trust.allowClearText(to: one.endpoint, for: one.id)
+        let sheet = manager.makeSheet(ConnectionForm(one), isNew: false, savedSecrets: [], consent: try await center.trust.clearTextConsent(of: one))
+        func buttons() throws -> [NSButton] { descendants(try #require(sheet.panel.contentView)).compactMap { $0 as? NSButton } }
+        #expect(try buttons().contains { $0.title == L10n.t("connections.consent.clearText.remove") })
+        await sheet.removeConsent()
+        #expect(try !buttons().contains { $0.title == L10n.t("connections.consent.clearText.remove") })
+        #expect(sheet.problemText.isEmpty)
+        #expect(try await center.trust.clearTextConsent(of: one) == nil)
     }
 
     @Test func foldersComeFirstWithTheirConnections() async throws {

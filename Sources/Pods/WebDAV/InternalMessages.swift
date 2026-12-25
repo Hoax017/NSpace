@@ -2,7 +2,6 @@ import Foundation
 
 /// What `FileSystemError.detail` says when the code alone would leave the user without a clue
 enum Message {
-    static var clearText: String { String(localized: "The password was not sent, because this connection is not encrypted.") }
     static var noSignIn: String { String(localized: "The server offers no way to sign in that NSpace knows.") }
     static var elsewhere: String { String(localized: "The server sends this address to another one. Check the address of the connection.") }
     static var notWebDAV: String { String(localized: "This address does not answer like a WebDAV server.") }

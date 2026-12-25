@@ -112,7 +112,7 @@ extension PaneViewController {
 
     /// Why a tool of the window cannot run on what this pane shows, or nil when it can
     func toolRefusal(of action: Selector?) -> RemoteGate.Reason? {
-        RemoteGate.reason(for: action, folder: contentLocation, selection: toolSelection)
+        RemoteGate.reason(for: action, folder: contentLocation, isReachable: activeTab.model.isServerReachable, selection: toolSelection)
     }
 
     /// Replaces the selection in whichever view mode this pane is showing

@@ -1394,7 +1394,6 @@
 "remote.reason.localOnly" = "This works only with files on this Mac.";
 "remote.reason.notYet" = "This does not work on a server yet.";
 "remote.noConnection" = "The connection of this folder is not available on this Mac.";
-"remote.clearTextRefused" = "NSpace did not connect: this connection is not encrypted.";
 "remote.error.alreadyExists" = "The server already has an item with this name.";
 "remote.error.ambiguousName" = "Several items have this name.";
 "remote.error.authenticationFailed" = "The server refused the user name or the password.";
@@ -1429,7 +1428,6 @@
 "This server does not offer SFTP." = "This server does not offer SFTP.";
 
 /* WebDAV (P3) */
-"The password was not sent, because this connection is not encrypted." = "The password was not sent, because this connection is not encrypted.";
 "The server offers no way to sign in that NSpace knows." = "The server offers no way to sign in that NSpace knows.";
 "The server sends this address to another one. Check the address of the connection." = "The server sends this address to another one. Check the address of the connection.";
 "This address does not answer like a WebDAV server." = "This address does not answer like a WebDAV server.";
@@ -1438,6 +1436,29 @@
 "The answer of the server cannot be read, or is too long." = "The answer of the server cannot be read, or is too long.";
 "The server answered about another address." = "The server answered about another address.";
 "The server did not store the whole file." = "The server did not store the whole file.";
+"menu.reconnect" = "Reconnect to Server";
+"remote.loading" = "Loading…";
+"remote.reason.offline" = "The server cannot be reached now.";
+"remote.status.back" = "The server answers again.";
+"remote.status.connecting" = "Connecting…";
+"remote.status.disconnected" = "Not connected";
+"remote.status.failed" = "Could not update";
+"remote.status.offline" = "Offline";
+"remote.status.reconnect" = "Reconnect";
+"remote.status.reconnecting" = "Reconnecting…";
+"remote.status.signedOut" = "Not signed in";
+"remote.status.tryAgain" = "Try Again";
+"remote.status.untrusted" = "Server not trusted";
+"remote.status.updated" = "Updated %@";
+"remote.status.updatedNow" = "Updated less than a minute ago";
+"connections.consent.clearText" = "%1$@ may be used without encryption. Allowed on %2$@.";
+"connections.consent.clearText.remove" = "Take Back";
+"connections allowed without encryption" = "connections allowed without encryption";
+"macOS does not let NSpace use this connection, because it is not encrypted." = "macOS does not let NSpace use this connection, because it is not encrypted.";
+"macOS and the server could not agree on a secure connection." = "macOS and the server could not agree on a secure connection.";
+"connections.ask.clearText.why" = "NSpace could not make sure that this server is on your local network. Nothing is sent before you agree. Your answer counts for this connection only, and you can take it back in its settings.";
+"connections.ask.identity.elsewhere" = "NSpace cannot make sure that this server is on your local network. Someone in between could be showing this certificate, and would see your password and files.";
+"Nothing was sent, because this connection is not encrypted." = "Nothing was sent, because this connection is not encrypted.";
 
 /* S3 (P5) */
 "This address does not answer like an S3 server." = "This address does not answer like an S3 server.";

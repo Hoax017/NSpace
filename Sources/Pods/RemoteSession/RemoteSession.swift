@@ -23,15 +23,15 @@ public actor RemoteSession: FileSystemProvider {
     }
 
     private static let unreachable: Set<FileSystemError.Code> = [.offline, .timedOut, .interrupted]
-    /// Trying again by itself would not help, and a wrong password sent again and again can lock the account
-    private static let needsUser: Set<FileSystemError.Code> = [.authenticationRequired, .authenticationFailed, .untrustedServer]
+    private static let needsUser = SessionState.needsUser
     /// These answers show that what the cache says is out of date
     private static let provesStale: Set<FileSystemError.Code> = [.notFound, .alreadyExists, .changed, .folderNotEmpty, .wrongKind, .ambiguousName]
 
     private let base: any FileSystemProvider
     private let root: FileLocation
     private let policy: SessionPolicy
-    private let clock: SessionClock
+    /// The time that `RemoteListing.readAt` is told in
+    public nonisolated let clock: SessionClock
 
     public private(set) var state: SessionState = .idle
     private var wasOnline = false
@@ -45,6 +45,9 @@ public actor RemoteSession: FileSystemProvider {
     private var partials: [PageKey: PartialListing] = [:]
     private var follows: [FileLocation: Follow] = [:]
     private var reconnecting: (id: UUID, task: Task<Void, Never>)?
+    /// The attempt the user asked for. One for all panes: a second one would cut the line the first is waiting on.
+    private var asked: Task<SessionState, Never>?
+    private var isClosed = false
 
     /// `root` is what a test request looks at: the root of the connection
     public init(_ base: any FileSystemProvider, root: FileLocation, policy: SessionPolicy = SessionPolicy(),
@@ -61,10 +64,14 @@ public actor RemoteSession: FileSystemProvider {
     /// The state now, and every change of it
     public func states() -> AsyncStream<SessionState> {
         let (stream, continuation) = AsyncStream.makeStream(of: SessionState.self, bufferingPolicy: .bufferingNewest(1))
+        continuation.yield(state)
+        guard !isClosed else {
+            continuation.finish()
+            return stream
+        }
         let key = UUID()
         observers[key] = continuation
         continuation.onTermination = { [weak self] _ in Task { await self?.removeObserver(key) } }
-        continuation.yield(state)
         return stream
     }
 
@@ -99,17 +106,17 @@ public actor RemoteSession: FileSystemProvider {
             } catch let error as FileSystemError where error.code == .cursorExpired {
                 listing = try await readAll(folder)
             }
-            publish(folder, listing, failure: nil)
+            publish(folder, FolderStatus(listing: listing))
             return current(listing)
         } catch let error as FileSystemError {
-            publish(folder, follows[folder]?.status.listing, failure: error.code)
+            publish(folder, FolderStatus(listing: follows[folder]?.status.listing, failure: error.code, detail: error.detail))
             throw error
         }
     }
 
-    private func publish(_ folder: FileLocation, _ listing: RemoteListing?, failure: FileSystemError.Code?) {
+    private func publish(_ folder: FileLocation, _ status: FolderStatus) {
         guard follows[folder] != nil else { return }
-        let status = FolderStatus(listing: listing.map(current), failure: failure)
+        let status = FolderStatus(listing: status.listing.map(current), failure: status.failure, detail: status.detail)
         follows[folder]!.status = status
         for follower in follows[folder]!.followers.values { follower.yield(status) }
     }
@@ -118,13 +125,20 @@ public actor RemoteSession: FileSystemProvider {
     /// for as long as someone reads the stream, so a pane that is hidden has to let go of it.
     public func updates(of folder: FileLocation) -> AsyncStream<FolderStatus> {
         let (stream, continuation) = AsyncStream.makeStream(of: FolderStatus.self, bufferingPolicy: .bufferingNewest(1))
+        guard !isClosed else {
+            continuation.finish()
+            return stream
+        }
         let key = UUID()
         continuation.onTermination = { [weak self] _ in Task { await self?.unfollow(folder, key) } }
-        var follow = follows[folder] ?? Follow(status: FolderStatus(listing: cachedListing(of: folder), failure: nil))
+        var follow = follows[folder] ?? Follow(status: FolderStatus(listing: cachedListing(of: folder)))
         follow.followers[key] = continuation
         if follow.status.listing != nil || follow.status.failure != nil { continuation.yield(follow.status) }
-        if follow.task == nil { follow.task = Task { [id = follow.id] in await keepCurrent(folder, id) } }
+        let isShared = follow.task != nil
+        if !isShared { follow.task = Task { [id = follow.id] in await keepCurrent(folder, id) } }
         follows[folder] = follow
+        // Someone looks again at a folder that is asked for by the user only
+        if isShared, state == .online, follow.status.listing?.isFresh(at: clock.now(), in: state) == false { wake(folder) }
         startReconnecting()
         return stream
     }
@@ -132,9 +146,16 @@ public actor RemoteSession: FileSystemProvider {
     /// The user asks: now, on a new connection unless the present one works
     @discardableResult
     public func reconnect() async -> SessionState {
-        if state != .online { await base.disconnect() }
-        _ = await probe()
-        return state
+        guard !isClosed else { return .idle }
+        if let asked { return await asked.value }
+        let task = Task {
+            if state != .online { await base.disconnect() }
+            if !isClosed { _ = await probe() }
+            asked = nil
+            return state
+        }
+        asked = task
+        return await task.value
     }
 
     /// Lets go of the server. What is on screen stays there, and is not kept current until something is asked again.
@@ -145,25 +166,49 @@ public actor RemoteSession: FileSystemProvider {
         await base.disconnect()
     }
 
+    /// Ends the session for good: every stream finishes, and nothing asks the server again, not even what was on its way.
+    /// For a connection that was edited or let go of, whose next use makes a new session.
+    public func close() async {
+        guard !isClosed else { return }
+        stopReconnecting()
+        setState(.idle)
+        isClosed = true
+        let gone = follows
+        follows = [:]
+        for follow in gone.values {
+            for task in [follow.task, follow.watch, follow.timer] { task?.cancel() }
+            follow.waiting?.resume()
+            follow.followers.values.forEach { $0.finish() }
+        }
+        observers.values.forEach { $0.finish() }
+        observers = [:]
+        forget { _ in true }
+        known = [:]
+        await base.disconnect()
+    }
+
     // MARK: State of the connection
 
     private func setState(_ new: SessionState) {
-        guard new != state else { return }
+        guard new != state, !isClosed else { return }
         state = new
         for observer in observers.values { observer.yield(new) }
     }
 
     /// The server answered. After a break nothing that was known before can be trusted.
     private func reached() {
-        guard state != .online else { return }
+        guard state != .online, !isClosed else { return }
         setState(.online)
         stopReconnecting()
         // A listing that is waiting for its first page will only hold what the server says from now on
         if wasOnline { forget(keepingUnstarted: true) { _ in true } }
+        // The first contact ends a wait too: a folder that failed until now has no other way to learn of it
+        for (folder, follow) in follows where follow.status.failure != nil { wake(folder) }
         wasOnline = true
     }
 
     private func failed(_ error: FileSystemError) {
+        guard !isClosed else { return }
         if Self.unreachable.contains(error.code) || Self.needsUser.contains(error.code) {
             setState(.offline(error.code))
             startReconnecting()
@@ -227,10 +272,12 @@ public actor RemoteSession: FileSystemProvider {
 
     /// How long to wait before a read is repeated, or nil when it must not be
     fileprivate func delay(after error: FileSystemError, repeats: Int) -> Duration? {
-        guard repeats < policy.maxRepeats, case .repeatRequest(let asked) = error.retryAdvice else { return nil }
+        guard !isClosed, repeats < policy.maxRepeats, case .repeatRequest(let asked) = error.retryAdvice else { return nil }
         // Offline is known already: each pane would wait through every repeat for nothing
         switch state {
         case .offline, .reconnecting: return nil
+        // Nothing ever answered, and the user has waited the whole time limit already
+        case .idle where error.code == .timedOut: return nil
         case .idle, .online: break
         }
         if let asked, asked > policy.maxDelay { return nil }
@@ -256,6 +303,7 @@ public actor RemoteSession: FileSystemProvider {
     }
 
     private func once<T: Sendable>(_ request: @Sendable () async throws -> T) async throws -> T {
+        guard !isClosed else { throw FileSystemError(.offline) }
         let result = try await request()
         reached()
         return result
@@ -405,7 +453,7 @@ public actor RemoteSession: FileSystemProvider {
             } catch {}
             guard follows[folder]?.id == id, !Task.isCancelled else { return }
             follows[folder]!.watch = nil
-            publish(folder, follows[folder]!.status.listing, failure: follows[folder]!.status.failure)
+            publish(folder, follows[folder]!.status)
             setTimer(folder, id)
         }
     }

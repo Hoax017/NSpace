@@ -135,6 +135,8 @@ enum ConnectionText {
         return connection.user.isEmpty ? host : "\(connection.user)@\(host)"
     }
 
+    static func endpoint(host: String, port: Int) -> String { UntrustedText.display(host.contains(":") ? "[\(host)]:\(port)" : "\(host):\(port)") }
+
     static func reason(_ error: any Error) -> String {
         guard let error = error as? ConnectionError else { return error.localizedDescription }
         let why = switch error.reason {

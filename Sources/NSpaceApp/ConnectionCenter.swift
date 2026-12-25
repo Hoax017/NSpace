@@ -1,6 +1,7 @@
 import Connections
 import Foundation
 import NSpaceContracts
+import RemoteSession
 
 extension Notification.Name {
     /// Saved connections changed, or one began or ended opening
@@ -47,7 +48,7 @@ enum ConnectionDirectory {
     }
 }
 
-/// Opens connections: one provider for each, made when a place on it is first asked for, with the user's answers behind it.
+/// Opens connections: one session for each, with its provider inside, made when a place on it is first asked for, with the user's answers behind it.
 /// One per process. Nothing is read from the Keychain before a provider asks.
 @MainActor
 final class ConnectionCenter {
@@ -64,20 +65,21 @@ final class ConnectionCenter {
     var onNew: ((SavedConnection, Secret?) -> Void)?
 
     private(set) var connections: [SavedConnection] = []
-    private var live: [ConnectionID: (saved: SavedConnection, provider: any FileSystemProvider, credentials: SavedCredentialSource)] = [:]
+    private var live: [ConnectionID: (saved: SavedConnection, session: RemoteSession, credentials: SavedCredentialSource)] = [:]
     /// The servers refused because their key changed, by connection: a jump host is found by this only
     private var changed: [ConnectionID: Set<ServerEndpoint>] = [:]
-    /// Connections without encryption the user agreed to, until the app quits or they are edited
-    private var agreedToClearText: [ConnectionID: SavedConnection] = [:]
+    private let sessionClock: SessionClock
     private var openings: [ConnectionID: [UUID: Task<FileEntry, any Error>]] = [:]
     /// Grows with every change to the saved connections
     private var edition = 0
 
-    init(library: ConnectionLibrary, trust: TrustStore, providers: RemoteProviders = .app, desk: QuestionDesk = QuestionDesk()) {
+    init(library: ConnectionLibrary, trust: TrustStore, providers: RemoteProviders = .app, desk: QuestionDesk = QuestionDesk(),
+         sessionClock: SessionClock = .system) {
         self.library = library
         self.trust = trust
         self.providers = providers
         self.desk = desk
+        self.sessionClock = sessionClock
     }
 
     // MARK: Saved connections
@@ -93,6 +95,9 @@ final class ConnectionCenter {
         for gone in old where !connections.contains(where: { $0.id == gone.id }) {
             try? await trust.forgetExceptions(of: gone.id)      // One that stays names a connection nobody has any more
         }
+        // Another host, port or scheme is another server, for which nothing was accepted. What cannot be removed now does not count
+        // either, because it is compared with the server each time.
+        for saved in connections { try? await trust.settle(saved) }
         ConnectionDirectory.replace(old, with: connections)
         for (id, open) in live where connections.first(where: { $0.id == id })?.opensLike(open.saved) != true {
             await disconnect(id)
@@ -105,12 +110,12 @@ final class ConnectionCenter {
 
     // MARK: Providers
 
-    /// The file system of a place on a server. Asks first when the connection would not be encrypted.
-    func provider(for location: FileLocation) async throws -> any FileSystemProvider {
+    /// The file system of a place on a server. Its provider asks for trust, for secrets, and before it goes without encryption.
+    func provider(for location: FileLocation) async throws -> RemoteSession {
         guard let id = location.remote?.connection else { throw FileSystemError(.invalidRequest, at: location) }
         while true {
             try Task.checkCancellation()
-            if let open = live[id] { return open.provider }
+            if let open = live[id] { return open.session }
             let edition = edition
             let saved: SavedConnection
             do {
@@ -119,22 +124,19 @@ final class ConnectionCenter {
                 throw FileSystemError(.notFound, at: location, detail: L10n.t("remote.noConnection"))
             }
             if let refusal = providers.refusal(of: saved.kind) { throw ConnectionRefusal(localizedDescription: refusal) }
-            if !saved.isEncrypted, agreedToClearText[id]?.opensLike(saved) != true {
-                guard case .yes = await desk.ask(.clearText(saved)) else {
-                    try Task.checkCancellation()
-                    throw ConnectionRefusal(localizedDescription: L10n.t("remote.clearTextRefused"))
-                }
-                agreedToClearText[id] = saved
-                continue        // The connection may have been edited or opened meanwhile
-            }
             // Another caller, or an edit, was faster
             guard live[id] == nil, edition == self.edition, let make = providers[saved.kind] else { continue }
             let credentials = credentials()
             let provider = try make(saved.profile, credentials, serverTrust())
-            live[id] = (saved, provider, credentials)
-            return provider
+            let session = RemoteSession(provider, root: .remote(RemoteLocation(connection: id)), clock: sessionClock)
+            live[id] = (saved, session, credentials)
+            noteChange()        // Panes that show a folder of it go on with this session
+            return session
         }
     }
+
+    /// The session, if there is one. Asks nobody.
+    func openSession(_ id: ConnectionID) -> RemoteSession? { live[id]?.session }
 
     /// Goes to the place a path names on the connection, or to where it starts, and tells what is there
     func open(_ id: ConnectionID, at path: String? = nil) async throws -> FileEntry {
@@ -154,7 +156,7 @@ final class ConnectionCenter {
         let root = FileLocation.remote(RemoteLocation(connection: id))
         let provider = try await provider(for: root)
         let start: String
-        if let path { start = path } else { start = try await library.connection(id).initialPath }
+        if let path { start = path } else { start = try await library.connection(id).startPath }
         return try await provider.stat(provider.locate(start, from: root))
     }
 
@@ -177,7 +179,7 @@ final class ConnectionCenter {
         openings[id]?.values.forEach { $0.cancel() }
         let open = live.removeValue(forKey: id)
         open?.credentials.forget()
-        await open?.provider.disconnect()
+        await open?.session.close()
         noteChange()
     }
 
@@ -211,7 +213,18 @@ final class ConnectionCenter {
                 guard let self, let saved = await self.saved(id) else { return }
                 _ = await self.desk.ask(.hostKeyConflict(conflict, saved))
             }
+        }, confirmClearText: { [weak self] endpoint, id in
+            // Only for the server the dialog names, and only while the connection is still meant to be unencrypted
+            guard let self, let saved = await self.saved(id), !saved.isEncrypted, saved.endpoint == endpoint else { return false }
+            if case .yes = await desk.ask(.clearText(saved)) { return await self.saved(id)?.opensLike(saved) == true }
+            return false
         })
+    }
+
+    /// The user takes back what allowed a connection to go without encryption. It ends at once.
+    func forgetClearText(of id: ConnectionID) async throws {
+        try await trust.forgetClearText(of: id)
+        await disconnect(id)
     }
 
     /// What the settings of a connection list: its own server, and any other on the way whose key changed
@@ -224,9 +237,9 @@ final class ConnectionCenter {
     }
 
     /// Why a server was refused. No answer here makes the server trusted: the way on is through the settings.
-    private func explain(_ error: ConnectionError, _ identity: ServerIdentity, _ id: ConnectionID) async {
+    private func explain(_ error: ConnectionError, _ identity: ServerIdentity?, _ id: ConnectionID) async {
         guard let saved = await saved(id) else { return }
-        if error.reason == .identityChanged, case .changed(let known)? = try? await trust.check(identity, for: id) {
+        if error.reason == .identityChanged, let identity, case .changed(let known)? = try? await trust.check(identity, for: id) {
             if identity.kind == .sshHostKey { changed[id, default: []].insert(identity.endpoint) }
             if case .yes = await desk.ask(.changedIdentity(identity, trusted: known, saved)) { onEdit?(id) }
             return

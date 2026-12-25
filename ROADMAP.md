@@ -311,9 +311,9 @@ Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L
   - [x] V4c: password and trust dialogs, server addresses in the address field, "copy address", a warning and a mark for connections without encryption, Connect in the manager and the sidebar. Tested with in-memory servers, and the SFTP pod against a private sshd
   - A protocol adds one line to `Sources/NSpaceApp/RemoteProviders.swift`, and Connect, the sidebar, the address field and saved tabs follow. `ConnectionCenter` makes one provider per connection. Providers that know a home folder implement `locate`
   - Connections pod: `ConnectionLibrary` (connections and their secrets), `TrustStore` (SSH host keys and TLS exceptions), `SSHConfig`, `ConnectionAddress`. Providers get them through `SavedCredentialSource` and `SavedServerTrust`; the password and trust dialogs, the address field and "copy address" are still to do, with the first protocol. Connect stays off until phase 3 brings a protocol
-- [ ] **V5** (M) Remote listing cache, offline state and reconnect
+- [x] **V5** (M) Remote listing cache, offline state and reconnect
   - [x] V5a: pod `RemoteSession`, a provider around another one, with the cache, repeated reads, polling, and the state of the connection
-  - [ ] V5b: age and offline mark in the pane, disabled commands, Reconnect. After V4c
+  - [x] V5b: age and offline mark in the pane, disabled commands, Reconnect. `ConnectionCenter` hands out one `RemoteSession` per connection, and `ServerFolder` follows one folder of it, only while its pane can be seen. The "server is offline" reason applies to each command as V3c opens it on servers
 - [ ] **V6** (M) Edit remote files: download, watch, upload, with a dirty files panel
   - [x] V6a: pod `RemoteEdits`. Unsent changes survive a crash, a failed upload and a changed remote file. The server's file is replaced only if it is still the one that was opened, or when the user says so
   - [ ] V6b: open a remote file, the panel of unsent changes, a question at quit. After V3c
@@ -334,14 +334,14 @@ Each provider is its own pod and can run in parallel. Depends on V7. Dependency 
 - [ ] **P2** (M) FTP and FTPS
 - [ ] **P3** (M) WebDAV
   - [x] Provider: pod `WebDAV` over URLSession. Passes the conformance suite against the Apache of macOS, with and without Digest, and tests against scripted hostile servers. How it writes safely: `docs/design/virtual-file-system.md`, 4.1
-  - [ ] App: open a saved WebDAV connection through the provider, with the certificate question and the consent to an unencrypted password. With V4c
-  - [ ] `Support/Info.plist` has no App Transport Security exception, so macOS will refuse plain http and accepted certificates in the packaged app
+  - [x] App: open a saved WebDAV connection through the provider, with the certificate question and the consent to an unencrypted password
+  - [x] App Transport Security: an exception for the app, decided by the owner on 2026-12-25, and NSpace's own rules for http, certificates and redirects in `NSpaceWeb`. The design note has them in 4.3
   - [ ] Check against real servers: Nextcloud, a NAS, rclone. See the manual checklist
 - [ ] **P4** (M) SMB, mounted by macOS: connect, save and reconnect a share, no SMB client of our own. Decided on 2026-12-24
 - [ ] **P5** (L) S3 and S3-compatible, with multipart upload
   - [x] Provider: pod `S3` over URLSession, signature version 4 checked against Amazon's published examples. Passes the conformance suite against a small server written for the tests, which is not a real S3, and tests against scripted hostile servers. How it works: `docs/design/virtual-file-system.md`, 4.2
-  - [ ] App: open a saved S3 connection through the provider, with fields for the region, the bucket and path-style addresses, and a session token
-  - [ ] `Support/Info.plist`, as for P3: macOS will refuse plain http and accepted certificates in the packaged app
+  - [x] App: open a saved S3 connection through the provider, with fields for the region, the bucket and path-style addresses, and a session token
+  - [x] App Transport Security: the exception and the rules of P3, through the same code (`NSpaceWeb`)
   - [ ] Check against real servers: Amazon, MinIO, Cloudflare R2, a NAS. See the manual checklist
 - [ ] **P6** (M) Remote commands over SSH, and a process console. Through the system's `ssh`, like P1
 
@@ -689,10 +689,23 @@ With SFTP, and the other protocols once they are there:
 - [ ] Change the host key of a test server: both fingerprints show, nothing in the dialog accepts the new one, and Connection Settings… leads to the old one with Remove. After that the server is met as a new one
 - [ ] A wrong password is asked again with a red line. "Save in my Keychain" is off for a new one, and what is typed never shows
 - [ ] A TLS server with its own certificate: the exception counts for that connection only, and goes with it when it is deleted
-- [ ] An FTP connection asks before it connects, once until NSpace quits. The path then starts with an orange open lock, in light and dark mode
+- [ ] A connection without encryption asks once. The answer shows in the settings of the connection, Take Back ends the connection, and the next connect asks again. Another port or host asks again too. The path then starts with an orange open lock, in light and dark mode
 - [ ] Copy Path is called Copy Address on a server, in the menu bar and the context menu. The copied text opens the same place when pasted into the address field
 - [ ] Relaunch with two panes on the same server: one password question, not two. Refusing it leaves both panes empty, with the reason
 - [ ] All dialogs with the keyboard only, and with VoiceOver: the warning is read when the dialog opens, and each fingerprint and field has its name
+
+### Offline, age and Reconnect
+
+On a test server that can be switched off, or with Wi-Fi turned off.
+
+- [ ] Switch the server off: the list stays, the bottom of the pane says "Offline" with the age, which goes on by itself, and Reconnect. In list, icon and column views, in light and dark mode, in English and French
+- [ ] Switch it back on: the pane catches up by itself, and at once with Reconnect or Go > Reconnect to Server
+- [ ] Offline, go back to a folder seen before: its list shows with its age. A folder never seen gives the reason, not "empty"
+- [ ] Offline, change the sort order and show hidden files: the list follows
+- [ ] Narrow a pane with that message to its minimum: nothing overlaps and the window does not grow
+- [ ] VoiceOver reads the change to offline once, the button, and the reason of a disabled command
+- [ ] A server pane behind other windows, in a minimized window, on another Space, and hidden by a layout with fewer panes: after a minute Activity Monitor shows 0.0% CPU for NSpace, and the server's log no request. Shown again, the pane is current within seconds
+- [ ] Let the Mac sleep for an hour with a server pane open: on waking the list never looks current before it was read again
 
 ### SFTP (after V4c)
 
@@ -706,17 +719,21 @@ With SFTP, and the other protocols once they are there:
 
 ### WebDAV
 
-Once a connection can be opened in the app. Use an account and a folder made for the test.
+Use an account and a folder made for the test.
 
 - [ ] Nextcloud over https with an app password: browse, upload, replace, rename, delete, and names with accents and emoji
 - [ ] A NAS with its own certificate: the question shows the fingerprint, "no" sends no password, and "yes" is remembered for this connection only
-- [ ] Plain http: the password is not sent before the user agrees
+- [ ] Packaged app, http to a NAS on the local network, by address and by its `.local` name: it opens without a question, and the manager, the sidebar and the path say "Not encrypted"
+- [ ] Packaged app, http to a server on the internet: a warning comes before anything is sent, Return and Esc refuse, and the pane says why. After "Connect Without Encryption" it opens, and does not ask again after a relaunch
+- [ ] Take that back in the settings of the connection: the pane shows "Not connected", and the next attempt asks again. So does a change of host, port or HTTPS
+- [ ] Replace the certificate of a test server that was accepted: refused, with both fingerprints and no button to accept
+- [ ] The first http connection to a `.local` name: macOS may ask whether NSpace may use the local network. After "Don't Allow" the pane says that the server cannot be reached
 - [ ] Copy a file of several GB each way: memory stays flat, and cancelling leaves no `.nspace-partial-` file on the server
 - [ ] Turn off the network during an upload: the error says so, and the old file is intact
 
 ### S3
 
-Once a connection can be opened in the app. Use a bucket and a key made for the test. The provider has only met a server written for its tests.
+Use a bucket and a key made for the test. The provider has only met a server written for its tests.
 
 - [ ] Amazon, with a bucket in another region than the one given: browse, upload, replace, delete, folders, and names with accents, spaces and "+"
 - [ ] Amazon: whether `If-Match` and `If-None-Match` can go together. If not, `.conditionalWrite` is never reported there

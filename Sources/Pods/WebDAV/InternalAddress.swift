@@ -1,5 +1,6 @@
 import Foundation
 import NSpaceContracts
+import NSpaceWeb
 
 // Private concern: from a location to the address of a request, and from the address in an answer back to a name.
 // Requests are only ever built here, from the connection's own origin and checked names. An address that a server sends is
@@ -11,6 +12,8 @@ struct Address: Sendable {
     /// As it is written in a URL: lowercase, without the brackets of an IPv6 address
     let host: String
     let port: Int
+    /// As the connection has it, for the user: `host` can be another spelling
+    let name: String
     /// "https://example.com:8443", without a path
     let origin: String
     /// The names of the folder that is the root of the connection
@@ -18,6 +21,7 @@ struct Address: Sendable {
 
     init(_ profile: ConnectionProfile) throws {
         connection = profile.id
+        name = profile.host
         isSecure = profile.options["tls"] != "false"
         // A host that could end the authority, or hold a second one, would send the password to somebody else
         guard !profile.host.isEmpty, profile.host.unicodeScalars.allSatisfy({ !"/\\@?#[] \"<>".unicodeScalars.contains($0) && $0.value > 32 && $0.value != 127 })
@@ -38,6 +42,11 @@ struct Address: Sendable {
             guard let name = RemoteName(String($0)) else { throw FileSystemError(.invalidRequest) }
             return name
         }
+    }
+
+    /// For the checks before each request
+    var server: WebServer {
+        WebServer(connection: connection, name: name, port: port, isSecure: isSecure) { [own = WebServer.plain(host)] in $0 == own }
     }
 
     // MARK: Out

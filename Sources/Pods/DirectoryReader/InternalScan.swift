@@ -10,10 +10,7 @@ func scanFolder(_ request: ReadRequest, _ fileSystems: any FileSystemResolving) 
         let provider = try await fileSystems.provider(for: folder)
         let listing = try await provider.listing(of: folder)
         if let url = folder.localURL, case .symlink? = try? await provider.stat(folder).kind { throw linkRefused(url) }
-        var items: [FileItem] = []
-        items.reserveCapacity(listing.entries.count)
-        for entry in listing.entries where request.includeHidden || !entry.isHidden { items.append(FileItem(entry)) }
-        return (items, listing.unsafeNames)
+        return (visibleItems(of: listing, for: request), listing.unsafeNames)
     } catch let error as FileSystemError {
         // `detail` holds the system's own sentence, which names the folder and is in the user's language
         let message = error.detail ?? error.localizedDescription
@@ -23,6 +20,13 @@ func scanFolder(_ request: ReadRequest, _ fileSystems: any FileSystemResolving) 
         }
         throw DirectoryReadError(cls, "\(message)", underlying: error)
     }
+}
+
+func visibleItems(of listing: FolderListing, for request: ReadRequest) -> [FileItem] {
+    var items: [FileItem] = []
+    items.reserveCapacity(listing.entries.count)
+    for entry in listing.entries where request.includeHidden || !entry.isHidden { items.append(FileItem(entry)) }
+    return items
 }
 
 /// The provider opens a link to a folder, as the contract asks. A pane on this Mac never did: it shows the system's

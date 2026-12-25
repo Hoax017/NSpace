@@ -153,6 +153,12 @@
 	<false/>
 	<key>NSSupportsSuddenTermination</key>
 	<false/>
+	<!-- Decided by the owner on 2026-12-25. NSpace checks each connection itself: Sources/NSpaceWeb/CheckedSession.swift -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>NSpace asks Finder to show the comments you set, so they also appear in Finder's Get Info.</string>
 	<key>NSAppleScriptEnabled</key>

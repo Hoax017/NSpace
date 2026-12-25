@@ -4,6 +4,7 @@ import NSpaceContracts
 import DirectoryReader
 import IconThumb
 import FileMetadata
+import RemoteSession
 
 /// Miller column view (M9 ⌘3, QSpace/Finder style): a horizontally scrolling NSStackView of columns,
 /// each column = a single-column NSTableView (icon + name, row height 22, column width fixed at 220 in v1).
@@ -80,7 +81,8 @@ final class FileColumnViewController: NSViewController, LocationAwareView {
             guard let self, !self.suspended, self.view.window != nil else { return }
             if let col = self.columns.first(where: { $0.location == self.model.location }),
                !col.isLoading {
-                col.reload()
+                // A column on a server follows it by itself, so only the order or the filter can be new
+                if col.location.remote == nil { col.reload() } else { col.rearrange() }
             }
         }
         model.addOnMetadataChange { [weak self] in
@@ -133,6 +135,22 @@ final class FileColumnViewController: NSViewController, LocationAwareView {
     // MARK: Suspend/resume (called by PaneViewController on pane/layout switches; north star of zero background power)
 
     /// Cancels all in-flight column loads and preview thumbnails; later showDirectory calls only record pending
+    /// Off while the window cannot be seen: columns on a server then stop asking it
+    private var isOnScreen = true
+
+    func setOnScreen(_ visible: Bool) {
+        guard visible != isOnScreen else { return }
+        isOnScreen = visible
+        columns.forEach { $0.syncServer() }
+    }
+
+    var mayAskServer: Bool { isOnScreen && !suspended }
+
+    /// The focused column's, whose items the status bar counts
+    var serverStatus: ServerStatus? {
+        columns.indices.contains(focusedColumnIndex) ? columns[focusedColumnIndex].serverStatus : nil
+    }
+
     func suspend() {
         guard !suspended else { return }
         suspended = true
@@ -147,7 +165,7 @@ final class FileColumnViewController: NSViewController, LocationAwareView {
             pendingLocation = nil
             showDirectory(pending)
         } else if columns.contains(where: { $0.location == location }) {
-            reloadAllColumns()
+            columns.forEach { $0.wake() }
         } else {
             showDirectory(location)
         }
@@ -179,6 +197,12 @@ final class FileColumnViewController: NSViewController, LocationAwareView {
     func reloadAllColumns() {
         guard !suspended else { return }
         columns.forEach { $0.reload() }
+    }
+
+    /// The order or what is hidden changed
+    func rearrangeAllColumns() {
+        guard !suspended else { return }
+        columns.forEach { $0.rearrange() }
     }
 
     /// Redraw only (cut dimming changed)
@@ -387,11 +411,11 @@ final class FileColumnViewController: NSViewController, LocationAwareView {
 
     // MARK: Menu commands (responder chain; act on the focused column; rename unimplemented → not responding is honestly grayed out)
 
-    @objc private func hiddenRulesChanged(_ note: Notification) { reloadAllColumns() }
+    @objc private func hiddenRulesChanged(_ note: Notification) { rearrangeAllColumns() }
 
     @objc func toggleHiddenFiles(_ sender: Any?) {
         model.includeHidden.toggle()
-        reloadAllColumns()
+        rearrangeAllColumns()
     }
 
     @objc func refresh(_ sender: Any?) {
@@ -688,14 +712,72 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("UI is built in code; no xib") }
 
+    // MARK: A folder on a server (see `DirectoryViewModel`, which does the same for a pane)
+
+    private var server: ServerFolder?
+    var serverStatus: ServerStatus? { server?.status }
+
+    func syncServer() {
+        if owner?.mayAskServer == true { server?.start() } else { server?.stop() }
+    }
+
+    /// Visible again. A server tells what changed since, and only a folder of this Mac is read once more.
+    func wake() {
+        if server == nil { reload() } else { syncServer() }
+    }
+
+    /// The same contents in another order, or with other items hidden
+    func rearrange() {
+        guard let server else { return reload() }
+        if let listing = server.listing { show(listing) }
+    }
+
+    private func reloadFromServer() {
+        if let server { return server.refresh() }
+        guard let fileSystems = owner?.model.fileSystems else { return }
+        let folder = ServerFolder(location: location, fileSystems: fileSystems)
+        server = folder
+        folder.onContents = { [weak self, weak folder] in
+            guard let self, let folder else { return }
+            if let listing = folder.listing { return self.show(listing) }
+            self.loadTask?.cancel()
+            self.isLoading = folder.isWaiting
+            self.show(nil, tags: nil, problem: folder.isWaiting ? L10n.t("remote.loading") : folder.problem)
+        }
+        folder.onStatus = { [weak self, weak folder] in
+            guard let self, let folder else { return }
+            if folder.listing == nil, folder.isWaiting, !self.isLoading { return folder.onContents() }
+            self.isLoading = folder.isWaiting
+            self.owner?.columnContentChanged(self)
+        }
+        isLoading = true
+        problemLabel.stringValue = L10n.t("remote.loading")
+        syncServer()
+    }
+
+    private func show(_ listing: RemoteListing) {
+        loadTask?.cancel()
+        let request = readRequest
+        loadTask = Task { [weak self, reader] in
+            // Only a cancelled task fails here, and a newer one is then on its way
+            guard let snap = try? await reader.arrange(FolderListing(entries: listing.entries, unsafeNames: listing.unsafeNames), for: request),
+                  let self, !Task.isCancelled else { return }
+            self.isLoading = self.server?.isWaiting ?? false
+            self.show(snap, tags: nil, problem: nil)
+        }
+    }
+
     // MARK: Loading (column-private Task; stops on cancel)
 
+    private var readRequest: ReadRequest {
+        ReadRequest(location: location, includeHidden: owner?.model.includeHidden ?? false, sort: owner?.model.sort ?? SortSpec())
+    }
+
     func reload() {
+        if location.remote != nil { return reloadFromServer() }
         loadTask?.cancel()
         isLoading = true
-        let request = ReadRequest(location: location,
-                                  includeHidden: owner?.model.includeHidden ?? false,
-                                  sort: owner?.model.sort ?? SortSpec())
+        let request = readRequest
         let needsTagsFirst = owner?.model.tagsShapeList ?? false
         loadTask = Task { [weak self, reader] in
             var snap: DirectorySnapshot?
@@ -706,24 +788,25 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
             let tags = needsTagsFirst ? try? await Engines.metadata.read(loaded.compactMap(\.location.localURL)) : nil
             guard let self, !Task.isCancelled else { return }
             self.isLoading = false
-            // Keep the existing selection before refreshing (re-reads after FSEvents/operations don't lose it)
-            if self.desiredSelection.isEmpty {
-                self.desiredSelection = self.selectedItems.map(\.location)
-            }
-            if let tags { self.metadata = tags }
-            // Read failed → empty column in place (no alert). On a server that is common, so the column says why.
-            self.unsafeNames = snap?.unsafeNames ?? 0
-            self.problemLabel.stringValue = self.location.remote == nil ? "" : problem ?? ""
-            self.items = self.owner?.model.arranged(
-                loaded, metadata: self.metadata,
-                applyFilter: self.location == self.owner?.model.location) ?? loaded
-            self.isProgrammaticSelection = true
-            self.tableView.reloadData()
-            self.isProgrammaticSelection = false
-            self.applyDesiredSelectionIfLoaded()
-            self.owner?.columnContentChanged(self)
-            if tags == nil { self.refreshMetadata(for: loaded) }
+            self.show(snap, tags: tags, problem: problem)
         }
+    }
+
+    private func show(_ snap: DirectorySnapshot?, tags: [URL: ItemMetadata]?, problem: String?) {
+        let loaded = snap?.items ?? []
+        // Keep the existing selection before refreshing (re-reads after FSEvents/operations don't lose it)
+        if desiredSelection.isEmpty { desiredSelection = selectedItems.map(\.location) }
+        if let tags { metadata = tags }
+        // Read failed → empty column in place (no alert). On a server that is common, so the column says why.
+        unsafeNames = snap?.unsafeNames ?? 0
+        problemLabel.stringValue = location.remote == nil ? "" : problem ?? ""
+        items = owner?.model.arranged(loaded, metadata: metadata, applyFilter: location == owner?.model.location) ?? loaded
+        isProgrammaticSelection = true
+        tableView.reloadData()
+        isProgrammaticSelection = false
+        applyDesiredSelectionIfLoaded()
+        owner?.columnContentChanged(self)
+        if tags == nil { refreshMetadata(for: loaded) }
     }
 
     /// Reads tags after the column shows, then updates the visible rows in place
@@ -749,6 +832,7 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
     }
 
     func cancelLoad() {
+        server?.stop()
         loadTask?.cancel()
         loadTask = nil
         metadataTask?.cancel()

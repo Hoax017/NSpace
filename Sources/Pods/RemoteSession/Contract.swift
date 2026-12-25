@@ -7,6 +7,7 @@ import NSpaceContracts
 // - a cache of listings, in memory. It is for the eyes only: `list` and `stat` always ask the server.
 // - `updates(of:)`, which keeps the listing of a visible folder current, by the server's own notices or by asking again.
 // - the state of the connection, and attempts to reconnect for as long as a folder is being shown.
+// - `close`, after which nothing reaches the server through it: for a connection that was edited or let go of.
 // Design: docs/design/virtual-file-system.md, 3.4 and 3.8.
 
 public enum SessionState: Sendable, Equatable {
@@ -17,6 +18,12 @@ public enum SessionState: Sendable, Equatable {
     case offline(FileSystemError.Code)
     /// A test request is on its way
     case reconnecting
+
+    /// Trying again by itself would not help, and a wrong password sent again and again can lock the account
+    public static let needsUser: Set<FileSystemError.Code> = [.authenticationRequired, .authenticationFailed, .untrustedServer]
+
+    /// Only the user can bring the server back: by signing in, or by accepting a key
+    public var waitsForUser: Bool { if case .offline(let code) = self { Self.needsUser.contains(code) } else { false } }
 }
 
 /// The contents of a folder, as they were at one moment
@@ -47,6 +54,14 @@ public struct FolderStatus: Sendable, Equatable {
     public let listing: RemoteListing?
     /// Why the last attempt failed. nil when it did not.
     public let failure: FileSystemError.Code?
+    /// What the server or the provider said about it: data to show, as in `FileSystemError`
+    public let detail: String?
+
+    init(listing: RemoteListing?, failure: FileSystemError.Code? = nil, detail: String? = nil) {
+        self.listing = listing
+        self.failure = failure
+        self.detail = detail
+    }
 }
 
 public struct SessionPolicy: Sendable {

@@ -12,7 +12,17 @@ public actor DirectoryReader: DirectoryReading {
     public func load(_ request: ReadRequest) async throws -> DirectorySnapshot {
         generation += 1
         let gen = generation
-        var (items, unsafeNames) = try await scanFolder(request, fileSystems)
+        let (items, unsafeNames) = try await scanFolder(request, fileSystems)
+        return try snapshot(items, unsafeNames, request, gen)
+    }
+
+    public func arrange(_ listing: FolderListing, for request: ReadRequest) async throws -> DirectorySnapshot {
+        generation += 1
+        return try snapshot(visibleItems(of: listing, for: request), listing.unsafeNames, request, generation)
+    }
+
+    private func snapshot(_ found: [FileItem], _ unsafeNames: Int, _ request: ReadRequest, _ gen: UInt64) throws -> DirectorySnapshot {
+        var items = found
         try Task.checkCancellation()
         sortItems(&items, by: request.sort)
         try Task.checkCancellation()

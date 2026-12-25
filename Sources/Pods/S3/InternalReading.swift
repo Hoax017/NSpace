@@ -1,5 +1,6 @@
 import Foundation
 import NSpaceContracts
+import NSpaceWeb
 
 // Private concern: a file on its way here, with no more than a few chunks of it in memory.
 

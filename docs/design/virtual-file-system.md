@@ -221,7 +221,7 @@ A stream of bytes loses clones, extended attributes, Finder tags, ACLs and resou
 
 - **Secrets.** `ConnectionProfile` has no field for one. `Secret` cannot be encoded and prints as `<secret>`. V4 keeps secrets in the Keychain, one item per connection and kind, and refuses a typed address that contains a password after offering to move it there.
 - **Trust before secrets.** A provider asks `ServerTrust` before it sends a credential. A new SSH key is shown with its fingerprint and accepted once. A key that changed is a stop without a "continue" button: the old key has to be removed in the connection's settings. For TLS macOS decides, and an exception is for one certificate on one connection.
-- **Unencrypted protocols.** FTP and plain HTTP work, after a warning when the connection is made, and with a mark in the pane. Nothing falls back from TLS to clear text by itself.
+- **Unencrypted protocols.** FTP and plain HTTP work, with a mark in the manager, the sidebar and the pane. A server on the local network needs no question. For any other, nothing at all is sent before the user agrees (`ServerTrust.allowsClearText`, default no). A yes counts for one connection and its present host, port and scheme, is kept in `clear-text-consents.json`, and shows in the settings of the connection, where it can be taken back. An edit drops it, and so does an answer that cannot be written down. Nothing falls back from TLS to clear text by itself.
 - **Redirects.** Credentials never follow to another host, and `https` never becomes `http`.
 - **Hostile content.** Names as in 3.2. Listings have limits on size, on nesting and on a cursor that does not advance. XML is read without external entities. Server text is data to show.
 - **Links.** A link target from a server is never followed on this Mac. While a downloaded folder is written, a path through a link that the same download created is refused.
@@ -325,7 +325,7 @@ Rejected: `PUT` straight to the final name with `If-None-Match` or `If-Match`. I
 
 **Letter case.** On a server that takes "a" and "A" for one name, `Overwrite: T` from one to the other could delete the item before it moves. Before a move or copy between two names that differ only so, the provider lists the folder: with one of them there, it is a rename, through a third name when the server refuses the direct way.
 
-**Signing in.** NSpace makes the `Authorization` header itself: Digest (SHA-256, MD5) before Basic, or a bearer token. URLSession offers Digest too, but learns the challenge by sending the start of an upload twice. Nothing is sent before the server asks. Basic and tokens need TLS, or the user's consent through `acceptsClearText`. Kerberos and client certificates are never offered. A redirect is never followed, except the one that adds the slash of a folder, and that request is built anew for our own server.
+**Signing in.** NSpace makes the `Authorization` header itself: Digest (SHA-256, MD5) before Basic, or a bearer token. URLSession offers Digest too, but learns the challenge by sending the start of an upload twice. Nothing is sent before the server asks. Plain http goes through the checks of section 4.3, whatever the scheme. Kerberos and client certificates are never offered. A redirect is never followed, except the one that adds the slash of a folder, and that request is built anew for our own server.
 
 **Answers.** Addresses in a listing are read for the name in them and never contacted. One that names another host, another folder, an encoded slash, "..", or bytes that are not UTF-8 is left out and counted in `unsafeNames`. XML with a document type or an encoding other than UTF-8 and its relatives is refused, and so is more than 64 MB, 500,000 items or 32 levels. A listing that is cut short fails as a whole.
 
@@ -365,9 +365,32 @@ Pod `S3`, over URLSession, with signature version 4 written on CryptoKit and che
 
 **Deleting a folder.** First all keys are read. If one of them could not be shown, nothing is deleted and the answer is `.folderNotEmpty`. Then they go page by page, and the marker of the folder last. When it stops halfway, the effect is unknown.
 
-**Keys.** The secret is asked for at the first request, and again when it is refused, at most three times. The session token is asked for only when the key ID begins with "ASIA" or the server misses it. The secret never leaves this Mac, so plain http needs no consent, although the files are then readable on the way. A clock that is wrong by less than a day is allowed for. Of an error only the code is shown: the rest can repeat what was signed.
+**Keys.** The secret is asked for at the first request, and again when it is refused, at most three times. The session token is asked for only when the key ID begins with "ASIA" or the server misses it. The secret never leaves this Mac, but plain http still needs the consent of section 4.3, because the files can be read and changed on the way. An empty host means Amazon, which has https, so http is refused there without a question. A clock that is wrong by less than a day is allowed for. Of an error only the code is shown: the rest can repeat what was signed.
 
 **Not done.** Older versions of a file, storage classes, encryption with a key of one's own, tags, restoring from an archive, making buckets, and resuming an upload. A key without the right to list the bucket cannot write either, because the look before it is refused.
+
+### 4.3 The checks before a request (`NSpaceWeb`)
+
+The app has an App Transport Security exception (section 7), so macOS no longer stops plain http or an accepted certificate. NSpace decides instead, in one place: `Sources/NSpaceWeb/CheckedSession.swift`. It alone makes a `URLSession` and does not hand it out, and `pod-lint-swift.sh` refuses any other way out (`URLSession`, `Network`, sockets of CFNetwork, a redirect or certificate callback) in the whole of `Sources`. Web pods depend on this target, not on each other. TLS 1.2 stays the minimum, as App Transport Security has it.
+
+| | Local network | Any other server |
+|---|---|---|
+| http | allowed, marked "not encrypted" | refused until the user agrees, with a warning, even without a password |
+| https, certificate macOS trusts | allowed | allowed |
+| https, unknown certificate | confirmed once for the connection | the same, with a warning in red |
+| https, certificate that is not the accepted one | refused, and no button accepts it: the old one has to be removed in the settings first | the same |
+
+Cancel is the default button of each question. An edit of host, port or scheme drops what was accepted.
+
+**What is local.** 127/8, 10/8, 172.16/12, 192.168/16, 169.254/16, ::1, fe80::/10 and fc00::/7, written in the usual way. "10.1" or "010.0.0.1" are not: `inet_pton` and `getaddrinfo` read the second one differently. Neither are 0.0.0.0, addresses for carriers and VPNs (100.64/10), and IPv4 addresses inside IPv6 ones.
+
+**Names, for http.** `URLSession` tells the address only after it has connected, which is too late. So NSpace looks the name up itself, checks *every* address, and then sends the request to one of these addresses, with the name in the `Host` header and without a proxy. Another answer to the next look-up changes nothing, because there is no next look-up for that request, and each new request is checked again. Only "localhost", names below it, and names in `.local` can be local this way. A public name with a private address is not: on a strange network, whoever runs the DNS could otherwise send a password to himself without a question. A `.local` name with one public address is not either.
+
+**Names, for https.** The address cannot take the place of the name there, because the certificate is for the name. So only an address typed as such counts as local, and a `.local` name gets the warning. That decides the words of the question, not whether there is one.
+
+**Redirects** are never followed by `URLSession`. A provider that wants to go on makes a new request, which is checked like any other: another host or port, or http on a connection with https, is refused, and the consent of the first server does not count. WebDAV only takes up the slash at the end of a folder, on its own server and scheme.
+
+**Limits.** An attacker on the local network can answer for a `.local` name or an address, and http then gives him the password: that is what allowing http there means, and why the mark stays. A certificate that macOS trusts is accepted even if an exception was given before, because it proves the name.
 
 ## 5. The in-memory provider
 
@@ -422,6 +445,16 @@ V2a runs alone. V2b, V2c, V2d are in order, because they share `Contracts.swift`
 | V5a | New pod `RemoteSession`: a provider that wraps another. It caches listings, repeats reads, polls, and publishes online, offline and reconnecting | `Sources/Pods/RemoteSession` |
 | V5b | Wiring: age and offline mark in the pane, disabled commands, Reconnect | `DirectoryViewModel`, `PaneViewController`, `StatusBarView` |
 
+**V5b as built.** `ConnectionCenter` makes one `RemoteSession` per connection. Each folder on screen, a column included, has a `ServerFolder` in the app: it follows the session, keeps the last list, and says how old it is and what is wrong.
+
+- A list is called current only while the session is online and the list is younger than twice the polling interval. Anything else shows an age. A folder without a list never borrows the one of the folder before.
+- When the server is gone the list stays. When the server *answers* that the folder is gone or forbidden, the list goes: keeping it would be a lie, not a cache.
+- Sorting, hidden files and tag filters work on the last list and ask nobody.
+- A pane follows its server only while it can be seen. A layout that hides it, a covered or minimized window, or another Space ends the streams, the polling, the reconnection and the timer of the age. A test moves the clock by an hour and counts requests and sleepers: none.
+- After a refused sign-in, a refused identity, or Disconnect, only the user asks again. A window that comes back does not.
+- Disconnect, and an edit of the connection, close the session for good, so that nothing on its way uses the old settings. When one pane connects again, the others go on with its session.
+- A command that needs the server says "offline" only where it would work otherwise: a command that waits for V3c, or that is for files on this Mac, keeps that reason.
+
 ### V6: edit remote files
 
 | Step | Content | Owns |
@@ -453,7 +486,8 @@ Right after V1, six lanes can start: V2a, V3a, V4a with V4b, V5a, V6a and V7a. T
 
 ## 7. Decided by the owner
 
-Both on 2026-12-24, before phase 3:
+The first two on 2026-12-24, before phase 3:
 
 1. **SSH (P1, P6): the system's `/usr/bin/ssh`.** macOS offers apps no public SSH library, so NSpace speaks SFTP through the system's own tool. No dependency, and the user's keys, `~/.ssh/config` and agent keep working. Not chosen: a library, which would need a review and our own security updates.
 2. **SMB (P4): mounting through macOS.** A mounted share is a `.local` location, so nearly everything works on it. Accepted limit: a share whose server stops answering can block for a while. Not chosen: our own SMB client, a large amount of security-sensitive code for little gain.
+3. **App Transport Security (P3, P5), on 2026-12-25: an exception for the whole app** (`NSAllowsArbitraryLoads` in `Support/Info.plist`), and NSpace's own checks for each connection. macOS only takes exceptions for servers known when the app is built, and here the user types them. `NSAllowsLocalNetworking` alone would leave out a server elsewhere that the user accepts knowingly. The extensions keep the full protection. The rules are in 4.3.

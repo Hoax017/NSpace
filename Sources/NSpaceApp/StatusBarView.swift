@@ -11,6 +11,13 @@ final class StatusBarView: NSView {
     private let selectionPill = NSView()
     private let selectionLabel = NSTextField(labelWithString: "")
 
+    /// The state of the server, in place of the free space, which is only known for this Mac
+    private let serverIcon = NSImageView()
+    private let serverLabel = NSTextField(labelWithString: "")
+    private let serverButton = NSButton(title: "", target: nil, action: nil)
+    private var server: ServerStatus?
+    var onServerAction: (() -> Void)?
+
     init() {
         super.init(frame: .zero)
         wantsLayer = true
@@ -20,13 +27,31 @@ final class StatusBarView: NSView {
         addSubview(separator)
 
         // Count/available capacity: tabular digits (tabular-nums) so numbers do not jitter on refresh (Tufte)
-        for label in [countLabel, spaceLabel] {
+        for label in [countLabel, spaceLabel, serverLabel] {
             label.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
             label.textColor = .secondaryLabelColor
             label.lineBreakMode = .byTruncatingTail
             label.translatesAutoresizingMaskIntoConstraints = false
             addSubview(label)
         }
+
+        serverIcon.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)
+        serverIcon.contentTintColor = .systemOrange
+        serverIcon.symbolConfiguration = .init(pointSize: 11, weight: .regular)
+        serverIcon.setAccessibilityElement(false)       // The label beside it says it in words
+        serverButton.bezelStyle = .rounded
+        serverButton.controlSize = .mini
+        serverButton.font = .systemFont(ofSize: NSFont.systemFontSize(for: .mini))
+        serverButton.target = self
+        serverButton.action = #selector(serverTapped)
+        let trailing = NSStackView(views: [serverIcon, serverLabel, serverButton, spaceLabel])
+        trailing.orientation = .horizontal
+        trailing.spacing = 4
+        trailing.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(trailing)
+        // In a narrow pane the text gives way first and the button last, and none of them widens the window
+        serverLabel.setContentCompressionResistancePriority(.init(240), for: .horizontal)
+        serverButton.setContentCompressionResistancePriority(.init(480), for: .horizontal)
 
         // Selection pill (modeled on the stash count pill): 16pt centered in the 24pt bar, corner radius 8 = height/2
         selectionPill.wantsLayer = true
@@ -54,10 +79,11 @@ final class StatusBarView: NSView {
             selectionLabel.leadingAnchor.constraint(equalTo: selectionPill.leadingAnchor, constant: 8),
             selectionLabel.trailingAnchor.constraint(equalTo: selectionPill.trailingAnchor, constant: -8),
             selectionLabel.centerYAnchor.constraint(equalTo: selectionPill.centerYAnchor),
-            spaceLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
-            spaceLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            selectionPill.trailingAnchor.constraint(lessThanOrEqualTo: spaceLabel.leadingAnchor, constant: -8),
+            trailing.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            trailing.centerYAnchor.constraint(equalTo: centerYAnchor),
+            selectionPill.trailingAnchor.constraint(lessThanOrEqualTo: trailing.leadingAnchor, constant: -8),
         ])
+        show(nil)
         applyAccentColor()
         NotificationCenter.default.addObserver(self, selector: #selector(themeChanged),
                                                name: .nspaceThemeChanged, object: nil)
@@ -69,6 +95,38 @@ final class StatusBarView: NSView {
     deinit { NotificationCenter.default.removeObserver(self) }
 
     var testTexts: (count: String, space: String) { (countLabel.stringValue, spaceLabel.stringValue) }
+
+    // MARK: Server
+
+    var testServer: (text: String, isWarning: Bool, action: String?) {
+        (serverLabel.isHidden ? "" : serverLabel.stringValue, !serverIcon.isHidden, serverButton.isHidden ? nil : serverButton.title)
+    }
+
+    func updateServer(_ status: ServerStatus?) {
+        guard status != server else { return }
+        let before = server
+        server = status
+        show(status)
+        // Said when the server goes and when it is back, not with every minute of age or attempt to reconnect
+        guard window?.isKeyWindow == true, before?.isWarning ?? false != status?.isWarning ?? false else { return }
+        NSAccessibility.post(element: self, notification: .announcementRequested, userInfo: [
+            .announcement: status.map { [$0.text, $0.explanation].compactMap { $0 }.joined(separator: ". ") } ?? L10n.t("remote.status.back"),
+            .priority: NSAccessibilityPriorityLevel.medium.rawValue,
+        ])
+    }
+
+    private func show(_ status: ServerStatus?) {
+        serverLabel.stringValue = status?.text ?? ""
+        serverLabel.toolTip = [status?.text, status?.explanation].compactMap { $0 }.joined(separator: "\n")
+        serverLabel.setAccessibilityHelp(status?.explanation)
+        serverLabel.isHidden = status == nil
+        serverIcon.isHidden = status?.isWarning != true
+        serverButton.title = status?.action ?? ""
+        serverButton.toolTip = status?.explanation
+        serverButton.isHidden = status?.action == nil
+    }
+
+    @objc private func serverTapped() { onServerAction?() }
 
     /// UISelfTest probe: whether the selection pill is currently visible
     var selectionPillVisible: Bool { !selectionPill.isHidden }

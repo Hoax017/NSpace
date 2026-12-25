@@ -111,6 +111,28 @@ private actor Reports {
         #expect(await person.questions == 0)
     }
 
+    @Test func clearTextIsRefusedUnlessTheUserAgreesAndTheAnswerIsKept() async throws {
+        let store = TrustStore(directory: dir), yes = Person(true), no = Person(false), reports = Reports()
+        #expect(await !SavedServerTrust(store: store, confirm: { _, _ in true }, report: { _, _, _ in }).allowsClearText(host: "a.test", port: 80, for: one.id), "no by default")
+        func trust(_ person: Person<Bool>) -> any ServerTrust {
+            SavedServerTrust(store: store, confirm: { _, _ in false }, report: { error, _, _ in await reports.add(error) }, confirmClearText: { _, _ in await person.ask() })
+        }
+        #expect(await !trust(no).allowsClearText(host: "a.test", port: 80, for: one.id))
+        #expect(await trust(yes).allowsClearText(host: "a.test", port: 80, for: one.id))
+        #expect(await trust(no).allowsClearText(host: "A.test.", port: 80, for: one.id))
+        #expect(await yes.questions == 1)
+        #expect(await no.questions == 1)
+        #expect(await !trust(no).allowsClearText(host: "a.test", port: 81, for: one.id))
+        #expect(await !trust(no).allowsClearText(host: "a.test", port: 80, for: ConnectionID()))
+        // What cannot be written down is not allowed: nobody could take it back
+        let blocked = dir.appendingPathComponent("blocked")
+        try Data().write(to: blocked)
+        let broken = SavedServerTrust(store: TrustStore(directory: blocked), confirm: { _, _ in false }, report: { error, _, _ in await reports.add(error) },
+                                      confirmClearText: { _, _ in true })
+        #expect(await !broken.allowsClearText(host: "a.test", port: 80, for: one.id))
+        #expect(await reports.reasons.count == 1)
+    }
+
     @Test func anUnknownServerIsAskedAboutOnce() async throws {
         let reports = Reports()
         func trust(_ person: Person<Bool>) -> any ServerTrust {

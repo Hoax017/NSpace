@@ -1,18 +1,25 @@
 import Foundation
 import NSpaceContracts
 
-/// SSH host keys the user accepted, and TLS certificates accepted although the system does not trust them. One per process.
+/// SSH host keys the user accepted, TLS certificates accepted although the system does not trust them, and connections allowed to
+/// go without encryption. One per process.
 ///
 /// A server that is known, and now shows anything else, is `.changed`, a different key type included: otherwise someone in the
 /// middle would only need to offer a type NSpace has not seen. A provider should therefore ask for `algorithms(for:)` first.
 public actor TrustStore {
     public static let fileName = "trusted-servers.json"
 
+    public static let clearTextFileName = "clear-text-consents.json"
+
     private var file: DocumentFile<[TrustedServer]>
+    /// Losing it is harmless: the user is asked again
+    private var clearText: DocumentFile<[ClearTextConsent]>
 
     public init(directory: URL) {
         file = DocumentFile(url: directory.appendingPathComponent(Self.fileName), format: "nspace-trusted-servers",
                             label: "trusted servers", empty: [])
+        clearText = DocumentFile(url: directory.appendingPathComponent(Self.clearTextFileName), format: "nspace-clear-text-consents",
+                                 label: "connections allowed without encryption", empty: [])
     }
 
     /// Throws while the loss of a damaged file has not been taken with `takeProblem`: until the user knows, a server whose
@@ -48,7 +55,7 @@ public actor TrustStore {
 
     /// What was accepted for this connection, for its settings: the host keys of its server, and its own exceptions for certificates
     public func servers(of connection: SavedConnection) throws -> [TrustedServer] {
-        let endpoint = ServerEndpoint(host: connection.host, port: connection.effectivePort)
+        let endpoint = connection.endpoint
         return try file.load().filter {
             switch $0.identity.kind {
             case .sshHostKey: connection.kind == .sftp && $0.identity.endpoint == endpoint
@@ -57,11 +64,47 @@ public actor TrustStore {
         }
     }
 
-    /// The exceptions of a connection that was deleted. Nothing else could remove them, and they name its server.
+    /// What was accepted for a connection that was deleted. Nothing else could remove it, and it names its server.
     public func forgetExceptions(of connection: ConnectionID) throws {
-        let all = try file.load()
-        let kept = all.filter { $0.connection != connection }
+        try removeAll(where: { $0.connection == connection }, { $0.connection == connection })
+    }
+
+    /// Drops what was accepted for another host, port or scheme than the connection has now. Going back to the old one asks again.
+    public func settle(_ connection: SavedConnection) throws {
+        try removeAll(where: { $0.connection == connection.id && !(connection.isEncrypted && $0.identity.endpoint == connection.endpoint) },
+                      { $0.connection == connection.id && !(!connection.isEncrypted && $0.endpoint == connection.endpoint) })
+    }
+
+    /// One file that cannot be written must not keep the other as it was
+    private func removeAll(where server: (TrustedServer) -> Bool, _ consent: (ClearTextConsent) -> Bool) throws {
+        let consents = Result {
+            let all = try clearText.load(), kept = all.filter { !consent($0) }
+            if kept.count != all.count { try clearText.save(kept) }
+        }
+        let all = try file.load(), kept = all.filter { !server($0) }
         if kept.count != all.count { try file.save(kept) }
+        try consents.get()
+    }
+
+    // MARK: Without encryption
+
+    public func allowsClearText(to endpoint: ServerEndpoint, for connection: ConnectionID) throws -> Bool {
+        try clearText.load().contains { $0.connection == connection && $0.endpoint == endpoint }
+    }
+
+    public func allowClearText(to endpoint: ServerEndpoint, for connection: ConnectionID, on date: Date = Date()) throws {
+        let others = try clearText.load().filter { $0.connection != connection }
+        try clearText.save(others + [ClearTextConsent(connection: connection, host: endpoint.host, port: endpoint.port, added: date)])
+    }
+
+    /// For the settings of the connection
+    public func clearTextConsent(of connection: SavedConnection) throws -> ClearTextConsent? {
+        try clearText.load().first { $0.connection == connection.id && $0.endpoint == connection.endpoint }
+    }
+
+    /// The user takes it back
+    public func forgetClearText(of connection: ConnectionID) throws {
+        try clearText.save(try clearText.load().filter { $0.connection != connection })
     }
 
     public func all() throws -> [TrustedServer] { try file.load() }

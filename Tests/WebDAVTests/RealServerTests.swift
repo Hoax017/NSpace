@@ -16,11 +16,11 @@ struct RealServerTests {
     }
 
     private func place(_ area: String = "open", secure: Bool = false, _ credentials: any CredentialSource = TestCredentials(nil), trust: any ServerTrust = TestTrust(false),
-                       clearText: Bool = false, patience: WebDAVPatience = WebDAVPatience()) throws -> Place {
+                       patience: WebDAVPatience = WebDAVPatience()) throws -> Place {
         let server = try #require(ApacheServer.shared)
         let (disk, path) = try server.newFolder(in: area)
         let profile = profile(port: secure ? server.securePort : server.plainPort, path: path, tls: secure, user: ApacheServer.user)
-        return Place(provider: try WebDAV(profile: profile, credentials: credentials, trust: trust, acceptsClearText: { clearText }, patience: patience), root: profile.root, disk: disk)
+        return Place(provider: try WebDAV(profile: profile, credentials: credentials, trust: trust, patience: patience), root: profile.root, disk: disk)
     }
 
     // MARK: TLS and sign-in
@@ -53,13 +53,6 @@ struct RealServerTests {
             } catch let error as FileSystemError where error.code == .timedOut {}
         }
         #expect(isListed)
-    }
-
-    @Test func aPasswordOverPlainHTTPNeedsTheUser() async throws {
-        let refused = try place("basic", TestCredentials(ApacheServer.password))
-        #expect(await failure { _ = try await refused.provider.list(refused.root, after: nil) }?.code == .untrustedServer)
-        let accepted = try place("basic", TestCredentials(ApacheServer.password), clearText: true)
-        #expect(try await accepted.provider.listAll(accepted.root).isEmpty)
     }
 
     // MARK: Files

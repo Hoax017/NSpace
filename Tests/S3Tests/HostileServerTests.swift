@@ -2,6 +2,7 @@ import Foundation
 import NSpaceContracts
 import NSpaceTestSupport
 import Testing
+import NSpaceWeb
 @testable import S3
 
 /// Long enough for a busy Mac to answer the look before the change
@@ -26,6 +27,17 @@ private func names(_ page: ListPage) -> [String] { page.entries.compactMap { $0.
         #expect(names(page) == ["good", "line\nbreak", "sub"])
         // "..", ".", the second "good", "other", "a/b", and "/", "../", the folder itself, "evil/" and the one without a slash
         #expect(page.unsafeNames == 10)
+    }
+
+    /// 127.1 leads to this Mac, but is not written like an address, so nobody can be sure of it
+    @Test func plainHTTPElsewhereSendsNothingWithoutTheUser() async throws {
+        let server = try TinyS3()
+        defer { server.stop() }
+        let place = profile(port: server.port, host: "127.1")
+        let (provider, root) = try connect(place)
+        #expect(await failure { _ = try await provider.list(root, after: nil) }?.code == .untrustedServer)
+        #expect(await failure { _ = try await provider.createFolder(root.child("a")) }?.effect == FileSystemError.Effect.none)
+        #expect(server.connectionCount == 0)
     }
 
     @Test func aFileAndAFolderOfOneNameStayApart() async throws {

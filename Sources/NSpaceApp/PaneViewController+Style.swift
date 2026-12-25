@@ -68,7 +68,7 @@ extension PaneViewController {
     /// Applies a style to this folder right away, and to the rule when the folder has one
     func applyStyle(_ style: ViewStyle) {
         applyOptions(of: style)
-        activeTab.model.reload()
+        activeTab.model.rearrange()
         if let mode = style.viewMode.flatMap(PaneViewMode.init(rawValue:)) { setViewMode(mode) }
         rememberViewChange()
     }

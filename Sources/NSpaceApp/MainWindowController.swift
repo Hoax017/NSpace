@@ -232,6 +232,7 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
     /// Called by AppDelegate on window close (the event monitor must be torn down explicitly)
     func teardown() {
         NotificationCenter.default.removeObserver(self)
+        grid.letGo()
         detail.teardown()
         tabSwitcher.cancel()
         if let keyMonitor {

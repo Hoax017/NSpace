@@ -1,5 +1,6 @@
 import Foundation
 import NSpaceContracts
+import NSpaceWeb
 
 // Private concern: the keys, in memory only, asked for when they are first needed and again when the server refuses them.
 
