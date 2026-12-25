@@ -337,7 +337,7 @@ private struct MacAndServer: FileSystemResolving {
                 #expect(!enabled, "\(action)")
                 #expect(said { target.perform(action, with: item) } == [reason], "\(action)")
             }
-            #expect(gated > 20)
+            #expect(gated > 12)
             #expect(f.wc.window?.attachedSheet == nil)
             #expect(f.location == f.folder)
         }
@@ -363,9 +363,11 @@ private struct MacAndServer: FileSystemResolving {
             try FaultFixture.write(to: file)
             f.wc.stashShelf.add([file])
             await eventually("stashed") { f.wc.stashShelf.items.count == 1 }
-            #expect(said { f.wc.stashShelf.perform(.moveHere) } == [.notYet])
-            #expect(said { f.wc.stashShelf.perform(.copyHere) } == [.notYet])
-            #expect(f.wc.stashShelf.items.count == 1)
+            // This kernel has no nodes, so the transfer is asked for and fails
+            f.wc.stashShelf.perform(.moveHere)
+            let runs = await f.wc.kernel.projections()
+            for await run in runs where run.state.isTerminal { break }
+            #expect(f.wc.stashShelf.items.count == 1, "it stays on the shelf until it has landed")
             #expect(FileManager.default.fileExists(atPath: file.path))
         }
     }

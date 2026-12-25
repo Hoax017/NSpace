@@ -287,7 +287,7 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget, Loca
             self.open(file)
         }
         // Drag: same semantics as the list (drag out NSURL; drop on a directory item or empty space = current directory, ⌥ copies)
-        collectionView.registerForDraggedTypes([.fileURL])
+        collectionView.registerForDraggedTypes(ItemPasteboard.types)
         collectionView.setDraggingSourceOperationMask([.copy, .move, .generic], forLocal: true)
         collectionView.setDraggingSourceOperationMask([.copy, .move, .generic], forLocal: false)
 
@@ -489,7 +489,7 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget, Loca
         for ip in collectionView.indexPathsForVisibleItems() {
             guard let cell = collectionView.item(at: ip) as? FileIconItem,
                   let file = fileItem(at: ip) else { continue }
-            let cut = file.location.localURL.flatMap { coordinator?.isCut($0) } ?? false
+            let cut = coordinator?.isCut(file.location) ?? false
             cell.configure(icon: thumbOverlay[file] ?? Formatters.fullIcon(for: file),
                            name: file.name, dimmed: file.isHidden || cut)
             cell.decorate(FileDecoration(file, model.metadata[file], largeIcon: true))
@@ -781,12 +781,12 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget, Loca
     @objc func toggleHiddenFiles(_ sender: Any?) { model.includeHidden.toggle() }
     @objc func refresh(_ sender: Any?) { model.reload() }
 
-    @objc func copyItems(_ sender: Any?) { withLocalSelection(#selector(copyItems(_:))) { coordinator?.copy($0) } }
-    @objc func cutItems(_ sender: Any?) { withLocalSelection(#selector(cutItems(_:))) { coordinator?.cut($0) } }
+    @objc func copyItems(_ sender: Any?) { withSelection(#selector(copyItems(_:))) { coordinator?.copy($0) } }
+    @objc func cutItems(_ sender: Any?) { withSelection(#selector(cutItems(_:))) { coordinator?.cut($0) } }
     /// Put Back (only inside the Trash; works only for items in the ledger, others honestly grayed out)
     @objc func putBackItems(_ sender: Any?) { withLocalSelection(#selector(putBackItems(_:))) { coordinator?.putBack($0) } }
 
-    @objc func pasteItems(_ sender: Any?) { withLocalFolder(#selector(pasteItems(_:))) { coordinator?.paste(into: $0, revealIn: self) } }
+    @objc func pasteItems(_ sender: Any?) { withFolder(#selector(pasteItems(_:))) { coordinator?.paste(into: $0, revealIn: self) } }
     /// Copy Path (⌘⇧C): **with nothing selected, falls back to the current directory**. Pressing the shortcut on empty space in a folder
     /// means "copy the path of the folder I'm in" (Finder's ⌥⌘C on empty space also gives the current folder).
     /// It used to pass only selectedURLs, an empty array with no selection, which copyPaths' guard swallowed, so the shortcut seemed dead.
@@ -800,15 +800,15 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget, Loca
     @objc func cut(_ sender: Any?) { cutItems(sender) }
     @objc func paste(_ sender: Any?) { pasteItems(sender) }
 
-    @objc func duplicateItems(_ sender: Any?) { withLocalSelection(#selector(duplicateItems(_:))) { coordinator?.duplicate($0) } }
-    @objc func moveToTrash(_ sender: Any?) { withLocalSelection(#selector(moveToTrash(_:))) { coordinator?.moveToTrash($0) } }
-    @objc func newFolderHere(_ sender: Any?) { withLocalFolder(#selector(newFolderHere(_:))) { coordinator?.newFolder(in: $0, revealIn: self) } }
+    @objc func duplicateItems(_ sender: Any?) { withSelection(#selector(duplicateItems(_:))) { coordinator?.duplicate($0) } }
+    @objc func moveToTrash(_ sender: Any?) { withSelection(#selector(moveToTrash(_:))) { coordinator?.moveToTrash($0) } }
+    @objc func newFolderHere(_ sender: Any?) { withFolder(#selector(newFolderHere(_:))) { coordinator?.newFolder(in: $0, revealIn: self) } }
     @objc func editTags(_ sender: Any?) { withLocalSelection(#selector(editTags(_:))) { _ in coordinator?.metadataActions.editTags(of: selectedItems, host: self) } }
     @objc func editComment(_ sender: Any?) { withLocalSelection(#selector(editComment(_:))) { _ in coordinator?.metadataActions.editComment(of: selectedItems) } }
     @objc func editFolderIcon(_ sender: Any?) { withLocalSelection(#selector(editFolderIcon(_:))) { _ in coordinator?.metadataActions.editFolderIcon(of: selectedItems) } }
-    @objc func newFileHere(_ sender: Any?) { withLocalFolder(#selector(newFileHere(_:))) { coordinator?.newFile(in: $0, revealIn: self) } }
-    @objc func copyToOtherPane(_ sender: Any?) { withLocalSelection(#selector(copyToOtherPane(_:))) { coordinator?.copyToOtherPane($0) } }
-    @objc func moveToOtherPane(_ sender: Any?) { withLocalSelection(#selector(moveToOtherPane(_:))) { coordinator?.moveToOtherPane($0) } }
+    @objc func newFileHere(_ sender: Any?) { withFolder(#selector(newFileHere(_:))) { coordinator?.newFile(in: $0, revealIn: self) } }
+    @objc func copyToOtherPane(_ sender: Any?) { withSelection(#selector(copyToOtherPane(_:))) { coordinator?.copyToOtherPane($0) } }
+    @objc func moveToOtherPane(_ sender: Any?) { withSelection(#selector(moveToOtherPane(_:))) { coordinator?.moveToOtherPane($0) } }
 
     @objc func openSelected(_ sender: Any?) {
         guard !refuses(#selector(openSelected(_:))) else { return }
@@ -892,6 +892,7 @@ extension FileIconGridViewController: MetadataMenuHost {
 
 extension FileIconGridViewController: @preconcurrency NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        nameTrash(menuItem)
         if RemoteGate.disables(menuItem, for: refusal(of: menuItem.action)) { return false }
         let hasSelection = !collectionView.selectionIndexPaths.isEmpty
         switch menuItem.action {
@@ -910,8 +911,7 @@ extension FileIconGridViewController: @preconcurrency NSMenuItemValidation {
         // so emptying the Trash later would really lose them. Same fix across all three views.
         case #selector(pasteItems(_:)), #selector(paste(_:)):
             if TrashLocation.isInsideTrash(currentLocation) { return false }
-            return NSPasteboard.general.canReadObject(forClasses: [NSURL.self],
-                                                      options: [.urlReadingFileURLsOnly: true])
+            return ItemPasteboard.hasItems(coordinator?.pasteboard ?? .general)
         case #selector(newFolderHere(_:)), #selector(newFileHere(_:)):
             return !TrashLocation.isInsideTrash(currentLocation)
         case #selector(setIconSpacing(_:)):
@@ -944,7 +944,7 @@ extension FileIconGridViewController: NSCollectionViewDataSource, NSCollectionVi
         let item = collectionView.makeItem(withIdentifier: FileIconItem.reuseID, for: indexPath)
         guard let cell = item as? FileIconItem, let file = fileItem(at: indexPath) else { return item }
         cell.apply(iconLayout)
-        let cut = file.location.localURL.flatMap { coordinator?.isCut($0) } ?? false
+        let cut = coordinator?.isCut(file.location) ?? false
         // Fast path shows the type icon first; a delivered content thumbnail is used directly (upgrade path in requestThumbnail)
         cell.configure(icon: thumbOverlay[file] ?? Formatters.fullIcon(for: file),
                        name: file.name, dimmed: file.isHidden || cut)
@@ -1006,7 +1006,7 @@ extension FileIconGridViewController: NSCollectionViewDataSource, NSCollectionVi
 
     func collectionView(_ collectionView: NSCollectionView,
                         pasteboardWriterForItemAt indexPath: IndexPath) -> (any NSPasteboardWriting)? {
-        fileItem(at: indexPath)?.location.localURL as NSURL?
+        fileItem(at: indexPath).flatMap { ItemPasteboard.writer(for: $0.location) }
     }
 
     // MARK: Drop target (BG-1: the destination only sends intent; kind decision and submission live in the coordinator)
@@ -1014,7 +1014,8 @@ extension FileIconGridViewController: NSCollectionViewDataSource, NSCollectionVi
     func collectionView(_ collectionView: NSCollectionView, validateDrop draggingInfo: any NSDraggingInfo,
                         proposedIndexPath: AutoreleasingUnsafeMutablePointer<NSIndexPath>,
                         dropOperation: UnsafeMutablePointer<NSCollectionView.DropOperation>) -> NSDragOperation {
-        guard let urls = Self.draggedFileURLs(draggingInfo), !urls.isEmpty else { return [] }
+        let items = ItemPasteboard.read(draggingInfo.draggingPasteboard)
+        guard !items.isEmpty else { return [] }
         // Normalize the destination: directory item = drop into that folder; file item/empty space = drop into the current directory
         var place = currentLocation
         let dropItem = fileItem(at: proposedIndexPath.pointee as IndexPath)
@@ -1023,35 +1024,22 @@ extension FileIconGridViewController: NSCollectionViewDataSource, NSCollectionVi
         } else {
             dropOperation.pointee = .before
         }
-        guard let target = DropFeedback.localTarget(place, in: view.window) else { return [] }
-        // Refuse dropping a directory into itself/a descendant
-        guard urls.allSatisfy({ !FileOpsCoordinator.isSelfOrDescendant(destination: target, ofSource: $0) }) else {
-            return []
-        }
-        guard !DropFeedback.refusesTrash(target, in: view.window) else { return [] }
-        // Same decision as the submission in dropTransfer (drag preference + ⌥ + volume), so the cursor cannot disagree with it
-        let willMove = FileOpsCoordinator.effectiveMove(
-            urls: urls, into: target, optionCopy: draggingInfo.draggingSourceOperationMask == .copy)
-        return DropFeedback.operation(willMove: willMove, urls: urls, target: target)
+        return DropFeedback.operation(items, into: place, optionCopy: draggingInfo.draggingSourceOperationMask == .copy,
+                                      isReachable: model.isServerReachable, in: view.window)
     }
 
     func collectionView(_ collectionView: NSCollectionView, acceptDrop draggingInfo: any NSDraggingInfo,
                         indexPath: IndexPath, dropOperation: NSCollectionView.DropOperation) -> Bool {
-        guard let urls = Self.draggedFileURLs(draggingInfo), !urls.isEmpty else { return false }
+        let items = ItemPasteboard.read(draggingInfo.draggingPasteboard)
+        guard !items.isEmpty else { return false }
         var place = currentLocation
         if dropOperation == .on, let f = fileItem(at: indexPath), f.isDirectory, !f.isPackage {
             place = f.location
         }
-        guard let target = place.localURL else { return false }
-        coordinator?.dropTransfer(urls: urls, into: target,
-                                  forceCopy: draggingInfo.draggingSourceOperationMask == .copy)
+        coordinator?.dropTransfer(items, into: place, forceCopy: draggingInfo.draggingSourceOperationMask == .copy)
         return true
     }
 
-    private static func draggedFileURLs(_ info: any NSDraggingInfo) -> [URL]? {
-        info.draggingPasteboard.readObjects(forClasses: [NSURL.self],
-                                            options: [.urlReadingFileURLsOnly: true]) as? [URL]
-    }
 }
 
 // MARK: - Quick Look data source/delegate (multi-selection preview; zoom animation anchored to the item's icon area)

@@ -142,6 +142,7 @@ public enum HistoryBuilder {
 
     public static func steps(of spec: OperationSpec, receipt: OperationReceipt,
                              occupiedBefore: Set<String>, startedAt: Date) -> [HistoryStep] {
+        if let changes = receipt.changes { return changes.steps(isRename: spec.kind == .rename) + receipt.trashed.map { .trashed($0) } }
         let created = receipt.created
         switch spec.kind {
         case .copy:
@@ -157,7 +158,7 @@ public enum HistoryBuilder {
             return [.renamed(from: source, to: target)]
         case .trash:
             return receipt.trashed.map { .trashed($0) }
-        case .delete:
+        case .delete, .restore:
             return []
         }
     }
@@ -212,6 +213,8 @@ public enum HistoryUndoBlocker: Sendable, Equatable {
     case missing(String)
     /// Its original place is taken
     case occupied(String)
+    /// Someone changed it since, or put something into it: undo would take that along
+    case changed(String)
     /// The step touches a server, which cannot be checked or undone from here. Named as shown on screen.
     case notOnThisMac(String)
 }

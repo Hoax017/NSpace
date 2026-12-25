@@ -17,6 +17,8 @@ enum HistoryUndoResult: Equatable {
     case undone(leftInPlace: Int)
     /// Nothing was touched
     case refused([HistoryUndoBlocker])
+    /// Nothing was touched, because a place could not be looked at. The text says why.
+    case unreachable(String)
     /// Stopped part way, or the user cancelled: the line stays undoable for what is left
     case stopped
 }
@@ -66,6 +68,7 @@ extension FileOpsCoordinator {
     /// Undoes one line, newest step first. Checks the whole line before touching anything,
     /// and stops at the first step that does not land, leaving the rest as it is.
     func undoHistory(_ group: HistoryGroup) async -> HistoryUndoResult {
+        if ServerUndoPlanner.handles(group) { return await undoOnServers(group) }
         let plan = await Task.detached { HistoryUndoPlanner.plan(group) }.value
         guard plan.blockers.isEmpty else { return .refused(plan.blockers) }
         for action in plan.actions {

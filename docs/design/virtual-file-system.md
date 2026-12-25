@@ -430,6 +430,18 @@ V2a runs alone. V2b, V2c, V2d are in order, because they share `Contracts.swift`
 | V3b | Shortcuts: `move` and `copy` inside one provider; several small files at once within `maxConcurrentRequests` | the same pod |
 | V3c | Wiring: routing node, async pause, new folder, rename, delete and trash on servers, undo rules, quarantine | `FileOpsCoordinator*`, `Scheduler`, `AppDelegate` |
 
+**V3c as built.** `RemoteOperationNode` in the app takes every operation with a server in it. Transfers and renames go to `RemoteTransfer`, and new items, trash, restore and delete to a small pod of their own, `RemoteOps`.
+
+- Views hand places to `FileOpsCoordinator+Servers`. When all of them are on this Mac, the call goes to the method for URLs that was there before.
+- A receipt lists its `changes`: created, moved, or joined with something that was there. History takes them as they are, with versions, and guesses nothing. A file that has no version is not offered for undo.
+- Undo looks at every item first. One that changed, a new item in a created folder, or a taken old place refuses the whole line.
+- A move that stopped half way can be undone only for the items that went over completely.
+- A lost answer is looked into with `stat`, and what is still unknown is a failure that says so. Nothing is sent twice.
+- One connection counts as one volume for a drop: it moves there, and copies everywhere else.
+- Items on a server are on the pasteboard in a type of this app, never as a path or a promise. So nothing can be dragged or pasted into another app yet.
+- A name that the destination refuses is reported, and the item is left out. The conflict panel does not ask for another name.
+- Items in a server's trash are not in the ledger, since Put Back is a command of the Trash folder and a server's trash is not browsed. Undo brings them back within the session, or from the history.
+
 ### V4: connections
 
 | Step | Content | Owns |
@@ -453,7 +465,7 @@ V2a runs alone. V2b, V2c, V2d are in order, because they share `Contracts.swift`
 - A pane follows its server only while it can be seen. A layout that hides it, a covered or minimized window, or another Space ends the streams, the polling, the reconnection and the timer of the age. A test moves the clock by an hour and counts requests and sleepers: none.
 - After a refused sign-in, a refused identity, or Disconnect, only the user asks again. A window that comes back does not.
 - Disconnect, and an edit of the connection, close the session for good, so that nothing on its way uses the old settings. When one pane connects again, the others go on with its session.
-- A command that needs the server says "offline" only where it would work otherwise: a command that waits for V3c, or that is for files on this Mac, keeps that reason.
+- A command that needs the server says "offline" only where it would work otherwise: a command that is for files on this Mac keeps that reason.
 
 ### V6: edit remote files
 

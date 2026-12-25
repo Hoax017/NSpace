@@ -52,6 +52,8 @@ public struct PathClaims: Sendable, Equatable {
             self.init(writingAt: spec.sources + destination)
         case .trash, .delete:
             self.init(writingAt: spec.sources)
+        case .restore:
+            self.init(writingAt: spec.sources + spec.trashed.flatMap { [$0.original, $0.trashed] })
         case .rename:
             let targets = spec.newName.map { name in parents.map { Self.item(named: name, in: $0) } } ?? []
             self.init(writingAt: spec.sources + targets)
@@ -86,7 +88,7 @@ public struct SchedulerRequest: Sendable {
     public let id: UUID
     public let priority: SchedulerPriority
     public let claims: PathClaims
-    /// Whether the node stops at `waitWhilePaused` once running. Others can only be paused before they start.
+    /// Whether the node stops at `waitWhilePaused` or `holdWhilePaused` once running. Others can only be paused before they start.
     public let pausableWhileRunning: Bool
 
     public init(id: UUID, priority: SchedulerPriority = .normal, claims: PathClaims = PathClaims(),

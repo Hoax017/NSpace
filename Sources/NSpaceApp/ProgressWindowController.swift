@@ -432,6 +432,7 @@ final class ProgressRowView: NSView {
         case .newFile: "doc.badge.plus"
         case .compress: "doc.zipper"
         case .extract: "arrow.up.bin"
+        case .restore: "arrow.uturn.backward"
         case .delete: "trash.slash"      // Permanent delete: slashed can, clearly distinct from "Move to Trash"
         }
     }

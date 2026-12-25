@@ -1,4 +1,5 @@
 import AppKit
+import NSpaceContracts
 import StashStore
 
 /// Stash shelf actions (action rows at the end of the group; FG-1: an empty shelf shows none of these rows)
@@ -67,6 +68,18 @@ final class StashShelfController {
         }
     }
 
+    /// As dropped, or the selection of a pane: places on servers are kept too
+    func add(_ items: [FileLocation]) {
+        guard !items.isEmpty else { return }
+        Task {
+            do {
+                try await store.add(locations: items)
+                Toast.show(L10n.f("toast.stashed", items.count), in: grid?.view.window)
+            } catch { onError?(error.localizedDescription) }
+            await refresh()
+        }
+    }
+
     func remove(ids: [UUID]) {
         guard !ids.isEmpty else { return }
         Task {
@@ -94,12 +107,17 @@ final class StashShelfController {
 
     /// Copies/moves the whole stash to the current pane; clears moved items once the move finishes
     private func transferAll(move: Bool) {
-        let pairs: [(id: UUID, url: URL)] = items.compactMap { item in
-            store.resolve(item).map { (item.id, $0) }
-        }
-        guard !pairs.isEmpty, let coordinator, let grid else { NSSound.beep(); return }
-        guard let destination = grid.activePane.activeTab.browser.location.localURL else {
-            RemoteGate.say(.notYet, in: grid.view.window)
+        let places: [(id: UUID, location: FileLocation)] = items.compactMap { item in store.location(of: item).map { (item.id, $0) } }
+        guard !places.isEmpty, let coordinator, let grid else { NSSound.beep(); return }
+        let tab = grid.activePane.activeTab
+        let pairs = places.compactMap { place in place.location.localURL.map { (id: place.id, url: $0) } }
+        guard let destination = tab.browser.location.localURL, pairs.count == places.count else {
+            guard tab.model.isServerReachable else { return RemoteGate.say(.offline, in: grid.view.window) }
+            coordinator.transfer(places.map(\.location), into: tab.browser.location, move: move) { [weak self] receipt in
+                // One that did not go stays on the shelf, and so do all, since the receipt does not name the item it belongs to
+                guard move, let receipt, receipt.failures.isEmpty, !receipt.wasCancelled, receipt.created.count == places.count else { return }
+                self?.remove(ids: places.map(\.id))
+            }
             return
         }
         coordinator.transfer(urls: pairs.map(\.url), into: destination, move: move) { [weak self] ok in
@@ -110,6 +128,8 @@ final class StashShelfController {
 
     /// AirDrops the whole stash (on the resolved real URLs; failures show as an in-place banner)
     private func airdropAll() {
+        // All or none: a server's items cannot be sent, and leaving them out would go unseen
+        guard !items.contains(where: { $0.location?.remote != nil }) else { return RemoteGate.say(.localOnly, in: grid?.view.window) }
         let urls = items.compactMap { store.resolve($0) }
         guard !urls.isEmpty else { NSSound.beep(); return }
         guard let service = NSSharingService(named: .sendViaAirDrop),

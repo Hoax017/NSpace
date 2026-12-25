@@ -103,11 +103,13 @@ final class OperationHistorySheetController: NSObject, NSTableViewDataSource, NS
         switch result {
         case .undone(let leftInPlace):
             return leftInPlace == 0 ? L10n.t("history.undone") : L10n.f("history.undoneLeftInPlace", leftInPlace)
+        case .unreachable(let text): return L10n.f("history.refused.unreachable", text)
         case .stopped: return L10n.t("history.stopped")
         case .refused(let blockers):
             switch blockers.first {
             case .missing(let path): return L10n.f("history.refused.missing", blockers.count, path)
             case .occupied(let path): return L10n.f("history.refused.occupied", blockers.count, path)
+            case .changed(let path): return L10n.f("history.refused.changed", blockers.count, path)
             case .notOnThisMac(let path): return L10n.f("history.refused.notOnThisMac", path)
             case nil: return ""
             }

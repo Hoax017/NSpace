@@ -103,7 +103,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Composition root (BG-2): declaratively inject the What: pod nodes + conflict arbiter + progress subscription
         Task { @MainActor in
-            await kernel.registerNodes(pauseGate: { [scheduler] in scheduler.waitWhilePaused($0) }, compression: {
+            await kernel.registerNodes(pauseGate: { [scheduler] in scheduler.waitWhilePaused($0) },
+                                       asyncPause: { [scheduler] in try await scheduler.holdWhilePaused($0) }, compression: {
                 ArchiveCompression(rawValue: Preferences.archiveCompressionID) ?? .normal
             })
             await kernel.setArbiter(conflictSheet)

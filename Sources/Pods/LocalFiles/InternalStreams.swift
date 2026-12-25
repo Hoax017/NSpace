@@ -70,6 +70,14 @@ private func chunk(of file: OpenFile, at offset: Int64, count: Int, _ location: 
     return data
 }
 
+/// Marks an item as downloaded. A volume that keeps no such marks takes it without.
+func quarantine(_ path: String, _ location: FileLocation, from downloader: String?) throws {
+    guard let downloader else { return }
+    let mark = Data("0081;\(String(Int(Date().timeIntervalSince1970), radix: 16));\(downloader.replacingOccurrences(of: ";", with: "_"));".utf8)
+    let result = mark.withUnsafeBytes { setxattr(path, "com.apple.quarantine", $0.baseAddress, $0.count, 0, XATTR_NOFOLLOW) }
+    guard result == 0 || errno == ENOTSUP else { throw failure(errno, at: location) }
+}
+
 /// The new content under its temporary name
 struct StagedFile: Sendable {
     let path: String

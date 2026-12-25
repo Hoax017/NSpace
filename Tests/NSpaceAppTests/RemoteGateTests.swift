@@ -94,8 +94,8 @@ private enum Kind: CaseIterable { case list, icons, columns }
             await select(["b.zip"], in: view, server)
             #expect(view.selectedURLs.isEmpty)
             let commands = RemoteGate.reasons.filter { view.responds(to: $0.key) }
-            // The list has all of them, the others lack rename, AirDrop and Extract To
-            #expect(commands.count >= 19, "\(kind)")
+            // The list has all of them, the others lack AirDrop and Extract To
+            #expect(commands.count >= 8, "\(kind)")
             for (action, reason) in commands {
                 let item = entry(action)
                 #expect((view as? NSMenuItemValidation)?.validateMenuItem(item) == false, "\(kind) \(action)")
@@ -161,16 +161,15 @@ private enum Kind: CaseIterable { case list, icons, columns }
         #expect(ids.isSuperset(of: ["compress", "compressWithPassword", "extract", "extractTo", "browseArchive", "moveToTrash", "hideItems"]))
     }
 
-    @Test func dragsOfRemoteItemsCarryNothingAndTheMetadataStaysEmpty() async throws {
+    @Test func dragsOfRemoteItemsCarryNoFileAndTheMetadataStaysEmpty() async throws {
         let server = try await server()
         let coordinator = coordinator()
         let list = try #require(await show(.list, server, coordinator) as? FileListViewController)
         for row in 0..<list.tableView.numberOfRows {
-            #expect(list.tableView(list.tableView, pasteboardWriterForRow: row) == nil)
+            let writer = try #require(list.tableView(list.tableView, pasteboardWriterForRow: row) as? NSPasteboardItem)
+            #expect(writer.types == [ItemPasteboard.remoteType], "no path, no URL and no text for other apps")
         }
         #expect(list.model.metadata.isEmpty)
-        #expect(said { _ = DropFeedback.localTarget(server.root, in: nil) } == [.notYet])
-        #expect(DropFeedback.localTarget(FileLocation(onThisMac: URL(fileURLWithPath: "/usr")), in: nil)?.path == "/usr")
     }
 
     // MARK: Tools of the window
@@ -181,7 +180,7 @@ private enum Kind: CaseIterable { case list, icons, columns }
         let tools = RemoteGate.reasons.filter {
             MainWindowController.instancesRespond(to: $0.key) && !FileListViewController.instancesRespond(to: $0.key)
         }
-        #expect(tools.count == 16)
+        #expect(tools.count == 14)
         for (action, reason) in tools {
             let item = entry(action)
             #expect(!RemoteGate.disables(item, for: pane.toolRefusal(of: action)), "\(action) on this Mac")
@@ -202,14 +201,13 @@ private enum Kind: CaseIterable { case list, icons, columns }
         }
     }
 
-    /// What V3c brings to servers waits for the server, and what will never work there keeps saying so
+    /// What works on a server waits for it, and what will never work there keeps saying so
     @Test func aCommandThatNeedsTheServerSaysThatItIsAway() {
         let place = InMemoryFileSystem().root, mac = FileLocation(onThisMac: URL(fileURLWithPath: "/usr"))
         for action in RemoteGate.needsServer {
-            #expect(RemoteGate.reason(for: action, folder: place, isReachable: false, reasons: [:], selection: []) == .offline, "\(action)")
-            #expect(RemoteGate.reason(for: action, folder: place, isReachable: true, reasons: [:], selection: []) == nil, "\(action)")
-            #expect(RemoteGate.reason(for: action, folder: mac, isReachable: false, reasons: [:], selection: []) == nil, "\(action)")
-            #expect(RemoteGate.reason(for: action, folder: place, isReachable: false, selection: []) == .notYet, "until V3c: \(action)")
+            #expect(RemoteGate.reason(for: action, folder: place, isReachable: false, selection: []) == .offline, "\(action)")
+            #expect(RemoteGate.reason(for: action, folder: place, isReachable: true, selection: []) == nil, "\(action)")
+            #expect(RemoteGate.reason(for: action, folder: mac, isReachable: false, selection: []) == nil, "\(action)")
         }
         let look = #selector(FileListViewController.toggleQuickLook(_:))
         #expect(RemoteGate.reason(for: look, folder: place, isReachable: false, selection: []) != .offline)
@@ -224,7 +222,7 @@ private enum Kind: CaseIterable { case list, icons, columns }
         #expect(item.toolTip == nil)
     }
 
-    @Test func anotherPaneOnAServerCannotTakeACopyYet() throws {
+    @Test func anotherPaneOnAServerTakesACopyWhileItCanBeReached() async throws {
         let dir = try FaultFixture.tempDir("nspace-remotegate")
         defer { FaultFixture.remove(dir) }
         let grid = PaneGridController(initialDirectory: dir)
@@ -236,9 +234,10 @@ private enum Kind: CaseIterable { case list, icons, columns }
         let copy = #selector(FileListViewController.copyToOtherPane(_:))
         #expect(list.refusal(of: copy) == nil)
         let other = try #require(grid.nextPane).activeTab.browser
+        // No such connection, so this server is out of reach
         other.navigate(to: InMemoryFileSystem().root)
-        #expect(list.refusal(of: copy) == .notYet)
-        #expect(list.refusal(of: #selector(FileListViewController.moveToOtherPane(_:))) == .notYet)
+        let model = try #require(grid.nextPane).activeTab.model
+        #expect((list.refusal(of: copy) == nil) == model.isServerReachable)
         #expect(list.refusal(of: #selector(FileListViewController.copyItems(_:))) == nil)
         _ = other.goBack()
     }

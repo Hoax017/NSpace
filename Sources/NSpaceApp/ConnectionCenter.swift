@@ -294,12 +294,20 @@ final class ConnectionCenter {
 
 /// Texts for what a provider reports, chosen by its code: the message in the error itself is English, for logs
 enum RemoteErrorText {
+    /// The codes that have a text of their own for a place on this Mac. The others name no server.
+    private static let onThisMac: Set<FileSystemError.Code> = [
+        .alreadyExists, .changed, .fileTooLarge, .interrupted, .invalidName, .notFound, .offline, .permissionDenied, .quotaExceeded,
+        .serverFailure, .timedOut, .unsupported,
+    ]
+
     /// `quoting` adds what the server said, on a line of its own
     static func message(for error: any Error, quoting: Bool = true) -> String {
         guard let error = error as? FileSystemError else { return ConnectionText.reason(error) }
         // Not from a server: the connection itself is missing
         if error.code == .notFound, let detail = error.detail, detail == L10n.t("remote.noConnection") { return detail }
-        var text = L10n.t("remote.error.\(error.code.rawValue)")
+        // One side of a transfer can be this Mac, and its full disk is not the server's
+        let isHere = error.location?.localURL != nil && onThisMac.contains(error.code)
+        var text = L10n.t("\(isHere ? "local" : "remote").error.\(error.code.rawValue)")
         if error.effect == .unknown { text += " " + L10n.t("remote.error.effectUnknown") }
         if quoting, let detail = error.detail, !detail.isEmpty { text += "\n" + L10n.f("remote.error.detail", UntrustedText.display(String(detail.prefix(300)))) }
         return text

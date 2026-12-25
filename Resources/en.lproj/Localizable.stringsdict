@@ -1287,5 +1287,69 @@
 			<string>%lld items with unsafe names, which were not copied</string>
 		</dict>
 	</dict>
+	<key>alert.deleteOnServer.title</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Permanently delete %d item?</string>
+			<key>other</key>
+			<string>Permanently delete %d items?</string>
+		</dict>
+	</dict>
+	<key>toast.deletedN</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Permanently deleted %d item</string>
+			<key>other</key>
+			<string>Permanently deleted %d items</string>
+		</dict>
+	</dict>
+	<key>toast.transferPartial</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@: %2$@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d problem</string>
+			<key>other</key>
+			<string>%d problems</string>
+		</dict>
+	</dict>
+	<key>history.refused.changed</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Nothing was undone: %1$#@count@ since, starting with %2$@.</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d item changed</string>
+			<key>other</key>
+			<string>%d items changed</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

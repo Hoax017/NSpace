@@ -13,11 +13,22 @@ enum DropFeedback {
         return true
     }
 
-    /// The folder a drop would land in, or nil on a server, which cannot take one yet and says so
+    /// What a drop of these items into this folder does, or `[]` when it is refused. `dropTransfer` decides in the same way.
     @MainActor
-    static func localTarget(_ place: FileLocation, in window: NSWindow?) -> URL? {
-        if place.remote != nil, remoteNotice.shouldShow() { RemoteGate.say(.notYet, in: window) }
-        return place.localURL
+    static func operation(_ items: [FileLocation], into place: FileLocation, optionCopy: Bool, isReachable: Bool, in window: NSWindow?) -> NSDragOperation {
+        guard !items.isEmpty, !items.contains(where: { FileOpsCoordinator.isSelfOrDescendant(place, of: $0) }) else { return [] }
+        if let target = place.localURL {
+            guard !refusesTrash(target, in: window) else { return [] }
+        } else if !isReachable {
+            if remoteNotice.shouldShow() { RemoteGate.say(.offline, in: window) }
+            return []
+        }
+        // Same decision as the submission in dropTransfer (drag preference + ⌥ + volume), so the cursor cannot disagree with it
+        let willMove = FileOpsCoordinator.effectiveMove(items, into: place, optionCopy: optionCopy)
+        let urls = items.compactMap(\.localURL)
+        if let target = place.localURL, urls.count == items.count { return operation(willMove: willMove, urls: urls, target: target) }
+        guard willMove else { return .copy }
+        return items.allSatisfy { $0.parent == place } ? [] : .move
     }
 
     @MainActor private static var remoteNotice = RepeatLimiter(interval: 3)

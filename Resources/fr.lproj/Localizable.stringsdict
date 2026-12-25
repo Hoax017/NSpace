@@ -1287,5 +1287,69 @@
 			<string>%lld éléments aux noms dangereux, qui n’ont pas été copiés</string>
 		</dict>
 	</dict>
+	<key>alert.deleteOnServer.title</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Supprimer définitivement %d élément ?</string>
+			<key>other</key>
+			<string>Supprimer définitivement %d éléments ?</string>
+		</dict>
+	</dict>
+	<key>toast.deletedN</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément supprimé définitivement</string>
+			<key>other</key>
+			<string>%d éléments supprimés définitivement</string>
+		</dict>
+	</dict>
+	<key>toast.transferPartial</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@ : %2$@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d problème</string>
+			<key>other</key>
+			<string>%d problèmes</string>
+		</dict>
+	</dict>
+	<key>history.refused.changed</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Rien n’a été annulé : %1$#@count@ depuis, à commencer par %2$@.</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d élément a changé</string>
+			<key>other</key>
+			<string>%d éléments ont changé</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

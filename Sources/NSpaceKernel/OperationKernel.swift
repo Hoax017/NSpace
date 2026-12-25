@@ -134,7 +134,7 @@ public actor OperationKernel {
                                    currentPath: r.currentPath)
     }
 
-    /// Receipt of a successful terminal state (created / trashed); nil when unfinished or unsuccessful
+    /// What landed, also when part of it failed or the node was stopped part way. nil when unfinished or when nothing is known.
     public func receipt(_ id: UUID) -> OperationReceipt? { receipts[id] }
 
     // MARK: Internals: scheduling and state commits
@@ -192,7 +192,7 @@ public actor OperationKernel {
                             : String(localized: "\(first.message) (\(receipt.failures.count - 1) more failed)"),
                         errorClass: first.errorClass)
                 } else {
-                    run.state = .completed
+                    run.state = receipt.wasCancelled ? .cancelled : .completed
                 }
             }
         } catch is CancellationError {

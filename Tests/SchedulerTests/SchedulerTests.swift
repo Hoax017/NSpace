@@ -259,6 +259,21 @@ private func job(_ priority: SchedulerPriority = .normal, reads: [String] = [], 
         Scheduler().waitWhilePaused(UUID())
     }
 
+    @Test func theAsyncGateHoldsUntilResumeAndEndsWithItsTask() async throws {
+        let scheduler = Scheduler()
+        try await scheduler.holdWhilePaused(UUID())
+        let only = job()
+        scheduler.enqueue(only)
+        _ = scheduler.takeRunnable()
+        scheduler.pause(only.id)
+        let held = Task { try await scheduler.holdWhilePaused(only.id) }, stopped = Task { try await scheduler.holdWhilePaused(only.id) }
+        stopped.cancel()
+        await #expect(throws: CancellationError.self) { try await stopped.value }
+        #expect(scheduler.snapshot().status(of: only.id)?.phase == .paused)
+        scheduler.resume(only.id)
+        try await held.value
+    }
+
     @Test func resumeWakesTheOwner() {
         let scheduler = Scheduler()
         let woken = DispatchSemaphore(value: 0)

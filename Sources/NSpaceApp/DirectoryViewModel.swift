@@ -96,6 +96,8 @@ final class DirectoryViewModel {
     var serverStatus: ServerStatus? { server?.status }
     /// Whether a command that needs the server has a chance. Always true on this Mac.
     var isServerReachable: Bool { server?.isReachable ?? true }
+    /// What the server said it can do, with the list. nil on this Mac, and before there is a list.
+    var serverCapabilities: ProviderCapabilities? { server?.listing?.capabilities }
 
     /// What an empty list means. nil while a folder of this Mac is read, which is over at once.
     var emptyText: String? {

@@ -16,8 +16,12 @@ import NSpaceContracts
 ///   finished, because its outcome would otherwise be unknown; a recursive delete and a copy stop part-way.
 public struct LocalFiles: FileSystemProvider {
     let disk = Disk()
+    /// Who files are marked as downloaded by, or nil
+    let downloader: String?
 
-    public init() {}
+    /// With `markingDownloadsFrom`, the files and folders made by `write` and `createFolder` get the quarantine attribute, as a
+    /// browser gives it, so that macOS checks an app that came from a server before it runs. The value is the name of this app.
+    public init(markingDownloadsFrom downloader: String? = nil) { self.downloader = downloader }
 
     public func capabilities(at location: FileLocation) async throws -> ProviderCapabilities {
         try await disk.look(at: location) { path, _ in try volumeCapabilities(path, location) }
@@ -42,14 +46,26 @@ public struct LocalFiles: FileSystemProvider {
     }
 
     public func write(_ file: FileLocation, options: WriteOptions) async throws -> any FileWriter {
-        let staged = try await disk.change(at: file) { path, _ in try StagedFile(for: path, file, options: options) }
+        let staged = try await disk.change(at: file) { [downloader] path, _ in
+            let staged = try StagedFile(for: path, file, options: options)
+            // Before it has its name or a byte, so that it is never there without its mark
+            do { try quarantine(staged.path, file, from: downloader) } catch {
+                try discard(staged.path, file)
+                throw error
+            }
+            return staged
+        }
         return LocalWriter(disk: disk, staged: staged, target: file, options: options)
     }
 
     public func createFolder(_ folder: FileLocation) async throws -> FileEntry {
-        try await disk.change(at: folder) { path, _ in
+        try await disk.change(at: folder) { [downloader] path, _ in
             try checkParent(of: path, folder)
             guard mkdir(path, 0o777) == 0 else { throw failure(errno, at: folder) }
+            do { try quarantine(path, folder, from: downloader) } catch {
+                rmdir(path)     // Made just now, and it goes only while it is empty
+                throw error
+            }
             return try resultingEntry(path, folder)
         }
     }

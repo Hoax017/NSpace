@@ -119,7 +119,7 @@ final class FileListViewController: NSViewController, FileRevealTarget, Location
         tableView.target = self
         tableView.doubleAction = #selector(didDoubleClick(_:))
         // Drag: out to Finder/other apps/another pane/sidebar/stash shelf; in accepts fileURL
-        tableView.registerForDraggedTypes([.fileURL])
+        tableView.registerForDraggedTypes(ItemPasteboard.types)
         tableView.setDraggingSourceOperationMask([.copy, .move, .generic], forLocal: true)
         tableView.setDraggingSourceOperationMask([.copy, .move, .generic], forLocal: false)
 
@@ -687,8 +687,7 @@ final class FileListViewController: NSViewController, FileRevealTarget, Location
     }
 
     private func submitRename(_ item: FileItem, newName: String, row: Int) {
-        guard let url = item.location.localURL else { return }
-        coordinator?.rename(url, to: newName) { [weak self] ok in
+        coordinator?.rename(item.location, to: newName) { [weak self] ok in
             if !ok { self?.flashRenameError(row: row) }
             // Success: the coordinator already reloaded; failure: no reload, the label still shows the old name (atomic rollback)
         }
@@ -724,8 +723,8 @@ final class FileListViewController: NSViewController, FileRevealTarget, Location
     }
 
     // Copy/Cut/Paste/Copy Path (shared by the Edit menu ⌘C/⌘X/⌘V/⌘⇧C and the context menu)
-    @objc func copyItems(_ sender: Any?) { withLocalSelection(#selector(copyItems(_:))) { coordinator?.copy($0) } }
-    @objc func cutItems(_ sender: Any?) { withLocalSelection(#selector(cutItems(_:))) { coordinator?.cut($0) } }
+    @objc func copyItems(_ sender: Any?) { withSelection(#selector(copyItems(_:))) { coordinator?.copy($0) } }
+    @objc func cutItems(_ sender: Any?) { withSelection(#selector(cutItems(_:))) { coordinator?.cut($0) } }
     /// Put Back (only inside the Trash; works only for items in the ledger, others honestly grayed out)
     @objc func putBackItems(_ sender: Any?) { withLocalSelection(#selector(putBackItems(_:))) { coordinator?.putBack($0) } }
 
@@ -735,7 +734,7 @@ final class FileListViewController: NSViewController, FileRevealTarget, Location
     /// Goes through the callback actually injected into BlankAreaScrollView (not buildMenu directly, or broken wiring would go undetected)
     func uiTestBlankAreaMenu() -> NSMenu? { scrollView.onBlankMenu?() }
 
-    @objc func pasteItems(_ sender: Any?) { withLocalFolder(#selector(pasteItems(_:))) { coordinator?.paste(into: $0, revealIn: self) } }
+    @objc func pasteItems(_ sender: Any?) { withFolder(#selector(pasteItems(_:))) { coordinator?.paste(into: $0, revealIn: self) } }
     /// Copy Path (⌘⇧C): **with nothing selected, falls back to the current directory**. Pressing the shortcut on empty space in a folder
     /// means "copy the path of the folder I'm in" (Finder's ⌥⌘C on empty space also gives the current folder).
     /// It used to pass only selectedURLs, an empty array with no selection, which copyPaths' guard swallowed, so the shortcut seemed dead.
@@ -750,8 +749,8 @@ final class FileListViewController: NSViewController, FileRevealTarget, Location
     @objc func cut(_ sender: Any?) { cutItems(sender) }
     @objc func paste(_ sender: Any?) { pasteItems(sender) }
 
-    @objc func duplicateItems(_ sender: Any?) { withLocalSelection(#selector(duplicateItems(_:))) { coordinator?.duplicate($0) } }
-    @objc func moveToTrash(_ sender: Any?) { withLocalSelection(#selector(moveToTrash(_:))) { coordinator?.moveToTrash($0) } }
+    @objc func duplicateItems(_ sender: Any?) { withSelection(#selector(duplicateItems(_:))) { coordinator?.duplicate($0) } }
+    @objc func moveToTrash(_ sender: Any?) { withSelection(#selector(moveToTrash(_:))) { coordinator?.moveToTrash($0) } }
 
     // Archives: compress any selection; extract supported archives (into=nil same directory / choose directory)
     @objc func compressItems(_ sender: Any?) { withLocalSelection(#selector(compressItems(_:))) { coordinator?.compress($0) } }
@@ -775,14 +774,14 @@ final class FileListViewController: NSViewController, FileRevealTarget, Location
     private var selectedArchiveURLs: [URL] {
         selectedURLs.filter(ArchiveEngineNode.isSupportedArchive)
     }
-    @objc func newFolderHere(_ sender: Any?) { withLocalFolder(#selector(newFolderHere(_:))) { coordinator?.newFolder(in: $0, revealIn: self) } }
-    @objc func newFileHere(_ sender: Any?) { withLocalFolder(#selector(newFileHere(_:))) { coordinator?.newFile(in: $0, revealIn: self) } }
+    @objc func newFolderHere(_ sender: Any?) { withFolder(#selector(newFolderHere(_:))) { coordinator?.newFolder(in: $0, revealIn: self) } }
+    @objc func newFileHere(_ sender: Any?) { withFolder(#selector(newFileHere(_:))) { coordinator?.newFile(in: $0, revealIn: self) } }
     @objc func renameSelected(_ sender: Any?) { beginRenameSelected() }
     @objc func editTags(_ sender: Any?) { withLocalSelection(#selector(editTags(_:))) { _ in coordinator?.metadataActions.editTags(of: selectedItems, host: self) } }
     @objc func editComment(_ sender: Any?) { withLocalSelection(#selector(editComment(_:))) { _ in coordinator?.metadataActions.editComment(of: selectedItems) } }
     @objc func editFolderIcon(_ sender: Any?) { withLocalSelection(#selector(editFolderIcon(_:))) { _ in coordinator?.metadataActions.editFolderIcon(of: selectedItems) } }
-    @objc func copyToOtherPane(_ sender: Any?) { withLocalSelection(#selector(copyToOtherPane(_:))) { coordinator?.copyToOtherPane($0) } }
-    @objc func moveToOtherPane(_ sender: Any?) { withLocalSelection(#selector(moveToOtherPane(_:))) { coordinator?.moveToOtherPane($0) } }
+    @objc func copyToOtherPane(_ sender: Any?) { withSelection(#selector(copyToOtherPane(_:))) { coordinator?.copyToOtherPane($0) } }
+    @objc func moveToOtherPane(_ sender: Any?) { withSelection(#selector(moveToOtherPane(_:))) { coordinator?.moveToOtherPane($0) } }
 
     @objc func openSelected(_ sender: Any?) {
         guard !refuses(#selector(openSelected(_:))) else { return }
@@ -895,6 +894,7 @@ extension FileListViewController: MetadataMenuHost {
 
 extension FileListViewController: @preconcurrency NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        nameTrash(menuItem)
         if RemoteGate.disables(menuItem, for: refusal(of: menuItem.action)) { return false }
         let hasSelection = !tableView.selectedRowIndexes.isEmpty
         let single = tableView.selectedRowIndexes.count == 1
@@ -936,8 +936,7 @@ extension FileListViewController: @preconcurrency NSMenuItemValidation {
     }
 
     private var pasteboardHasFiles: Bool {
-        NSPasteboard.general.canReadObject(forClasses: [NSURL.self],
-                                           options: [.urlReadingFileURLsOnly: true])
+        ItemPasteboard.hasItems(coordinator?.pasteboard ?? .general)
     }
 }
 
@@ -1008,7 +1007,7 @@ extension FileListViewController: NSTableViewDataSource, NSTableViewDelegate {
         if colID == "name" {
             let cell = tableView.makeView(withIdentifier: .init("nameCell"), owner: nil) as? NameCellView
                 ?? NameCellView(identifier: .init("nameCell"))
-            let cut = item.location.localURL.flatMap { coordinator?.isCut($0) } ?? false
+            let cut = coordinator?.isCut(item.location) ?? false
             // Fast path shows the type icon first; a delivered content thumbnail is used directly (upgrade path in requestThumbnail)
             cell.configure(icon: thumbOverlay[item] ?? Formatters.icon(for: item),
                            name: item.name, dimmed: item.isHidden || cut)
@@ -1090,37 +1089,24 @@ extension FileListViewController: NSTableViewDataSource, NSTableViewDelegate {
         // I-43: AppKit calls this only when a drag starts; sets the flag so mouseDown can tell "drag" from "plain click on a selected row"
         (tableView as? FocusReportingTableView)?.dragInitiated = true
         guard let item = item(atRow: row) else { return nil }   // Group headers can't be dragged
-        return item.location.localURL as NSURL?   // Nothing to hand to another app for an item on a server
+        return ItemPasteboard.writer(for: item.location)
     }
 
     // MARK: Drop target (BG-1: the destination only sends intent; kind decision and submission live in the coordinator)
 
     func tableView(_ tableView: NSTableView, validateDrop info: any NSDraggingInfo,
                    proposedRow row: Int, proposedDropOperation op: NSTableView.DropOperation) -> NSDragOperation {
-        guard let urls = Self.draggedFileURLs(info), !urls.isEmpty else {
-            cancelSpringLoad(); return []
-        }
+        let items = ItemPasteboard.read(info.draggingPasteboard)
         // Normalize the destination: directory row = drop into that folder; file row/header/empty space = drop into the current directory
         var targetRow = -1
         if op == .on, let it = item(atRow: row), it.isDirectory, !it.isPackage {
             targetRow = row
         }
         let place = targetRow >= 0 ? (item(atRow: targetRow)?.location ?? currentLocation) : currentLocation
-        guard let target = DropFeedback.localTarget(place, in: view.window) else { cancelSpringLoad(); return [] }
-        // Refuse dropping a directory into itself/a descendant
-        guard urls.allSatisfy({ !FileOpsCoordinator.isSelfOrDescendant(destination: target, ofSource: $0) }) else {
-            cancelSpringLoad(); return []
-        }
-        guard !DropFeedback.refusesTrash(target, in: view.window) else { cancelSpringLoad(); return [] }
         // With ⌥ held, AppKit has already filtered the source mask to .copy
-        let optionCopy = info.draggingSourceOperationMask == .copy
-        // Move or copy at the destination: decided uniformly from the drag preference + ⌥ (visual feedback and the actual submission share the logic)
-        let willMove = FileOpsCoordinator.effectiveMove(urls: urls, into: target, optionCopy: optionCopy)
-        // A move into the same directory is a no-op → refuse (copy is allowed, meaning make a duplicate)
-        let destPath = target.standardizedFileURL.path
-        if willMove, urls.allSatisfy({ $0.standardizedFileURL.deletingLastPathComponent().path == destPath }) {
-            cancelSpringLoad(); return []
-        }
+        let feedback = DropFeedback.operation(items, into: place, optionCopy: info.draggingSourceOperationMask == .copy,
+                                              isReachable: model.isServerReachable, in: view.window)
+        guard !feedback.isEmpty else { cancelSpringLoad(); return [] }
         if targetRow >= 0 {
             tableView.setDropRow(targetRow, dropOperation: .on)
             scheduleSpringLoad(row: targetRow, location: place)
@@ -1128,28 +1114,22 @@ extension FileListViewController: NSTableViewDataSource, NSTableViewDelegate {
             tableView.setDropRow(-1, dropOperation: .on)  // Whole-table highlight = drop into the current directory
             cancelSpringLoad()
         }
-        // Cursor feedback matches the actual submission (same-volume move / cross-volume copy / preference override)
-        return willMove ? .move : .copy
+        return feedback
     }
 
     func tableView(_ tableView: NSTableView, acceptDrop info: any NSDraggingInfo,
                    row: Int, dropOperation op: NSTableView.DropOperation) -> Bool {
         cancelSpringLoad()
-        guard let urls = Self.draggedFileURLs(info), !urls.isEmpty else { return false }
+        let items = ItemPasteboard.read(info.draggingPasteboard)
+        guard !items.isEmpty else { return false }
         var place = currentLocation
         if op == .on, let it = item(atRow: row), it.isDirectory, !it.isPackage {
             place = it.location
         }
-        guard let target = place.localURL else { return false }
-        coordinator?.dropTransfer(urls: urls, into: target,
-                                  forceCopy: info.draggingSourceOperationMask == .copy)
+        coordinator?.dropTransfer(items, into: place, forceCopy: info.draggingSourceOperationMask == .copy)
         return true
     }
 
-    private static func draggedFileURLs(_ info: any NSDraggingInfo) -> [URL]? {
-        info.draggingPasteboard.readObjects(forClasses: [NSURL.self],
-                                            options: [.urlReadingFileURLsOnly: true]) as? [URL]
-    }
 
     // MARK: spring-loaded: hovering a drag over a folder row for ~0.8s navigates into it (timer-based, simple and reliable first)
 

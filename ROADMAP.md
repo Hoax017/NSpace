@@ -302,10 +302,10 @@ Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L
   - [x] V2d Operations, conflicts, trash and history use locations. An operation, or an undo, that names a server is refused with a message until V3c
   - [x] V2e Local-only features are disabled, with a reason, away from this Mac. The table is `RemoteGate`: V3c and V4c take their commands out of it
   - [x] V2f `FileItem.url` is gone, `pod-lint-swift.sh` refuses a path built from display text, and a pane can show a folder on a server. Nothing in the app connects yet: that comes with V4c and phase 3
-- [ ] **V3** (L) Streaming transfers between any two providers
+- [x] **V3** (L) Streaming transfers between any two providers
   - [x] V3a: pod `RemoteTransfer`, one file at a time, and moves that keep the original until its copy is confirmed. Tested against the in-memory servers only
   - [x] V3b: moves and copies done by the server itself, small files side by side
-  - [ ] V3c: wiring in the app. Waits for V2f
+  - [x] V3c: copy, move, rename, duplicate, new items, delete and trash on servers, with conflicts, pause, history and undo. Pod `RemoteOps`. Tested with in-memory servers and macOS's own sftp-server. Not yet: dragging a server's item into another app, and a new name for one that the destination refuses
 - [x] **V4** (M) Keychain credential store and connection manager UI
   - [x] V4a and V4b: credential store, saved connections, trusted keys, manager window
   - [x] V4c: password and trust dialogs, server addresses in the address field, "copy address", a warning and a mark for connections without encryption, Connect in the manager and the sidebar. Tested with in-memory servers, and the SFTP pod against a private sshd
@@ -706,6 +706,23 @@ On a test server that can be switched off, or with Wi-Fi turned off.
 - [ ] VoiceOver reads the change to offline once, the button, and the reason of a disabled command
 - [ ] A server pane behind other windows, in a minimized window, on another Space, and hidden by a layout with fewer panes: after a minute Activity Monitor shows 0.0% CPU for NSpace, and the server's log no request. Shown again, the pane is current within seconds
 - [ ] Let the Mac sleep for an hour with a server pane open: on waking the list never looks current before it was read again
+
+### File operations on servers
+
+Use a folder made for the test, on a server that you can lose files on.
+
+- [ ] Copy a folder from a server to this Mac and back: with copy and paste, by dragging between two panes, with F5, and through the stash. In list, icon and column views
+- [ ] While dragging, the cursor shows a copy between a server and this Mac, and a move inside one connection. ⌥ makes that a copy
+- [ ] The task list shows progress and names for a transfer of a few GB. Pause stops the network traffic, Resume goes on, and Cancel leaves no unfinished file on either side
+- [ ] Copy over an existing file on the server: the conflict panel shows both sizes and dates, and each choice does what it says
+- [ ] Move a folder to this Mac and turn Wi-Fi off half way: no file is lost, and the message says what stayed
+- [ ] A server without a trash: the menu says "Delete…", the question names the server, and Return and Esc delete nothing
+- [ ] Rename a file on the server to a taken name: the old name stays and the message says why
+- [ ] New Folder, New File, New from Template and Duplicate on a server: the new item is selected, and its name can be edited in list view
+- [ ] Undo an upload from the history: it asks first where there is no trash. After the file was changed on the server, it refuses and names it
+- [ ] An app copied from a server asks before it opens for the first time, as a download does
+- [ ] Offline, these commands are disabled and say that the server cannot be reached
+- [ ] The messages in English and in French fit, and none shows raw words of the server
 
 ### SFTP (after V4c)
 

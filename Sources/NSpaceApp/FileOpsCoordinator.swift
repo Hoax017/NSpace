@@ -57,6 +57,22 @@ final class FileOpsCoordinator {
 
     /// URLs in the cut state: cut rows are dimmed; cleared after paste or copy
     private var cutURLs: Set<URL> = []
+    /// The same for items on servers
+    private(set) var cutOnServer: Set<FileLocation> = []
+    /// Tests give a board of their own, so that the user's clipboard stays as it is
+    var pasteboard = NSPasteboard.general
+    /// Where places are looked at before an operation. Tests give their own.
+    var ownFileSystems: (any FileSystemResolving)?
+    var fileSystems: any FileSystemResolving { ownFileSystems ?? Engines.fileSystems }
+    /// Asks before anything is deleted for good on a server
+    var confirmPermanentDeletion: @MainActor (PermanentDeletion, NSWindow?) async -> Bool = FileOpsCoordinator.askPermanentDeletion
+
+    /// Replaces the cut set, of both kinds, and dims what is in it
+    func setCut(_ items: [FileLocation]) {
+        cutURLs = Set(items.compactMap(\.localURL))
+        cutOnServer = Set(items.filter { $0.remote != nil })
+        redrawLists()
+    }
 
     /// Opens connections. nil = the app's own, `ConnectionCenter.current`.
     var ownConnections: ConnectionCenter?
@@ -107,6 +123,7 @@ final class FileOpsCoordinator {
         guard !urls.isEmpty else { return }
         writeToPasteboard(urls)
         cutURLs = []
+        cutOnServer = []
         redrawLists()
         Toast.show(String(format: L10n.t("toast.copied"), urls.count), in: grid?.view.window)
     }
@@ -115,6 +132,7 @@ final class FileOpsCoordinator {
         guard !urls.isEmpty else { return }
         writeToPasteboard(urls)
         cutURLs = Set(urls)
+        cutOnServer = []
         redrawLists()
         Toast.show(String(format: L10n.t("toast.cutN"), urls.count), in: grid?.view.window)
     }
@@ -127,7 +145,7 @@ final class FileOpsCoordinator {
         let urls = readPasteboardURLs()
         // With no files on the clipboard, paste the **content** as a new file (text/image/PDF/RTF).
         // The old version just beeped, so anything copied from a browser or a screenshot had nowhere to land.
-        guard !urls.isEmpty else { pasteContentAsNewFile(into: directory, revealIn: list); return }
+        guard !urls.isEmpty else { pasteContentAsNewFile(into: directory, revealIn: list, from: pasteboard); return }
         // Cut state and the pasted items are exactly the cut set → move; otherwise copy
         let isMove = !cutURLs.isEmpty && urls.allSatisfy { cutURLs.contains($0) }
         // M27-B: same-directory copy-paste no longer silently degrades to "duplicate". A normal copy triggers a self-source conflict,
@@ -437,9 +455,7 @@ final class FileOpsCoordinator {
         guard !urls.isEmpty else { return }
         guard let place = grid?.nextPane?.activeTab.browser.location else { NSSound.beep(); return }
         guard let dir = place.localURL else {
-            // Transfers to a server come with V3c
-            Toast.show(L10n.t("toast.otherPaneNotOnThisMac"), in: grid?.view.window)
-            return
+            return transfer(urls.map { FileLocation(onThisMac: $0) }, into: place, move: move)
         }
         // Shares one submission path with drag-and-drop and the stash shelf (no duplicate implementation)
         transfer(urls: urls, into: dir, move: move)
@@ -609,7 +625,7 @@ final class FileOpsCoordinator {
         }
     }
 
-    private func waitTerminal(_ id: UUID) async -> Bool {
+    func waitTerminal(_ id: UUID) async -> Bool {
         for await p in await kernel.projections() where p.id == id {
             switch p.state {
             case .completed: return true
@@ -633,13 +649,13 @@ final class FileOpsCoordinator {
     // MARK: Clipboard read/write
 
     private func writeToPasteboard(_ urls: [URL]) {
-        let pb = NSPasteboard.general
+        let pb = pasteboard
         pb.clearContents()
         pb.writeObjects(urls as [NSURL])
     }
 
     private func readPasteboardURLs() -> [URL] {
-        let pb = NSPasteboard.general
+        let pb = pasteboard
         let opts: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
         return (pb.readObjects(forClasses: [NSURL.self], options: opts) as? [URL]) ?? []
     }

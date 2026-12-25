@@ -54,6 +54,14 @@ public final class Scheduler: @unchecked Sendable {
         while state.mustWait(id) { condition.wait() }
     }
 
+    /// The same for a node that runs in the Swift concurrency pool: no thread waits. Throws when its task is cancelled.
+    public func holdWhilePaused(_ id: UUID) async throws {
+        try Task.checkCancellation()
+        guard condition.withLock({ state.mustWait(id) }) else { return }
+        for await _ in changes() where !condition.withLock({ state.mustWait(id) }) { break }
+        try Task.checkCancellation()
+    }
+
     // MARK: User side
 
     /// false when the job cannot stop where it is now.

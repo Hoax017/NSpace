@@ -18,6 +18,16 @@ extension FileOpsCoordinator {
             onComplete?(receipt)
         }
     }
+
+    /// On a server the list on screen says which names are taken. One that is out of date leads to the conflict panel.
+    func newItem(from template: FileTemplate, inServerFolder folder: FileLocation, names: Set<String>, revealIn list: FileRevealTarget?) {
+        let taken = Set(names.map { $0.lowercased() })
+        // Only the last component of the URL is looked at
+        let name = TemplateLibrary.targetName(for: template, in: URL(fileURLWithPath: "/")) { taken.contains($0.lastPathComponent.lowercased()) }
+        transfer([FileLocation(onThisMac: template.url)], into: folder, move: false, newName: name) { receipt in
+            if let item = receipt?.created.first { list?.prepareReveal(item, rename: true) }
+        }
+    }
 }
 
 /// "New from Template", shared by the File menu and the context menus. It reads the folder each time it opens, so
@@ -94,19 +104,26 @@ extension MainWindowController {
     @objc func newFromTemplate(_ sender: NSMenuItem) {
         guard let template = sender.representedObject as? FileTemplate else { return }
         let pane = grid.activePane
+        if let reason = refusal(of: #selector(newFromTemplate(_:))) { return RemoteGate.say(reason, in: window) }
         guard let folder = pane.activeTab.browser.location.localURL else {
-            RemoteGate.say(.notYet, in: window)
-            return
+            return coordinator.newItem(from: template, inServerFolder: pane.activeTab.browser.location,
+                                       names: Set(pane.activeTab.model.items.map(\.name)), revealIn: pane.revealTarget)
         }
         coordinator.newItem(from: template, in: folder, revealIn: pane.revealTarget)
     }
 
     @objc func saveAsTemplate(_ sender: Any?) {
-        guard let selection = localToolSelection(for: #selector(saveAsTemplate(_:))) else { return }
+        if let reason = refusal(of: #selector(saveAsTemplate(_:))) { return RemoteGate.say(reason, in: window) }
+        let selection = grid.activePane.toolSelection.map(\.location)
+        guard !selection.isEmpty else { return NSSound.beep() }
         do {
             let library = TemplateMenu.library
             try library.prepareFolder()
-            coordinator.transfer(urls: selection, into: library.folder, move: false)
+            if let urls = RemoteGate.localURLs(of: grid.activePane.toolSelection) {
+                coordinator.transfer(urls: urls, into: library.folder, move: false)
+            } else {
+                coordinator.transfer(selection, into: FileLocation(onThisMac: library.folder), move: false)
+            }
         } catch {
             ToolUI.showError(error.localizedDescription, in: window)
         }

@@ -9,17 +9,18 @@ enum RemoteGate {
     enum Reason: String, CaseIterable {
         /// Needs a file on this Mac, by its nature
         case localOnly = "remote.reason.localOnly"
-        /// Can work on a server, and is not wired yet. V3c and V6b take their commands out of here.
+        /// Can work on a server, and is not wired yet: opening files comes with V6b
         case notYet = "remote.reason.notYet"
+        /// Works where the server has what it takes
+        case unsupported = "remote.reason.unsupported"
         /// Works on a server, once it can be reached again
         case offline = "remote.reason.offline"
 
         var text: String { L10n.t(rawValue) }
     }
 
-    /// What cannot be done from the list in memory, so not while the server is away. A command that is in `reasons` too gives
-    /// that reason, which holds online as well: V3c takes it out there, and this one then applies. Opening a folder and
-    /// reloading are not here: they work from memory, or are how the server is tried again.
+    /// What cannot be done from the list in memory, so not while the server is away. Opening a folder and reloading are not
+    /// here: they work from memory, or are how the server is tried again.
     static let needsServer: Set<Selector> = [
         #selector(FileListViewController.copyItems(_:)),
         #selector(FileListViewController.cutItems(_:)),
@@ -29,13 +30,13 @@ enum RemoteGate {
         #selector(FileListViewController.paste(_:)),
         #selector(FileListViewController.duplicateItems(_:)),
         #selector(FileListViewController.moveToTrash(_:)),
-        #selector(FileListViewController.putBackItems(_:)),
         #selector(FileListViewController.renameSelected(_:)),
         #selector(FileListViewController.newFolderHere(_:)),
         #selector(FileListViewController.newFileHere(_:)),
         #selector(FileListViewController.copyToOtherPane(_:)),
         #selector(FileListViewController.moveToOtherPane(_:)),
         #selector(MainWindowController.newFromTemplate(_:)),
+        #selector(MainWindowController.saveAsTemplate(_:)),
     ]
 
     /// The three content views share their selectors, so naming one of them covers all
@@ -67,25 +68,9 @@ enum RemoteGate {
             #selector(MainWindowController.toggleFolderViewRule(_:)),
             #selector(MainWindowController.toggleRuleIncludesSubfolders(_:)),
         ]
-        let notYet: [Selector] = [
-            #selector(FileListViewController.copyItems(_:)),
-            #selector(FileListViewController.cutItems(_:)),
-            #selector(FileListViewController.pasteItems(_:)),
-            #selector(FileListViewController.copy(_:)),
-            #selector(FileListViewController.cut(_:)),
-            #selector(FileListViewController.paste(_:)),
-            #selector(FileListViewController.duplicateItems(_:)),
-            #selector(FileListViewController.moveToTrash(_:)),
-            #selector(FileListViewController.putBackItems(_:)),
-            #selector(FileListViewController.renameSelected(_:)),
-            #selector(FileListViewController.newFolderHere(_:)),
-            #selector(FileListViewController.newFileHere(_:)),
-            #selector(FileListViewController.copyToOtherPane(_:)),
-            #selector(FileListViewController.moveToOtherPane(_:)),
-            #selector(MainWindowController.newFromTemplate(_:)),
-            #selector(MainWindowController.saveAsTemplate(_:)),
-        ]
-        return Dictionary(uniqueKeysWithValues: localOnly.map { ($0, Reason.localOnly) } + notYet.map { ($0, Reason.notYet) })
+        // Only this Mac has a Trash that can be opened, so there is nothing to put back from
+        let unsupported: [Selector] = [#selector(FileListViewController.putBackItems(_:))]
+        return Dictionary(uniqueKeysWithValues: localOnly.map { ($0, Reason.localOnly) } + unsupported.map { ($0, Reason.unsupported) })
     }()
 
     /// Why the command cannot run in this folder, or nil when it can. A folder and its items are always in the same place,
@@ -162,7 +147,7 @@ extension LocationAwareView {
         if let reason = RemoteGate.reason(for: action, folder: currentLocation, isReachable: model.isServerReachable, selection: selectedItems) { return reason }
         guard action == #selector(FileListViewController.copyToOtherPane(_:))
                 || action == #selector(FileListViewController.moveToOtherPane(_:)) else { return nil }
-        return coordinator?.grid?.nextPane?.activeTab.browser.location.remote == nil ? nil : .notYet
+        return coordinator?.grid?.nextPane?.activeTab.model.isServerReachable == false ? .offline : nil
     }
 
     /// For a command reached by a key, a click or a button, which no menu has validated: true, and the reason on screen, when it cannot run
@@ -185,6 +170,25 @@ extension LocationAwareView {
             return
         }
         body(urls)
+    }
+
+    /// For a command that works on a server too
+    func withSelection(_ action: Selector, _ body: ([FileLocation]) -> Void) {
+        guard !refuses(action) else { return }
+        body(selectedItems.map(\.location))
+    }
+
+    func withFolder(_ action: Selector, _ body: (FileLocation) -> Void) {
+        guard !refuses(action) else { return }
+        body(currentLocation)
+    }
+
+    /// Where the server has no trash, the entry says that the items are deleted. The command asks before it does so.
+    func nameTrash(_ item: NSMenuItem) {
+        guard item.action == #selector(FileListViewController.moveToTrash(_:)) else { return }
+        let isPermanent = model.serverCapabilities.map { !$0.supports(.trash) } ?? false
+        let title = L10n.t(isPermanent ? "menu.deleteOnServer" : "menu.moveToTrash")
+        if item.title != title { item.title = title }
     }
 
     /// Copy Path, which is Copy Address on a server. Without a selection it means the folder shown.

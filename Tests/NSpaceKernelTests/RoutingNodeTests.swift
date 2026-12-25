@@ -38,6 +38,21 @@ private actor Spy: OperationNode {
         #expect(await away.seen.count == 2)
     }
 
+    /// Stopped part way: the state says so, and what landed is still known
+    @Test func aReceiptOfAStoppedNodeIsKept() async throws {
+        struct Stopped: OperationNode {
+            func execute(_ spec: OperationSpec, context: NodeContext) async throws -> OperationReceipt {
+                OperationReceipt(id: context.operationID, filesDone: 1, bytesDone: 0, duration: 0, created: spec.sources, wasCancelled: true)
+            }
+        }
+        let kernel = OperationKernel()
+        await kernel.register(Stopped(), for: [.copy])
+        let id = await kernel.submit(OperationSpec(kind: .copy, sources: [remote]))
+        for await state in await kernel.projections() where state.id == id && state.state.isTerminal { break }
+        #expect(await kernel.projection(id)?.state == .cancelled)
+        #expect(await kernel.receipt(id)?.created == [remote])
+    }
+
     @Test func theKernelReportsTheRefusal() async throws {
         let kernel = OperationKernel()
         await kernel.register(RoutingNode(local: Spy()), for: [.trash])
