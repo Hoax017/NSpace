@@ -55,9 +55,7 @@ enum CloudMenu {
     static var tellProblem: (String, NSWindow?) -> Void = { ToolUI.showError($0, in: $1) }
     static var tell: (String, NSWindow?) -> Void = { text, window in
         guard let window else { return }
-        Toast.show(text, in: window)
-        NSAccessibility.post(element: window, notification: .announcementRequested,
-                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        Toast.show(text, in: window)     // It is announced as well
     }
 }
 
