@@ -330,4 +330,12 @@ import Testing
             && !editor.isAutomaticSpellingCorrectionEnabled)
         window.close()
     }
+
+    @Test func everythingInTheWindowHasAName() async throws {
+        try await with { b in
+            let window = try b.window()
+            let problems = AccessibilityAudit.problems(in: window.window)
+            #expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")
+        }
+    }
 }
