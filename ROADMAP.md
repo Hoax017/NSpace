@@ -28,6 +28,7 @@ An item is done only when all of this is true. There is no lighter standard for 
 - Works with keyboard and VoiceOver, in light and dark mode, and in all view modes.
 - Idle CPU stays at 0.0% with four panes open.
 - `scripts/test.sh`, `pod-lint-swift.sh`, `grid-lint.sh` and `ui-smoke.sh` pass.
+- A change to how folders are read, shown or watched also passes `scripts/perf.sh`, on a Mac that does nothing else.
 
 ## What can run in parallel
 
@@ -386,7 +387,7 @@ Can run in parallel with phases 3 and 4.
 
 - [ ] **R1** (M) Developer ID signing, hardened runtime and notarization. Needs an Apple Developer account
 - [ ] **R2** (M) Signed updates, if updates return: signature check, no automatic install without consent
-- [ ] **R3** (M) Performance suite: large folders, four panes, idle CPU, memory
+- [x] **R3** (M) Performance suite: large folders, four panes, idle CPU, memory. `scripts/perf.sh`, with a budget for every number
 - [ ] **R4** (M) VoiceOver and keyboard audit. Open: a person still has to go through the manual checklist
   - [x] Every control has a role and a name, held by a test that walks the windows (`AccessibilityAudit`): a new window gets one line in `AccessibilityWindowTests`
   - [x] The main window from the keyboard: Next Area and Previous Area (⌥⌘→, ⌥⌘←), Tab from control to control outside the files, Escape back to the files. Return never picks a destructive answer
