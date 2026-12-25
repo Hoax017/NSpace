@@ -606,9 +606,10 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
 
     private func installKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, event.window === self.window, event.keyCode == 48,
+            guard let self, event.window === self.window, event.keyCode == 48 || event.keyCode == 53,
                   !self.tabSwitcher.isActive else { return event }
             let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+            if event.keyCode == 53 { return mods.isEmpty && self.returnFocusToFiles() ? nil : event }
             // The switcher takes the keyboard from here until its modifiers go up
             for (id, backward) in [("recentTabs", false), ("recentTabsBack", true)] {
                 let binding = KeyBindings.binding(id)
@@ -622,6 +623,8 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
             let back = KeyBindings.binding("cycleWorkspaceBack")
             if fwd.key == "\t", mods == fwd.mods { self.cycleWorkspace(backward: false); return nil }
             if back.key == "\t", mods == back.mods { self.cycleWorkspace(backward: true); return nil }
+            let isTyping = (self.window?.firstResponder as? NSTextView)?.isEditable == true
+            if !isTyping, mods.isEmpty || mods == .shift, self.moveFocus(backward: mods == .shift) { return nil }
             if mods.isEmpty, !(self.window?.firstResponder is NSTextView) {
                 self.grid.cycleFocus(backward: false)
                 return nil

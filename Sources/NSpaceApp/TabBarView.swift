@@ -52,6 +52,8 @@ final class TabBarView: NSView {
         scroll.translatesAutoresizingMaskIntoConstraints = false
 
         addButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: L10n.t("tab.new"))
+        addButton.setAccessibilityLabel(L10n.t("tab.new"))
+        addButton.toolTip = L10n.t("tab.new")
         addButton.isBordered = false
         addButton.bezelStyle = .accessoryBarAction
         addButton.target = self
@@ -66,6 +68,10 @@ final class TabBarView: NSView {
         insertionMark.wantsLayer = true
         insertionMark.isHidden = true
         registerForDraggedTypes([Self.dragType])
+        setAccessibilityElement(true)
+        setAccessibilityRole(.tabGroup)
+        setAccessibilityLabel(L10n.t("tab.bar"))
+        NotificationCenter.default.addObserver(self, selector: #selector(themeChanged(_:)), name: .nspaceThemeChanged, object: nil)
 
         addSubview(scroll)
         addSubview(accessoryHost)
@@ -138,11 +144,25 @@ final class TabBarView: NSView {
         item.onBeginDrag = { [weak self, weak item] event in
             if let self, let item { self.beginDrag(of: item, with: event) }
         }
+        item.onStep = { [weak self, weak item] offset in
+            if let self, let item { self.step(from: item, by: offset) }
+        }
         stack.addArrangedSubview(item)
         return item
     }
 
     @objc private func newTab() { onNew?() }
+
+    @objc private func themeChanged(_ note: Notification) { items.forEach { $0.refreshColors() } }
+
+    /// The tab beside `item`, for the arrow keys. It is selected, as the arrow keys do in any row of tabs.
+    fileprivate func step(from item: TabItemView, by offset: Int) {
+        guard items.indices.contains(item.index + offset) else { return }
+        let next = items[item.index + offset]
+        window?.makeFirstResponder(next)
+        next.scrollToVisible(next.bounds)
+        onSelect?(next.index)
+    }
 
     // MARK: Dragging tabs (L34)
 
@@ -307,9 +327,10 @@ extension TabBarView: NSDraggingSource {
     }
 }
 
-/// A single tab (pod style; close button on hover; middle-click closes)
+/// A single tab (pod style; close button on hover; middle-click closes).
+/// From the keyboard: the arrow keys go to the tab beside it, Space selects it, Delete closes it.
 @MainActor
-private final class TabItemView: NSView {
+private final class TabItemView: NSView, KeyboardStop {
     /// Pointer travel that turns a press into a drag
     private static let dragThreshold: CGFloat = 4
 
@@ -317,6 +338,7 @@ private final class TabItemView: NSView {
     var onSelect: (() -> Void)?
     var onClose: (() -> Void)?
     var onBeginDrag: ((NSEvent) -> Void)?
+    var onStep: ((Int) -> Void)?
 
     private let label = NSTextField(labelWithString: "")
     private let closeButton = NSButton()
@@ -374,11 +396,49 @@ private final class TabItemView: NSView {
         self.isActive = isActive
         self.closable = closable
         label.stringValue = title
-        label.textColor = isActive ? .labelColor : .secondaryLabelColor
-        layer?.backgroundColor = isActive ? Theme.accent.withAlphaComponent(0.18).cgColor : NSColor.clear.cgColor
+        toolTip = title
+        refreshColors()
         if !closable { closeButton.isHidden = true }
         setAccessibilityLabel(title)
         setAccessibilityValue(isActive ? 1 : 0)
+        setAccessibilityCustomActions(closable ? [NSAccessibilityCustomAction(name: L10n.t("tab.close"), target: self, selector: #selector(closeFromAccessibility))] : [])
+    }
+
+    func refreshColors() {
+        label.textColor = isActive ? .labelColor : .secondaryLabelColor
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = isActive ? Theme.accent.withAlphaComponent(0.18).cgColor : NSColor.clear.cgColor
+            layer?.borderColor = NSColor.labelColor.cgColor
+        }
+        // A tint alone is faint, and says nothing to those who cannot tell it from the bar
+        layer?.borderWidth = isActive && DisplayNeeds.needsOutlines ? 1 : 0
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshColors()
+    }
+
+    @objc private func closeFromAccessibility() -> Bool {
+        onClose?()
+        return true
+    }
+
+    // MARK: Keyboard
+
+    /// A click selects the tab and leaves the keyboard where it was
+    override var acceptsFirstResponder: Bool { !isClick }
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() { NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5).fill() }
+
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 123: onStep?(userInterfaceLayoutDirection == .rightToLeft ? 1 : -1)
+        case 124: onStep?(userInterfaceLayoutDirection == .rightToLeft ? -1 : 1)
+        case 49, 36, 76: onSelect?()
+        case 51, 117: if closable { onClose?() } else { NSSound.beep() }
+        default: super.keyDown(with: event)
+        }
     }
 
     override func accessibilityPerformPress() -> Bool {
