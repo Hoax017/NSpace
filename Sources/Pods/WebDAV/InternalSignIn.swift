@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import NSpaceContracts
+import NSpaceWeb
 
 // Private concern: who we are. NSpace makes the Authorization header itself. URLSession could, but it would send the start of an
 // upload twice to learn the server's challenge, and it decides on its own when a password travels.
@@ -121,9 +122,7 @@ actor SignIn {
     private let connection: ConnectionID
     private let user: String?
     private let usesToken: Bool
-    private let isSecure: Bool
     private let credentials: any CredentialSource
-    private let acceptsClearText: @Sendable () async -> Bool
     private let turn = Gate(1)
 
     private var scheme: Scheme?
@@ -133,13 +132,11 @@ actor SignIn {
     private var hasWorked = false
     private var uses = 0
 
-    init(_ profile: ConnectionProfile, isSecure: Bool, credentials: any CredentialSource, acceptsClearText: @escaping @Sendable () async -> Bool) {
+    init(_ profile: ConnectionProfile, credentials: any CredentialSource) {
         connection = profile.id
         user = profile.user
         usesToken = profile.options["authentication"] == "token"
-        self.isSecure = isSecure
         self.credentials = credentials
-        self.acceptsClearText = acceptsClearText
     }
 
     func ticket(method: String, path: String) -> Ticket {
@@ -181,10 +178,6 @@ actor SignIn {
         if case .digest(let new) = wanted, case .digest(let old)? = scheme, new.nonce != old.nonce, ticket.header != nil,
            hasWorked || challenges.contains(where: { $0.parameters["stale"]?.lowercased() == "true" }) {
             return begin(wanted, secret)
-        }
-        // A digest does not show the password. The other two do.
-        if case .digest = wanted {} else if !isSecure {
-            guard await acceptsClearText() else { throw FileSystemError(.untrustedServer, detail: Message.clearText) }
         }
         guard usesToken || user != nil else { throw FileSystemError(.authenticationRequired) }
         let isRefused = ticket.header != nil

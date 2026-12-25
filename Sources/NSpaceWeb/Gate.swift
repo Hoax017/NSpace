@@ -2,14 +2,14 @@ import Foundation
 import NSpaceContracts
 
 /// Lets so many callers in at a time, in the order they came. A cancelled caller stops waiting.
-final class Gate: @unchecked Sendable {
+package final class Gate: @unchecked Sendable {
     private let lock = NSLock()
     private var free: Int
     private var waiting: [(key: UUID, wake: CheckedContinuation<Bool, Never>)] = []
 
-    init(_ places: Int) { free = places }
+    package init(_ places: Int) { free = places }
 
-    func enter() async throws {
+    package func enter() async throws {
         let key = UUID()
         let isIn = await withTaskCancellationHandler {
             await withCheckedContinuation { (wake: CheckedContinuation<Bool, Never>) in
@@ -35,7 +35,7 @@ final class Gate: @unchecked Sendable {
         guard isIn else { throw CancellationError() }
     }
 
-    func leave() {
+    package func leave() {
         let next = lock.withLock { () -> CheckedContinuation<Bool, Never>? in
             if waiting.isEmpty {
                 free += 1
@@ -48,7 +48,7 @@ final class Gate: @unchecked Sendable {
 }
 
 /// Runs to its end even when the caller's task is cancelled, but not longer than the limit
-func inOwnTime<T: Sendable>(_ limit: Duration, _ body: @escaping @Sendable () async throws -> T) async throws -> T {
+package func inOwnTime<T: Sendable>(_ limit: Duration, _ body: @escaping @Sendable () async throws -> T) async throws -> T {
     let work = Task.detached { try await body() }
     let timer = Task.detached {
         try await Task.sleep(for: limit)
@@ -60,4 +60,12 @@ func inOwnTime<T: Sendable>(_ limit: Duration, _ body: @escaping @Sendable () as
     } catch is CancellationError {
         throw FileSystemError(.timedOut)
     }
+}
+
+/// A value behind a lock
+package final class Locked<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Value
+    package init(_ value: Value) { self.value = value }
+    package func withLock<T>(_ body: (inout Value) throws -> T) rethrows -> T { try lock.withLock { try body(&value) } }
 }

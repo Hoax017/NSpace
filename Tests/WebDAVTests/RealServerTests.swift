@@ -55,18 +55,6 @@ struct RealServerTests {
         #expect(isListed)
     }
 
-    @Test func aPasswordOverPlainHTTPNeedsTheUser() async throws {
-        let port = try #require(ApacheServer.shared).plainPort, no = TestTrust(false), yes = TestTrust(false, clearText: true)
-        let credentials = TestCredentials(ApacheServer.password)
-        let refused = try place("basic", credentials, trust: no)
-        #expect(await failure { _ = try await refused.provider.list(refused.root, after: nil) }?.code == .untrustedServer)
-        #expect(await credentials.questions.isEmpty)
-        let accepted = try place("basic", TestCredentials(ApacheServer.password), trust: yes)
-        #expect(try await accepted.provider.listAll(accepted.root).isEmpty)
-        #expect(await no.askedForClearText == ["127.0.0.1:\(port)"])
-        #expect(await yes.askedForClearText == ["127.0.0.1:\(port)"])
-    }
-
     // MARK: Files
 
     @Test(arguments: ["open", "digest"]) func aLargeFileGoesBothWays(_ area: String) async throws {

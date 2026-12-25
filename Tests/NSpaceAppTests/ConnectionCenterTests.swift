@@ -263,6 +263,27 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         }
     }
 
+    /// Being on the local network, or a yes to everything, makes no difference once a certificate was accepted
+    @Test(arguments: ["192.168.1.5", "example.com"]) func aChangedCertificateIsNeverAcceptedFromTheDialog(host: String) async throws {
+        try await with { b in
+            func certificate(_ byte: UInt8) -> ServerIdentity { ServerIdentity(kind: .tlsCertificate, host: host, port: 443, label: "CN=x", sha256: Data([byte])) }
+            let saved = SavedConnection(name: "w", host: host, options: .webdav(WebDAVOptions()))
+            try await b.library.save(saved)
+            await b.center.refresh()
+            b.person.answer = { _ in .yes }
+            b.identity.value = certificate(1)
+            _ = try await b.center.open(saved.id)
+            await b.center.disconnect(saved.id)
+            _ = try await b.center.open(saved.id)
+            #expect(b.person.asked == [.newIdentity(certificate(1), saved)], "confirmed once")
+            b.identity.value = certificate(2)
+            await b.center.disconnect(saved.id)
+            #expect(await code { _ = try await b.center.open(saved.id) } == .untrustedServer)
+            await eventually("explained") { b.person.asked.last == .changedIdentity(certificate(2), trusted: [certificate(1)], saved) }
+            #expect(try await b.trust.all().map(\.identity) == [certificate(1)])
+        }
+    }
+
     @Test func aDeletedConnectionTakesItsExceptionsAlong() async throws {
         try await with { b in
             let saved = try await b.add("w", .webdav(WebDAVOptions()))
@@ -549,6 +570,20 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
             #expect(dialog.yesButton.keyEquivalent.isEmpty)
         }
         #expect(dialog(.movePassword(saved)).yesButton.keyEquivalent == "\r")
+    }
+
+    /// An unknown certificate needs one confirmation. Outside the local network it comes with a warning, and a name proves nothing.
+    @Test func onlyAPrivateAddressSparesTheWarningAboutACertificate() {
+        func warning(_ host: String, _ kind: ServerIdentity.Kind = .tlsCertificate) -> String? {
+            ConnectionDialog.content(of: .newIdentity(ServerIdentity(kind: kind, host: host, port: 443, label: "x", sha256: Data([1])), saved)).warning
+        }
+        for host in ["192.168.1.5", "10.0.0.2", "127.0.0.1", "fd00::1", "fe80::1%en0"] { #expect(warning(host) == nil, "\(host)") }
+        for host in ["example.com", "nas.local", "localhost", "8.8.8.8", "0.0.0.0", "172.32.0.1", "10.1"] {
+            #expect(warning(host) == L10n.t("connections.ask.identity.elsewhere"), "\(host)")
+        }
+        #expect(warning("example.com", .sshHostKey) == nil)
+        #expect(ConnectionDialog.content(of: .clearText(saved)).warning != nil)
+        #expect(!ConnectionDialog.content(of: .clearText(saved)).returnMeansYes)
     }
 
     @Test func aChangedIdentityShowsBothFingerprintsAndOffersOnlyTheSettings() {

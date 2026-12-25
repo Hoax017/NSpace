@@ -1,6 +1,7 @@
 import Foundation
 import NSpaceContracts
 import Testing
+import NSpaceWeb
 @testable import WebDAV
 
 @Suite struct AddressTests {

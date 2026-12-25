@@ -1,6 +1,7 @@
 import AppKit
 import Connections
 import NSpaceContracts
+import NSpaceWeb
 
 /// What NSpace asks while it opens a connection. No text of one holds a secret.
 enum ConnectionQuestion: Hashable, Sendable {
@@ -277,8 +278,11 @@ final class ConnectionDialog: NSObject, NSTextFieldDelegate {
                            no: L10n.t("common.cancel"), yes: L10n.t("connections.connect"), returnMeansYes: true)
         case .newIdentity(let identity, let connection):
             let kind = identity.kind.rawValue
+            // Only an address says that by itself. Where a name leads is not known here.
+            let isElsewhere = identity.kind == .tlsCertificate && !LocalNetwork.isLocalAddress(identity.host)
             return Content(title: L10n.f("connections.ask.identity.title", connection.name),
                            message: L10n.t("connections.ask.identity.\(kind)"),
+                           warning: isElsewhere ? L10n.t("connections.ask.identity.elsewhere") : nil,
                            facts: facts(identity) + [(L10n.t("connections.ask.fingerprint"), identity.fingerprint)],
                            no: L10n.t("connections.ask.identity.no"), yes: L10n.t("connections.ask.identity.yes"))
         case .changedIdentity(let identity, let trusted, let connection):
@@ -304,7 +308,8 @@ final class ConnectionDialog: NSObject, NSTextFieldDelegate {
                            message: reason, no: L10n.t("common.close"), yes: nil)
         case .clearText(let connection):
             return Content(title: L10n.f("connections.ask.clearText.title", connection.name),
-                           message: L10n.t("connections.ask.clearText.message"),
+                           message: L10n.t("connections.ask.clearText.why"),
+                           warning: L10n.t("connections.ask.clearText.message"),
                            facts: [(L10n.t("connections.field.host"), ConnectionText.address(connection))],
                            no: L10n.t("common.cancel"), yes: L10n.t("connections.ask.clearText.yes"))
         case .movePassword(let connection):

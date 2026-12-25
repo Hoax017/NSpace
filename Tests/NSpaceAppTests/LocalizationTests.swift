@@ -417,7 +417,7 @@ enum FormatProblem: Error, Equatable {
     private static func isProse(_ text: String) -> Bool { text.contains(/[A-Za-z@,)”"]:? [A-Za-z%(“"]/) }
 
     private static func sources() throws -> [String] {
-        try ["Sources/Pods", "Sources/NSpaceKernel"].flatMap { folder in
+        try ["Sources/Pods", "Sources/NSpaceKernel", "Sources/NSpaceWeb"].flatMap { folder in
             let base = root.appendingPathComponent(folder)
             return try FileManager.default.subpathsOfDirectory(atPath: base.path).filter { $0.hasSuffix(".swift") }
                 .map { try String(contentsOf: base.appendingPathComponent($0), encoding: .utf8) }

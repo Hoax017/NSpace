@@ -221,7 +221,7 @@ A stream of bytes loses clones, extended attributes, Finder tags, ACLs and resou
 
 - **Secrets.** `ConnectionProfile` has no field for one. `Secret` cannot be encoded and prints as `<secret>`. V4 keeps secrets in the Keychain, one item per connection and kind, and refuses a typed address that contains a password after offering to move it there.
 - **Trust before secrets.** A provider asks `ServerTrust` before it sends a credential. A new SSH key is shown with its fingerprint and accepted once. A key that changed is a stop without a "continue" button: the old key has to be removed in the connection's settings. For TLS macOS decides, and an exception is for one certificate on one connection.
-- **Unencrypted protocols.** FTP and plain HTTP work, after a warning and with a mark in the pane. The provider asks `ServerTrust.allowsClearText` before a password travels. The default is no. A yes counts for one connection and its present host, port and scheme, is kept in `clear-text-consents.json`, and shows in the settings of the connection, where it can be taken back. An edit drops it, and so does an answer that cannot be written down. Nothing falls back from TLS to clear text by itself.
+- **Unencrypted protocols.** FTP and plain HTTP work, with a mark in the manager, the sidebar and the pane. A server on the local network needs no question. For any other, nothing at all is sent before the user agrees (`ServerTrust.allowsClearText`, default no). A yes counts for one connection and its present host, port and scheme, is kept in `clear-text-consents.json`, and shows in the settings of the connection, where it can be taken back. An edit drops it, and so does an answer that cannot be written down. Nothing falls back from TLS to clear text by itself.
 - **Redirects.** Credentials never follow to another host, and `https` never becomes `http`.
 - **Hostile content.** Names as in 3.2. Listings have limits on size, on nesting and on a cursor that does not advance. XML is read without external entities. Server text is data to show.
 - **Links.** A link target from a server is never followed on this Mac. While a downloaded folder is written, a path through a link that the same download created is refused.
@@ -325,7 +325,7 @@ Rejected: `PUT` straight to the final name with `If-None-Match` or `If-Match`. I
 
 **Letter case.** On a server that takes "a" and "A" for one name, `Overwrite: T` from one to the other could delete the item before it moves. Before a move or copy between two names that differ only so, the provider lists the folder: with one of them there, it is a rename, through a third name when the server refuses the direct way.
 
-**Signing in.** NSpace makes the `Authorization` header itself: Digest (SHA-256, MD5) before Basic, or a bearer token. URLSession offers Digest too, but learns the challenge by sending the start of an upload twice. Nothing is sent before the server asks. Basic and tokens need TLS, or the user's consent through `ServerTrust.allowsClearText`. Kerberos and client certificates are never offered. A redirect is never followed, except the one that adds the slash of a folder, and that request is built anew for our own server.
+**Signing in.** NSpace makes the `Authorization` header itself: Digest (SHA-256, MD5) before Basic, or a bearer token. URLSession offers Digest too, but learns the challenge by sending the start of an upload twice. Nothing is sent before the server asks. Plain http goes through the checks of section 4.3, whatever the scheme. Kerberos and client certificates are never offered. A redirect is never followed, except the one that adds the slash of a folder, and that request is built anew for our own server.
 
 **Answers.** Addresses in a listing are read for the name in them and never contacted. One that names another host, another folder, an encoded slash, "..", or bytes that are not UTF-8 is left out and counted in `unsafeNames`. XML with a document type or an encoding other than UTF-8 and its relatives is refused, and so is more than 64 MB, 500,000 items or 32 levels. A listing that is cut short fails as a whole.
 
@@ -334,6 +334,29 @@ Rejected: `PUT` straight to the final name with `If-None-Match` or `If-Match`. I
 **Compressed answers.** URLSession unpacks a body with `Content-Encoding` even if none was asked for, so a server that labels "a.tar.gz" that way would give other bytes than the file. Such a download is refused.
 
 **Not done.** Upload dates (`X-OC-Mtime` on Nextcloud and ownCloud), names that are not UTF-8, and resuming an upload.
+
+### 4.3 The checks before a request (`NSpaceWeb`)
+
+The app has an App Transport Security exception (section 7), so macOS no longer stops plain http or an accepted certificate. NSpace decides instead, in one place: `Sources/NSpaceWeb/CheckedSession.swift`. It alone makes a `URLSession` and does not hand it out, and `pod-lint-swift.sh` refuses any other way out (`URLSession`, `Network`, sockets of CFNetwork, a redirect or certificate callback) in the whole of `Sources`. Web pods depend on this target, not on each other. TLS 1.2 stays the minimum, as App Transport Security has it.
+
+| | Local network | Any other server |
+|---|---|---|
+| http | allowed, marked "not encrypted" | refused until the user agrees, with a warning, even without a password |
+| https, certificate macOS trusts | allowed | allowed |
+| https, unknown certificate | confirmed once for the connection | the same, with a warning in red |
+| https, certificate that is not the accepted one | refused, and no button accepts it: the old one has to be removed in the settings first | the same |
+
+Cancel is the default button of each question. An edit of host, port or scheme drops what was accepted.
+
+**What is local.** 127/8, 10/8, 172.16/12, 192.168/16, 169.254/16, ::1, fe80::/10 and fc00::/7, written in the usual way. "10.1" or "010.0.0.1" are not: `inet_pton` and `getaddrinfo` read the second one differently. Neither are 0.0.0.0, addresses for carriers and VPNs (100.64/10), and IPv4 addresses inside IPv6 ones.
+
+**Names, for http.** `URLSession` tells the address only after it has connected, which is too late. So NSpace looks the name up itself, checks *every* address, and then sends the request to one of these addresses, with the name in the `Host` header and without a proxy. Another answer to the next look-up changes nothing, because there is no next look-up for that request, and each new request is checked again. Only "localhost" and names in `.local` can be local this way. A public name with a private address is not: on a strange network, whoever runs the DNS could otherwise send a password to himself without a question. A `.local` name with one public address is not either.
+
+**Names, for https.** The address cannot take the place of the name there, because the certificate is for the name. So only an address typed as such counts as local, and a `.local` name gets the warning. That decides the words of the question, not whether there is one.
+
+**Redirects** are never followed by `URLSession`. A provider that wants to go on makes a new request, which is checked like any other: another host or port, or http on a connection with https, is refused, and the consent of the first server does not count. WebDAV only takes up the slash at the end of a folder, on its own server and scheme.
+
+**Limits.** An attacker on the local network can answer for a `.local` name or an address, and http then gives him the password: that is what allowing http there means, and why the mark stays. A certificate that macOS trusts is accepted even if an exception was given before, because it proves the name.
 
 ## 5. The in-memory provider
 
@@ -429,7 +452,8 @@ Right after V1, six lanes can start: V2a, V3a, V4a with V4b, V5a, V6a and V7a. T
 
 ## 7. Decided by the owner
 
-Both on 2026-12-24, before phase 3:
+The first two on 2026-12-24, before phase 3:
 
 1. **SSH (P1, P6): the system's `/usr/bin/ssh`.** macOS offers apps no public SSH library, so NSpace speaks SFTP through the system's own tool. No dependency, and the user's keys, `~/.ssh/config` and agent keep working. Not chosen: a library, which would need a review and our own security updates.
 2. **SMB (P4): mounting through macOS.** A mounted share is a `.local` location, so nearly everything works on it. Accepted limit: a share whose server stops answering can block for a while. Not chosen: our own SMB client, a large amount of security-sensitive code for little gain.
+3. **App Transport Security (P3, P5), on 2026-12-25: an exception for the whole app** (`NSAllowsArbitraryLoads` in `Support/Info.plist`), and NSpace's own checks for each connection. macOS only takes exceptions for servers known when the app is built, and here the user types them. `NSAllowsLocalNetworking` alone would leave out a server elsewhere that the user accepts knowingly. The extensions keep the full protection. The rules are in 4.3.

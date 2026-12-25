@@ -1,5 +1,6 @@
 import Foundation
 import NSpaceContracts
+import NSpaceWeb
 
 // Private concern: files on their way. Neither direction holds more than a few chunks in memory.
 

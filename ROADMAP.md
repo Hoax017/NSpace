@@ -335,7 +335,7 @@ Each provider is its own pod and can run in parallel. Depends on V7. Dependency 
 - [ ] **P3** (M) WebDAV
   - [x] Provider: pod `WebDAV` over URLSession. Passes the conformance suite against the Apache of macOS, with and without Digest, and tests against scripted hostile servers. How it writes safely: `docs/design/virtual-file-system.md`, 4.1
   - [x] App: open a saved WebDAV connection through the provider, with the certificate question and the consent to an unencrypted password
-  - [ ] `Support/Info.plist` has no App Transport Security exception, so macOS will refuse plain http and accepted certificates in the packaged app
+  - [x] App Transport Security: an exception for the app, decided by the owner on 2026-12-25, and NSpace's own rules for http, certificates and redirects in `NSpaceWeb`. The design note has them in 4.3
   - [ ] Check against real servers: Nextcloud, a NAS, rclone. See the manual checklist
 - [ ] **P4** (M) SMB, mounted by macOS: connect, save and reconnect a share, no SMB client of our own. Decided on 2026-12-24
 - [ ] **P5** (L) S3 and S3-compatible, with multipart upload
@@ -719,7 +719,11 @@ Use an account and a folder made for the test.
 
 - [ ] Nextcloud over https with an app password: browse, upload, replace, rename, delete, and names with accents and emoji
 - [ ] A NAS with its own certificate: the question shows the fingerprint, "no" sends no password, and "yes" is remembered for this connection only
-- [ ] Plain http: the password is not sent before the user agrees
+- [ ] Packaged app, http to a NAS on the local network, by address and by its `.local` name: it opens without a question, and the manager, the sidebar and the path say "Not encrypted"
+- [ ] Packaged app, http to a server on the internet: a warning comes before anything is sent, Return and Esc refuse, and the pane says why. After "Connect Without Encryption" it opens, and does not ask again after a relaunch
+- [ ] Take that back in the settings of the connection: the pane shows "Not connected", and the next attempt asks again. So does a change of host, port or HTTPS
+- [ ] Replace the certificate of a test server that was accepted: refused, with both fingerprints and no button to accept
+- [ ] The first http connection to a `.local` name: macOS may ask whether NSpace may use the local network. After "Don't Allow" the pane says that the server cannot be reached
 - [ ] Copy a file of several GB each way: memory stays flat, and cancelling leaves no `.nspace-partial-` file on the server
 - [ ] Turn off the network during an upload: the error says so, and the old file is intact
 

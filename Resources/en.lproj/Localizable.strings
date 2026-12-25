@@ -1428,7 +1428,6 @@
 "This server does not offer SFTP." = "This server does not offer SFTP.";
 
 /* WebDAV (P3) */
-"The password was not sent, because this connection is not encrypted." = "The password was not sent, because this connection is not encrypted.";
 "The server offers no way to sign in that NSpace knows." = "The server offers no way to sign in that NSpace knows.";
 "The server sends this address to another one. Check the address of the connection." = "The server sends this address to another one. Check the address of the connection.";
 "This address does not answer like a WebDAV server." = "This address does not answer like a WebDAV server.";
@@ -1457,3 +1456,6 @@
 "connections allowed without encryption" = "connections allowed without encryption";
 "macOS does not let NSpace use this connection, because it is not encrypted." = "macOS does not let NSpace use this connection, because it is not encrypted.";
 "macOS and the server could not agree on a secure connection." = "macOS and the server could not agree on a secure connection.";
+"connections.ask.clearText.why" = "NSpace could not make sure that this server is on your local network. Nothing is sent before you agree. Your answer counts for this connection only, and you can take it back in its settings.";
+"connections.ask.identity.elsewhere" = "NSpace cannot make sure that this server is on your local network. Someone in between could be showing this certificate, and would see your password and files.";
+"Nothing was sent, because this connection is not encrypted." = "Nothing was sent, because this connection is not encrypted.";

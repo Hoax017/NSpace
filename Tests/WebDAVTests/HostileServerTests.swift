@@ -2,6 +2,7 @@ import Foundation
 import NSpaceContracts
 import NSpaceTestSupport
 import Testing
+import NSpaceWeb
 @testable import WebDAV
 
 /// One request as it came
@@ -75,10 +76,10 @@ final class FakeServer: Sendable {
 
 private let quick = WebDAVPatience(silence: .milliseconds(400), work: .milliseconds(400), cleaning: .seconds(5))
 
-private func connect(_ port: Int, _ credentials: any CredentialSource = TestCredentials(nil), user: String? = nil, token: Bool = false, clearText: Bool = false,
+private func connect(_ port: Int, _ credentials: any CredentialSource = TestCredentials(nil), user: String? = nil, token: Bool = false,
                      patience: WebDAVPatience = WebDAVPatience()) throws -> (WebDAV, FileLocation) {
     let profile = profile(port: port, path: "/dav", user: user, token: token)
-    return (try WebDAV(profile: profile, credentials: credentials, trust: TestTrust(false, clearText: clearText), patience: patience), profile.root)
+    return (try WebDAV(profile: profile, credentials: credentials, trust: TestTrust(false), patience: patience), profile.root)
 }
 
 @Suite(.timeLimit(.minutes(5))) struct HostileServerTests {
@@ -154,7 +155,7 @@ private func connect(_ port: Int, _ credentials: any CredentialSource = TestCred
             return respond(302, ["Location": "http://127.0.0.1:\(port)/dav/a"])
         }
         defer { server.stop() }
-        let (provider, root) = try connect(server.port, TestCredentials("pw"), user: "me", clearText: true)
+        let (provider, root) = try connect(server.port, TestCredentials("pw"), user: "me")
         #expect(await failure { _ = try await provider.read(root.child("a"), range: .all, expecting: nil) }?.code == .serverFailure)
         #expect(await failure { _ = try await provider.list(root, after: nil) }?.code == .serverFailure)
         #expect(await failure { try await provider.delete(root.child("a"), recursively: false, expecting: nil) }?.code == .serverFailure)
@@ -173,33 +174,40 @@ private func connect(_ port: Int, _ credentials: any CredentialSource = TestCred
         #expect(await failure { _ = try await provider.stat(root.child("docs")) }?.code == .serverFailure)
     }
 
-    @Test func aPasswordIsNotShownInClearText() async throws {
+    /// 127.1 leads to this Mac, but is not written like an address, so nobody can be sure of it
+    @Test func plainHTTPElsewhereNeedsTheUserBeforeAnythingIsSent() async throws {
+        let server = try FakeServer { request in
+            request.headers["authorization"] == nil && request.path.hasPrefix("/dav/private") ? respond(401, ["WWW-Authenticate": "Basic realm=\"x\""]) : listing([(request.path, nil, nil)])
+        }
+        defer { server.stop() }
+        let profile = ConnectionProfile(name: "x", kind: "webdav", host: "127.1", port: server.port, user: "me", options: ["tls": "false", "initialPath": "/dav"])
+        let no = TestTrust(false), yes = TestTrust(false, clearText: true), credentials = TestCredentials("pw")
+        let refused = try WebDAV(profile: profile, credentials: credentials, trust: no)
+        #expect(await failure { _ = try await refused.stat(profile.root) }?.code == .untrustedServer)
+        #expect(await failure { _ = try await refused.createFolder(profile.root.child("private")) }?.effect == FileSystemError.Effect.none)
+        #expect(server.connectionCount == 0)
+        #expect(await credentials.questions.isEmpty)
+        #expect(await no.askedForClearText.first == "127.1:\(server.port)")
+        let accepted = try WebDAV(profile: profile, credentials: credentials, trust: yes)
+        #expect(try await accepted.stat(profile.root).kind == .folder)
+        #expect(try await accepted.stat(profile.root.child("private")).kind == .folder)
+        #expect(server.requests.last?.headers["authorization"] == "Basic " + Data("me:pw".utf8).base64EncodedString())
+    }
+
+    /// The owner's rule: http on the local network asks nobody, a password included
+    @Test func aLocalServerIsNotAskedAbout() async throws {
         let server = try FakeServer { request in
             request.headers["authorization"] == nil ? respond(401, ["WWW-Authenticate": "Basic realm=\"x\""]) : listing([("/dav/", nil, nil)])
         }
         defer { server.stop() }
-        for usesToken in [false, true] {
-            let credentials = TestCredentials("pw")
-            let (provider, root) = try connect(server.port, credentials, user: "me", token: usesToken)
-            #expect(await failure { _ = try await provider.list(root, after: nil) }?.code == .untrustedServer)
-            #expect(await credentials.questions.isEmpty, "nobody is asked for a password that cannot be used")
-        }
-        #expect(server.requests.allSatisfy { $0.headers["authorization"] == nil })
-
-        let (provider, root) = try connect(server.port, TestCredentials("pw"), user: "me", clearText: true)
-        _ = try await provider.list(root, after: nil)
-        #expect(server.requests.last?.headers["authorization"] == "Basic " + Data("me:pw".utf8).base64EncodedString())
-        let (other, itsRoot) = try connect(server.port, TestCredentials("tok"), token: true, clearText: true)
-        _ = try await other.list(itsRoot, after: nil)
-        #expect(server.requests.last?.headers["authorization"] == "Bearer tok")
-    }
-
-    /// Without an exception in the Info.plist macOS refuses, and the user must learn that it was not the server
-    @Test func whatMacOSRefusesIsReadable() {
-        let place = FileLocation.remote(RemoteLocation(connection: ConnectionID()))
-        for (failure, text) in [(WireFailure.notAllowed, Message.notAllowed), (.notSecure, Message.notSecure)] {
-            let error = failure.error(at: place, isChange: true)
-            #expect(error.detail == text && text.contains("macOS") && error.effect == FileSystemError.Effect.none)
+        for (host, token, sent) in [("127.0.0.1", false, "Basic " + Data("me:pw".utf8).base64EncodedString()), ("localhost", true, "Bearer pw")] {
+            let trust = TestTrust(false)
+            let profile = ConnectionProfile(name: "x", kind: "webdav", host: host, port: server.port, user: "me",
+                                            options: ["tls": "false", "initialPath": "/dav", "authentication": token ? "token" : "password"])
+            _ = try await WebDAV(profile: profile, credentials: TestCredentials("pw"), trust: trust).list(profile.root, after: nil)
+            #expect(server.requests.last?.headers["authorization"] == sent)
+            #expect(server.requests.last?.headers["host"] == "\(host):\(server.port)")
+            #expect(await trust.askedForClearText.isEmpty)
         }
     }
 
@@ -210,18 +218,18 @@ private func connect(_ port: Int, _ credentials: any CredentialSource = TestCred
         }
         defer { server.stop() }
         let credentials = TestCredentials("wrong", "right")
-        let (provider, root) = try connect(server.port, credentials, user: "me", clearText: true)
+        let (provider, root) = try connect(server.port, credentials, user: "me")
         _ = try await provider.list(root, after: nil)
         _ = try await provider.list(root, after: nil)
         #expect(await credentials.questions == [false, true])
 
-        let (declined, itsRoot) = try connect(server.port, TestCredentials(nil), user: "me", clearText: true)
+        let (declined, itsRoot) = try connect(server.port, TestCredentials(nil), user: "me")
         #expect(await failure { _ = try await declined.list(itsRoot, after: nil) }?.code == .authenticationRequired)
         let never = TestCredentials("wrong")
-        let (stubborn, root3) = try connect(server.port, never, user: "me", clearText: true)
+        let (stubborn, root3) = try connect(server.port, never, user: "me")
         #expect(await failure { _ = try await stubborn.list(root3, after: nil) }?.code == .authenticationFailed)
         #expect(await never.questions.count == 5)
-        #expect(await failure { _ = try await connect(server.port, TestCredentials("x"), clearText: true).0.list(root, after: nil) } != nil)
+        #expect(await failure { _ = try await connect(server.port, TestCredentials("x")).0.list(root, after: nil) } != nil)
     }
 
     @Test func aNonceThatRanOutAsksNobody() async throws {

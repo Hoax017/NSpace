@@ -1,5 +1,6 @@
 import Foundation
 import NSpaceContracts
+import NSpaceWeb
 
 // Private concern: from a location to the address of a request, and from the address in an answer back to a name.
 // Requests are only ever built here, from the connection's own origin and checked names. An address that a server sends is
@@ -41,6 +42,11 @@ struct Address: Sendable {
             guard let name = RemoteName(String($0)) else { throw FileSystemError(.invalidRequest) }
             return name
         }
+    }
+
+    /// For the checks before each request
+    var server: WebServer {
+        WebServer(connection: connection, name: name, port: port, isSecure: isSecure) { [own = WebServer.plain(host)] in $0 == own }
     }
 
     // MARK: Out

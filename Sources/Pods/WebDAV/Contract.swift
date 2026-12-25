@@ -1,5 +1,6 @@
 import Foundation
 import NSpaceContracts
+import NSpaceWeb
 
 // WebDAV pod's sole public contract surface (Axiom 3): a WebDAV server as a FileSystemProvider, over URLSession.
 // Design and reasons: docs/design/virtual-file-system.md, 4.1.
@@ -11,7 +12,7 @@ import NSpaceContracts
 /// - A folder is one page, and has no version.
 /// - An upload goes to a hidden name beside its target and is then renamed. `.atomicReplace` is not claimed: the protocol lets a
 ///   server delete the old file first, and nothing tells whether it does.
-/// - A password goes over plain http only if the `ServerTrust` allows it. A digest shows none, and needs no answer.
+/// - Plain http to a server outside the local network needs the consent of `ServerTrust`, with or without a password. See `CheckedSession`.
 /// - Open readers and writers do not count for `maxConcurrentRequests`. Counting them could make two transfers wait for each other.
 /// - It keeps nothing on disk: no cache, no cookie, no password.
 public final class WebDAV: FileSystemProvider {
@@ -64,6 +65,22 @@ public final class WebDAV: FileSystemProvider {
     public func space(at location: FileLocation) async throws -> StorageSpace? { try await client.space(at: try client.own(location)) }
 
     public func disconnect() async { client.disconnect() }
+}
+
+/// Everything that is waited for has an end, even when the server says nothing
+public struct WebDAVPatience: Sendable {
+    /// Nothing at all from the server, while an answer or more bytes are due
+    public var silence: Duration
+    /// The server's own work: moving or deleting a large folder, storing an upload whose last byte has arrived
+    public var work: Duration
+    /// Clearing up after an upload that ended early
+    public var cleaning: Duration
+
+    public init(silence: Duration = .seconds(60), work: Duration = .seconds(900), cleaning: Duration = .seconds(10)) {
+        self.silence = silence
+        self.work = work
+        self.cleaning = cleaning
+    }
 }
 
 extension Client {

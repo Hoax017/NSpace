@@ -1,7 +1,5 @@
-import CryptoKit
 import Foundation
 import NSpaceContracts
-import Security
 
 // Private concern: one request and its answer over URLSession, with nothing kept on disk and no more than a few chunks in memory.
 //
@@ -10,24 +8,8 @@ import Security
 // delegate says so. A delegate that does not return stops the network, while `suspend` and `resume` in quick succession get lost: the
 // task then hangs, or fills the memory as fast as the server can send.
 
-/// Everything that is waited for has an end, even when the server says nothing
-public struct WebDAVPatience: Sendable {
-    /// Nothing at all from the server, while an answer or more bytes are due
-    public var silence: Duration
-    /// The server's own work: moving or deleting a large folder, storing an upload whose last byte has arrived
-    public var work: Duration
-    /// Clearing up after an upload that ended early
-    public var cleaning: Duration
-
-    public init(silence: Duration = .seconds(60), work: Duration = .seconds(900), cleaning: Duration = .seconds(10)) {
-        self.silence = silence
-        self.work = work
-        self.cleaning = cleaning
-    }
-}
-
 /// Why an exchange ended without a whole answer
-enum WireFailure: Error, Equatable {
+package enum WireFailure: Error, Equatable {
     /// The request never left
     case unreachable
     case untrusted
@@ -39,13 +21,19 @@ enum WireFailure: Error, Equatable {
     case notSecure
     /// macOS lets an app use http only when its Info.plist says so
     case notAllowed
+    /// Nobody agreed that it may go out unencrypted
+    case clearText
+    /// To another server than the one of the connection, or from https to http
+    case elsewhere
 
     /// `isChange` is true when the request could have changed something that the user can see
-    func error(at location: FileLocation, isChange: Bool) -> FileSystemError {
+    package func error(at location: FileLocation, isChange: Bool) -> FileSystemError {
         let effect: FileSystemError.Effect = isChange ? .unknown : .none
         return switch self {
         case .unreachable: FileSystemError(.offline, at: location)
         case .untrusted: FileSystemError(.untrustedServer, at: location)
+        case .clearText: FileSystemError(.untrustedServer, at: location, detail: Message.clearText)
+        case .elsewhere: FileSystemError(.invalidRequest, at: location)
         case .notSecure: FileSystemError(.serverFailure, at: location, detail: Message.notSecure)
         case .notAllowed: FileSystemError(.unsupported, at: location, detail: Message.notAllowed)
         case .broken, .closed: FileSystemError(.interrupted, at: location, effect: effect)
@@ -57,69 +45,43 @@ enum WireFailure: Error, Equatable {
 
 // MARK: - The session
 
-final class Wire: Sendable {
-    private let session: URLSession
-    private let traffic: Traffic
+package final class Wire: Sendable {
+    private let session: CheckedSession
+    private let traffic = Traffic()
 
     /// A wire takes any number of exchanges, but only one with a body that is streamed: its reader holds up the whole wire.
-    init(host: String, port: Int, name: String, connection: ConnectionID, trust: any ServerTrust) {
-        let settings = URLSessionConfiguration.ephemeral
-        settings.urlCache = nil
-        settings.urlCredentialStorage = nil
-        settings.httpCookieStorage = nil
-        settings.httpCookieAcceptPolicy = .never
-        settings.httpShouldSetCookies = false
-        settings.requestCachePolicy = .reloadIgnoringLocalCacheData
-        settings.waitsForConnectivity = false
-        // `Exchange` does the waiting: a reader who takes a pause must not look like a silent server
-        settings.timeoutIntervalForRequest = 7 * 24 * 3600
-        settings.timeoutIntervalForResource = 365 * 24 * 3600
-        // Open files hold a connection each. The gate in `Client` limits the requests, and a limit here would make the two wait for each other.
-        settings.httpMaximumConnectionsPerHost = 64
-        settings.httpAdditionalHeaders = ["User-Agent": "NSpace", "Accept-Language": "en", "Accept-Encoding": "identity"]
-        traffic = Traffic(host: host, port: port, name: name, connection: connection, trust: trust)
-        let queue = OperationQueue()
-        queue.maxConcurrentOperationCount = 1
-        session = URLSession(configuration: settings, delegate: traffic, delegateQueue: queue)
+    package convenience init(_ server: WebServer, trust: any ServerTrust) { self.init(CheckedSession(server, trust: trust)) }
+
+    init(_ session: CheckedSession) {
+        self.session = session
+        session.attach(traffic)
     }
 
-    func send(_ request: URLRequest, body: BodyPipe? = nil, keeping rule: Exchange.Body) -> Exchange {
+    /// Checks the server first, which can take as long as the user needs to answer. Throws a `WireFailure` when nothing may be sent.
+    package func send(_ request: URLRequest, body: BodyPipe? = nil, keeping rule: Exchange.Body) async throws -> Exchange {
         var request = request
         if let body { request.httpBodyStream = body.input }
-        let exchange = Exchange(task: session.dataTask(with: request), rule: rule, pipe: body)
+        let exchange = Exchange(task: try await session.task(for: request), rule: rule, pipe: body)
         traffic.add(exchange)
         exchange.begin()
         return exchange
     }
 
-    func close() {
+    package func close() {
         traffic.closeAll()
-        session.invalidateAndCancel()
+        session.close()
     }
 
     // The session keeps its delegate until it is told to stop
     deinit { close() }
 }
 
-/// The delegate: hands each event to its exchange, and decides on certificates, redirects and sign-in
-private final class Traffic: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    private let host: String
-    private let port: Int
-    private let name: String
-    private let connection: ConnectionID
-    private let trust: any ServerTrust
+/// Hands each event to its exchange
+private final class Traffic: CheckedSessionOwner, @unchecked Sendable {
     private let lock = NSLock()
-    private var exchanges: [Int: Exchange] = [:]
+    private var exchanges: [ObjectIdentifier: Exchange] = [:]
     /// Certificates the user is being asked about
     private var questions = 0
-
-    init(host: String, port: Int, name: String, connection: ConnectionID, trust: any ServerTrust) {
-        self.host = host
-        self.port = port
-        self.name = name
-        self.connection = connection
-        self.trust = trust
-    }
 
     func add(_ exchange: Exchange) {
         let isAsking = lock.withLock {
@@ -130,7 +92,7 @@ private final class Traffic: NSObject, URLSessionDataDelegate, @unchecked Sendab
     }
 
     /// The time the user takes to read a fingerprint is not the server's silence
-    private func isAsking(_ begins: Bool) {
+    func isAsking(_ begins: Bool) {
         let (all, isOver) = lock.withLock {
             questions += begins ? 1 : -1
             return (Array(exchanges.values), questions == 0)
@@ -143,84 +105,27 @@ private final class Traffic: NSObject, URLSessionDataDelegate, @unchecked Sendab
         for exchange in all { exchange.stop(.closed) }
     }
 
-    private func exchange(_ task: URLSessionTask) -> Exchange? { lock.withLock { exchanges[task.taskIdentifier] } }
+    private func exchange(_ task: URLSessionTask) -> Exchange? { lock.withLock { exchanges[ObjectIdentifier(task)] } }
 
-    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
-                    completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-        let space = challenge.protectionSpace
-        guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust, let certificate = space.serverTrust else {
-            // A client certificate, or the user's Kerberos ticket: nobody asked NSpace to show either
-            return completionHandler(.rejectProtectionSpace, nil)
-        }
-        // macOS may have to ask a certificate authority, which blocks
-        let check = Certificate(trust: certificate)
-        let isOurs = space.host.lowercased() == host.trimmingCharacters(in: ["[", "]"]) && space.port == port
-        DispatchQueue.global(qos: .userInitiated).async { [self] in
-            if check.isTrustedByTheSystem { return completionHandler(.useCredential, URLCredential(trust: check.trust)) }
-            // An exception is for this server. A proxy in between gets none.
-            guard isOurs, let leaf = check.leaf else { return completionHandler(.cancelAuthenticationChallenge, nil) }
-            let identity = ServerIdentity(kind: .tlsCertificate, host: name, port: port,
-                                          label: UntrustedText.display(String((SecCertificateCopySubjectSummary(leaf) as String? ?? "").prefix(200))),
-                                          sha256: Data(SHA256.hash(data: SecCertificateCopyData(leaf) as Data)))
-            Task {
-                isAsking(true)
-                let isAccepted = await trust.isTrusted(identity, for: connection)
-                isAsking(false)
-                completionHandler(isAccepted ? .useCredential : .cancelAuthenticationChallenge, isAccepted ? URLCredential(trust: check.trust) : nil)
-            }
-        }
-    }
+    func sent(_ task: URLSessionTask) { exchange(task)?.sent() }
 
-    func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
-                    completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-        // The 401 then comes as an answer, and `SignIn` deals with it. The default would send a Kerberos ticket along.
-        completionHandler(.rejectProtectionSpace, nil)
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-        completionHandler(nil)
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, needNewBodyStream completionHandler: @escaping @Sendable (InputStream?) -> Void) {
-        // What was sent is gone from memory
-        completionHandler(nil)
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, willCacheResponse proposed: CachedURLResponse,
-                    completionHandler: @escaping @Sendable (CachedURLResponse?) -> Void) {
-        completionHandler(nil)
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData sent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
-        exchange(task)?.sent()
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
-                    completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
-        guard let response = response as? HTTPURLResponse, let exchange = exchange(dataTask) else { return completionHandler(.cancel) }
+    func received(_ response: URLResponse, for task: URLSessionTask) -> Bool {
+        guard let response = response as? HTTPURLResponse, let exchange = exchange(task) else { return false }
         exchange.received(response)
-        completionHandler(.allow)
+        return true
     }
 
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) { exchange(dataTask)?.received(data) }
+    func received(_ data: Data, for task: URLSessionTask) { exchange(task)?.received(data) }
 
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
-        lock.withLock { exchanges.removeValue(forKey: task.taskIdentifier) }?.ended(error)
+    func ended(_ task: URLSessionTask, _ error: (any Error)?) {
+        lock.withLock { exchanges.removeValue(forKey: ObjectIdentifier(task)) }?.ended(error)
     }
-}
-
-/// Used on one queue after the other, never on two at once
-private struct Certificate: @unchecked Sendable {
-    let trust: SecTrust
-    var isTrustedByTheSystem: Bool { SecTrustEvaluateWithError(trust, nil) }
-    var leaf: SecCertificate? { (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first }
 }
 
 // MARK: - One request
 
-final class Exchange: @unchecked Sendable {
-    enum Body: Equatable {
+package final class Exchange: @unchecked Sendable {
+    package enum Body: Equatable, Sendable {
         /// Up to so many bytes, and an error above
         case collect(Int)
         /// Pulled by a reader. The network waits while it does not pull.
@@ -229,7 +134,8 @@ final class Exchange: @unchecked Sendable {
         case ignore
     }
 
-    let key: Int
+    /// The task lives as long as its exchange, so no other one gets the same key meanwhile
+    let key: ObjectIdentifier
     private let task: URLSessionDataTask
     private let pipe: BodyPipe?
     private let lock = NSCondition()
@@ -254,7 +160,7 @@ final class Exchange: @unchecked Sendable {
     private static let mostHeld = 1 << 20
 
     fileprivate init(task: URLSessionDataTask, rule: Body, pipe: BodyPipe?) {
-        key = task.taskIdentifier
+        key = ObjectIdentifier(task)
         self.task = task
         self.rule = rule
         self.pipe = pipe
@@ -290,7 +196,7 @@ final class Exchange: @unchecked Sendable {
     }
 
     /// Nobody wants the body, but a short one is worth taking: the connection can then be used again
-    func abandon() {
+    package func abandon() {
         change {
             rule = .ignore
             ignored += held
@@ -327,7 +233,7 @@ final class Exchange: @unchecked Sendable {
     }
 
     /// Runs the body when the connection is free again, at once if it is
-    func afterwards(_ body: @escaping @Sendable () -> Void) {
+    package func afterwards(_ body: @escaping @Sendable () -> Void) {
         let isOver = lock.withLock {
             if !hasEnded { whenOver = body }
             return hasEnded
@@ -348,7 +254,7 @@ final class Exchange: @unchecked Sendable {
     }
 
     /// Ends it from our side
-    func stop(_ failure: WireFailure = .closed) {
+    package func stop(_ failure: WireFailure = .closed) {
         change { if end == nil { finish(.failure(failure)) } }
     }
 
@@ -421,7 +327,7 @@ final class Exchange: @unchecked Sendable {
 
     // MARK: The answer
 
-    func answerHead(within limit: Duration) async throws -> HTTPURLResponse {
+    package func answerHead(within limit: Duration) async throws -> HTTPURLResponse {
         try await wait(limit) {
             if let head { return head }
             if case .failure(let failure)? = end { throw failure }
@@ -431,7 +337,7 @@ final class Exchange: @unchecked Sendable {
     }
 
     /// The whole body, for `.collect`
-    func answerBody(within limit: Duration, atMost total: Duration) async throws -> Data {
+    package func answerBody(within limit: Duration, atMost total: Duration) async throws -> Data {
         try await wait(limit, until: .now + total) {
             switch end {
             case nil: return nil
@@ -442,7 +348,7 @@ final class Exchange: @unchecked Sendable {
     }
 
     /// The next bytes, or nil at the end of the answer. For `.stream`.
-    func next(upTo count: Int, within limit: Duration) async throws -> Data? {
+    package func next(upTo count: Int, within limit: Duration) async throws -> Data? {
         let part: Data = try await wait(limit) {
             if let first = chunks.first {
                 let part = first.prefix(count)
@@ -463,7 +369,7 @@ final class Exchange: @unchecked Sendable {
     // MARK: The request body
 
     /// Returns when the bytes are on their way, or with the answer when the server does not want to hear the rest
-    func send(_ data: Data, within limit: Duration) async throws -> HTTPURLResponse? {
+    package func send(_ data: Data, within limit: Duration) async throws -> HTTPURLResponse? {
         guard let pipe, !data.isEmpty else { return nil }
         pipe.offer(data)
         return try await wait(limit) { () -> HTTPURLResponse?? in
@@ -474,16 +380,16 @@ final class Exchange: @unchecked Sendable {
         }
     }
 
-    func finishSending() { pipe?.finish() }
+    package func finishSending() { pipe?.finish() }
 }
 
 // MARK: - The body of an upload
 
 /// Two joined streams: what is offered on one side is read by URLSession on the other, and no more than one chunk waits
-final class BodyPipe: NSObject, StreamDelegate, @unchecked Sendable {
+package final class BodyPipe: NSObject, StreamDelegate, @unchecked Sendable {
     let input: InputStream
     private let output: OutputStream
-    private let queue = DispatchQueue(label: "nspace.webdav.upload")
+    private let queue = DispatchQueue(label: "nspace.web.upload")
     private let lock = NSLock()
     private var rest = Data()
     private var isLast = false
@@ -491,7 +397,7 @@ final class BodyPipe: NSObject, StreamDelegate, @unchecked Sendable {
     /// Set before the first byte
     var onChange: (@Sendable () -> Void)?
 
-    override init() {
+    package override init() {
         var input: InputStream?, output: OutputStream?
         Stream.getBoundStreams(withBufferSize: 1 << 18, inputStream: &input, outputStream: &output)
         self.input = input!
@@ -531,7 +437,7 @@ final class BodyPipe: NSObject, StreamDelegate, @unchecked Sendable {
         output.close()
     }
 
-    func stream(_ stream: Stream, handle event: Stream.Event) {
+    package func stream(_ stream: Stream, handle event: Stream.Event) {
         // When the other side is gone, the exchange has ended or is about to, and says why
         if event == .hasSpaceAvailable { pump() }
     }

@@ -63,6 +63,24 @@ if [ -d "$ROOT/Sources" ]; then
   fi
 fi
 
+# ---- Network (P3): one checked way out ----
+# The app has an App Transport Security exception, so NSpace itself decides about http, unknown certificates and redirects.
+# That happens in NSpaceWeb/CheckedSession.swift. A URLSession, connection or redirect made anywhere else would skip it.
+if [ -d "$ROOT/Sources" ]; then
+  door="$ROOT/Sources/NSpaceWeb/CheckedSession.swift"
+  open='URLSession(\.init)?[[:space:]]*\(|URLSession\.(shared|self)|:[[:space:]]*URLSession[?!]?[[:space:]]*=|NSURLConnection|NWConnection|NWBrowser|import Network([^A-Za-z]|$)|willPerformHTTPRedirection|\.useCredential|getStreamsToHost|CFStreamCreatePairWithSocketToHost|CFReadStreamCreateForHTTP|WKWebView'
+  nhits="$(grep -rnE --include='*.swift' "$open" "$ROOT/Sources" 2>/dev/null | grep -vF "$door:" | grep -vE ':[0-9]+:[[:space:]]*(//|\*)')"
+  if [ -n "$nhits" ]; then
+    echo "✗ [Network] a way out that skips the checks (use NSpaceWeb):"
+    echo "$nhits" | sed 's/^/      /'; rc=1
+  fi
+  for rule in 'server\.host(of: url)' 'LocalNetwork\.way(to:' 'trust\.allowsClearText(' 'trust\.isTrusted(' 'tlsMinimumSupportedProtocolVersion = \.TLSv12'; do
+    if [ -f "$door" ] && ! grep -vE '^[[:space:]]*//' "$door" | grep -q "$rule"; then
+      echo "✗ [Network] CheckedSession.swift no longer has: $rule"; rc=1
+    fi
+  done
+fi
+
 # ---- Pinpoint invariants (SearchEngine, surfaced by a real red in v0.19.17) ----
 # Pure-function unit tests can prove "the formula is right", not "the call site really uses it": remove the formula from drainSpotlight and
 # SearchEngineTests still goes 11/11 green (adversarial review measured 3/3). These greps fill that hole.

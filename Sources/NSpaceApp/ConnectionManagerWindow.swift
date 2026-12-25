@@ -64,7 +64,7 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
     }
 
     private func buildUI() {
-        for (id, width) in [("name", 240), ("kind", 100), ("address", 240)] {
+        for (id, width) in [("name", 240), ("kind", 160), ("address", 240)] {
             let column = NSTableColumn(identifier: .init(id))
             column.title = L10n.t("connections.column.\(id)")
             column.width = CGFloat(width)
@@ -215,14 +215,20 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
         guard let row = item as? Row else { return nil }
         switch tableColumn?.identifier.rawValue {
         case "name": return nameCell(row)
-        case "kind": return textCell(row.connection.map { ConnectionText.kind($0.kind) } ?? "")
+        case "kind":
+            guard let connection = row.connection else { return textCell("") }
+            guard !connection.isEncrypted else { return textCell(ConnectionText.kind(connection.kind)) }
+            let text = ConnectionText.kind(connection.kind) + ", " + L10n.t("connections.notEncrypted")
+            let cell = textCell(text, color: .systemOrange)
+            cell.toolTip = text
+            return cell
         default: return textCell(row.connection.map(ConnectionText.address) ?? "")
         }
     }
 
     /// Centred on the same line as the name
-    private func textCell(_ text: String) -> NSView {
-        let label = ToolUI.label(text)
+    private func textCell(_ text: String, color: NSColor = .secondaryLabelColor) -> NSView {
+        let label = ToolUI.label(text, color: color)
         let cell = NSTableCellView()
         cell.textField = label
         label.translatesAutoresizingMaskIntoConstraints = false
