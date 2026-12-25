@@ -109,11 +109,14 @@ private func pixels(_ png: Data) throws -> NSBitmapImageRep {
         _ = try await engine.apply(.folderIcon(.emoji("🦊")), to: [custom])
 
         let applied = try await engine.apply(.folderIcon(spec), to: [plain, custom])
+        #expect(applied.failures.isEmpty, "\(applied.failures)")
         let undone = try await engine.restore(applied.changed)
+        #expect(undone.failures.isEmpty, "\(undone.failures)")
         #expect(!hasFlag(plain))
         #expect(hasFlag(custom))
 
-        _ = try await engine.restore(undone.changed)
+        let redone = try await engine.restore(undone.changed)
+        #expect(redone.failures.isEmpty, "\(redone.failures)")
         #expect(hasFlag(plain))
     }
 

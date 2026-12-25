@@ -12,7 +12,7 @@ import Testing
     }
 
     private func settle(_ section: InspectorSectionView, until done: () -> Bool) async {
-        for _ in 0..<400 where !done() { try? await Task.sleep(for: .milliseconds(10)) }
+        _ = await eventually { done() }
     }
 
     @Test func aFileShowsItsFacts() async throws {

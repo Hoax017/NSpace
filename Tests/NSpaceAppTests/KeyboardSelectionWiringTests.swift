@@ -14,7 +14,7 @@ import Testing
     private func loaded(_ dir: URL) async throws -> DirectoryViewModel {
         let model = DirectoryViewModel(directory: dir)
         model.reload()
-        for _ in 0..<300 where model.isLoading || model.items.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        _ = await eventually { !model.isLoading && !model.items.isEmpty }
         return model
     }
 
@@ -31,7 +31,7 @@ import Testing
         defer { model.stopWatching() }
         let list = FileListViewController(model: model)
         _ = list.view
-        for _ in 0..<300 where list.tableView.numberOfRows < 4 { try await Task.sleep(for: .milliseconds(10)) }
+        _ = await eventually { list.tableView.numberOfRows >= 4 }
         let table = list.tableView
 
         table.toggleSelectionAtCursor()
@@ -52,7 +52,7 @@ import Testing
         defer { model.stopWatching() }
         let list = FileListViewController(model: model)
         _ = list.view
-        for _ in 0..<300 where list.tableView.numberOfRows < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        _ = await eventually { list.tableView.numberOfRows >= 2 }
         list.tableView.toggleSelectionAtCursor()
         #expect(list.tableView.moveKeyboardCursor(with: try arrow(down: false)))
         list.tableView.toggleSelectionAtCursor()
@@ -66,7 +66,7 @@ import Testing
         defer { model.stopWatching() }
         let list = FileListViewController(model: model)
         _ = list.view
-        for _ in 0..<300 where list.tableView.numberOfRows < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        _ = await eventually { list.tableView.numberOfRows >= 2 }
         list.tableView.toggleSelectionAtCursor()
         list.tableView.selectRowIndexes([1], byExtendingSelection: false)
         #expect(list.tableView.keyboardCursorRow == nil)

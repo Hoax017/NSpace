@@ -28,11 +28,8 @@ private final class FirstCall: @unchecked Sendable {
 /// The Scheduler pod behind the real kernel and Transfer.
 @Suite struct SchedulerWiringTests {
     private func until(_ kernel: OperationKernel, _ id: UUID, _ matches: (RunState) -> Bool) async throws {
-        for _ in 0..<1000 {
-            if let state = await kernel.projection(id)?.state, matches(state) { return }
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        Issue.record("Operation did not reach the expected state")
+        let isReached = await eventually { await kernel.projection(id).map { matches($0.state) } ?? false }
+        if !isReached { Issue.record("Operation did not reach the expected state") }
     }
 
     private func fixture() throws -> (dir: URL, source: URL, target: URL) {
@@ -70,10 +67,7 @@ private final class FirstCall: @unchecked Sendable {
             scheduler.waitWhilePaused(id)
         }), for: [.copy])
         let id = await kernel.submit(OperationSpec(kind: .copy, sources: [source], destination: target))
-        for _ in 0..<1000 where scheduler.snapshot().status(of: id)?.phase != .paused {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        #expect(scheduler.snapshot().status(of: id)?.phase == .paused)
+        #expect(await eventually { scheduler.snapshot().status(of: id)?.phase == .paused })
         await kernel.cancel(id)
         try await until(kernel, id) { $0.isTerminal }
         #expect(await kernel.projection(id)?.state == .cancelled)

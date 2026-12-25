@@ -24,7 +24,7 @@ import Testing
     }
 
     private func names(_ model: DirectoryViewModel) async -> [String] {
-        for _ in 0..<300 where model.isLoading { try? await Task.sleep(for: .milliseconds(10)) }
+        _ = await eventually { !model.isLoading }
         return model.items.map(\.name)
     }
 
@@ -69,7 +69,7 @@ import Testing
             #expect(await names(model).sorted() == ["drop.qlog", "keep.txt"])
 
             try HiddenItems.save([HiddenRule(pattern: "*.qlog")])
-            for _ in 0..<300 where model.items.count != 1 { try? await Task.sleep(for: .milliseconds(10)) }
+            _ = await eventually { model.items.count == 1 }
             #expect(model.items.map(\.name) == ["keep.txt"])
         }
     }

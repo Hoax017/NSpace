@@ -2,7 +2,7 @@ import Foundation
 
 /// Waits until something asynchronous has happened. False when it did not, so a test fails instead of hanging:
 /// `#expect(await eventually { await system.log.count == 2 })`
-public func eventually(_ condition: () async throws -> Bool) async rethrows -> Bool {
+public func eventually(isolation: isolated (any Actor)? = #isolation, _ condition: () async throws -> Bool) async rethrows -> Bool {
     // Generous: a cold CI runner has stalled the whole test process for over a minute.
     // Checked once more after the deadline, because the stall can end right there.
     let deadline = ContinuousClock.now + .seconds(120)

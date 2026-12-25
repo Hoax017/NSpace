@@ -53,7 +53,7 @@ let package = Package(
         .target(name: "NSpaceTestSupport", dependencies: ["NSpaceContracts"], path: "Tests/NSpaceTestSupport"),
         .testTarget(name: "NSpaceTestSupportTests", dependencies: ["NSpaceTestSupport", "NSpaceContracts"]),
         .testTarget(name: "NSpaceContractsTests", dependencies: ["NSpaceContracts", "NSpaceTestSupport"]),
-        .testTarget(name: "NSpaceKernelTests", dependencies: ["NSpaceKernel", "NSpaceContracts"]),
+        .testTarget(name: "NSpaceKernelTests", dependencies: ["NSpaceKernel", "NSpaceContracts", "NSpaceTestSupport"]),
         .testTarget(name: "NSpaceAppTests", dependencies: ["NSpaceApp", "NSpaceContracts", "NSpaceTestSupport"] + podDeps),
     ] + podTargets + podTestTargets
 )

@@ -15,7 +15,7 @@ import Testing
                               styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentViewController = list
-        for _ in 0..<300 where model.items.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        _ = await eventually { !model.items.isEmpty }
         window.setContentSize(NSSize(width: 600, height: 400))
         window.layoutIfNeeded()
         list.tableView.layoutSubtreeIfNeeded()
@@ -49,7 +49,7 @@ import Testing
             let (window, list, model) = try await showList(of: dir)
             defer { model.stopWatching(); window.close() }
             let item = try #require(model.items.first)
-            for _ in 0..<300 where list.knownSize(of: item) == nil { try await Task.sleep(for: .milliseconds(10)) }
+            _ = await eventually { list.knownSize(of: item) != nil }
             #expect((list.knownSize(of: item) ?? 0) >= 40_000)
         }
     }
@@ -76,9 +76,7 @@ import Testing
         try await withMode(.all) {
             let (window, list, model) = try await showList(of: dir)
             defer { model.stopWatching(); window.close() }
-            for _ in 0..<300 where list.sizeRequestsInFlight > 0 || sizeShown(list) == "…" {
-                try await Task.sleep(for: .milliseconds(10))
-            }
+            _ = await eventually { list.sizeRequestsInFlight == 0 && sizeShown(list) != "…" }
             #expect(list.sizeRequestsInFlight == 0)
         }
     }

@@ -1,6 +1,7 @@
 import Foundation
 import NSpaceContracts
 @testable import NSpaceKernel
+import NSpaceTestSupport
 import Testing
 
 /// A node that stops until told to finish, so that a test can hold operations open.
@@ -68,11 +69,8 @@ private final class OpenRunQueue: RunQueue, @unchecked Sendable {
 }
 
 private func until(_ kernel: OperationKernel, _ id: UUID, _ matches: (RunState) -> Bool) async throws {
-    for _ in 0..<500 {
-        if let state = await kernel.projection(id)?.state, matches(state) { return }
-        try await Task.sleep(for: .milliseconds(5))
-    }
-    Issue.record("Operation did not reach the expected state")
+    let isReached = await eventually { await kernel.projection(id).map { matches($0.state) } ?? false }
+    if !isReached { Issue.record("Operation did not reach the expected state") }
 }
 
 /// Keeps count of how many panels are open at once.
