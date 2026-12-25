@@ -135,6 +135,16 @@ final class ConnectionCenter {
         }
     }
 
+    /// What a command on the server of a connection needs (P6): the settings it was opened with, and the secrets and answers its files
+    /// use. Nothing connects yet.
+    func access(to location: FileLocation) async throws -> (saved: SavedConnection, credentials: any CredentialSource, trust: any ServerTrust) {
+        while true {
+            _ = try await provider(for: location)
+            guard let id = location.remote?.connection, let open = live[id] else { continue }     // Dropped in the meantime
+            return (open.saved, open.credentials, serverTrust())
+        }
+    }
+
     /// The session, if there is one. Asks nobody.
     func openSession(_ id: ConnectionID) -> RemoteSession? { live[id]?.session }
 

@@ -344,6 +344,10 @@ Each provider is its own pod and can run in parallel. Depends on V7. Dependency 
   - [x] App Transport Security: the exception and the rules of P3, through the same code (`NSpaceWeb`)
   - [ ] Check against real servers: Amazon, MinIO, Cloudflare R2, a NAS. See the manual checklist
 - [ ] **P6** (M) Remote commands over SSH, and a process console. Through the system's `ssh`, like P1
+  - [x] `NSpaceSSH`: starting ssh, host keys, questions and stopping, shared by the pods that use ssh. SFTP behaves as before
+  - [x] Pod `RemoteCommands`: one command in a folder, with items as arguments. Quoting is tested with hostile names in sh, dash, bash, ksh and zsh and in five locales, the runs against a private sshd on the loopback address. See 3.11 of `docs/design/virtual-file-system.md`
+  - [x] Console window: Run Command… in the Go menu and the context menus, live output, status, Stop, Run Again, Copy, Clear, recent commands in memory, a question at close and at quit
+  - [ ] Checked against real servers: a Linux server, a NAS, an account for SFTP only, Windows (manual checklist)
 
 ## Phase 4: Cloud
 
@@ -747,6 +751,25 @@ Use a folder made for the test, on a server that you can lose files on.
 - [ ] Type a password without saving it, turn Wi-Fi off and on, and reload the folder: it is not asked again. After Disconnect it is
 - [ ] Turn off Wi-Fi during a copy: it ends with an error within a minute, and Activity Monitor shows no `ssh` of NSpace left
 - [ ] List a folder of 10,000 files on a distant server: the list comes in seconds
+
+### Commands on a server (P6)
+
+On test servers, with commands that change nothing.
+
+- [ ] On an SFTP folder, right-click empty space and a selection, and use the Go menu, in list, icon and column views: Run Command… opens a window that names the server and the folder, and nothing runs. On an FTP, WebDAV or S3 folder the entry is disabled and says why, and on this Mac the context menus do not have it
+- [ ] `ls -l` with two selected items, one with a space and a quote in its name: the line under the field shows them quoted, and the output is about these two
+- [ ] A Linux server, and accounts whose shell is bash, zsh and fish. The folder is the one of the pane, and `echo $PATH` is as expected
+- [ ] A NAS (Synology, QNAP): whether the shell has the folder under the same path. If not, the window says that the folder cannot be opened
+- [ ] An account for SFTP only, and Windows with OpenSSH: a clear refusal
+- [ ] `ping -c 20` of the server's own gateway: lines come one by one. Stop, and look with `ps` on the server whether it still runs
+- [ ] `yes`: the window stays quick, memory stays flat in Activity Monitor, Stop (⌘.) works at once, and Clear works meanwhile. Scroll up during output: the text does not jump to the end
+- [ ] Turn Wi-Fi off during `sleep 300; echo done`: within a minute the window says that the result is not known, and nothing starts again when Wi-Fi is back
+- [ ] `vim`, `top`, `sudo -k id`: each ends, with a hint about the terminal
+- [ ] A server that asks for a one-time code asks again for each run. A saved password is not asked for
+- [ ] Close the window during a command, then quit during one: both ask, Return and Esc change nothing, and after quitting no `ssh` of NSpace is left
+- [ ] After a relaunch the recent commands are gone and no console window comes back
+- [ ] Type quotes and two dashes with smart punctuation on in System Settings: they stay straight
+- [ ] The window in light and dark mode, in English and French, with the keyboard only and with VoiceOver, which reads how the command ended
 
 ### WebDAV
 

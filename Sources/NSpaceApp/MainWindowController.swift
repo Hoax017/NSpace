@@ -560,6 +560,7 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
         if let enabled = TemplateMenu.validate(item, in: self) { return enabled }
         if let enabled = DetailPanelMenu.validate(item, in: self) { return enabled }
         if let enabled = ViewStyleMenu.validate(item, in: self) { return enabled }
+        if let enabled = RunCommandMenu.validate(item, in: self) { return enabled }
         if item.action == #selector(showRecentTabs(_:)) { return workspaces.count > 1 }
         if item.action == #selector(moveTabLeft(_:)) { return workspaces.activeIndex > 0 }
         if item.action == #selector(moveTabRight(_:)) { return workspaces.activeIndex < workspaces.count - 1 }

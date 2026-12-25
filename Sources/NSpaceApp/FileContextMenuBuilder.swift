@@ -42,6 +42,7 @@ enum FileContextMenuBuilder {
             key: "i", mods: .command, symbol: "info.circle")
         add(menu, "menu.openInTerminal", #selector(FileListViewController.openInTerminal(_:)), target,
             symbol: "terminal")
+        RunCommandMenu.add(to: menu, folder: folder, forItems: false)
         return menu
     }
 
@@ -120,6 +121,7 @@ enum FileContextMenuBuilder {
             key: "i", mods: .command, symbol: "info.circle")
         add(menu, "menu.openInTerminal", #selector(FileListViewController.openInTerminal(_:)), target,
             symbol: "terminal")
+        RunCommandMenu.add(to: menu, folder: folder, forItems: true)
         if let single, single.isPackage {
             add(menu, "menu.showPackageContents",
                 #selector(FileListViewController.showPackageContents(_:)), target,

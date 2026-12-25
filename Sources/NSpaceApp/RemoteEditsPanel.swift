@@ -520,12 +520,16 @@ extension AppDelegate {
 
     /// Changes that are not on their server yet. The answer comes later, because the copies are read first.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard remoteEditing.hasQuestionsAtQuit else { return .terminateNow }
+        let commands = CommandConsoleController.running
+        guard remoteEditing.hasQuestionsAtQuit || !commands.isEmpty else { return .terminateNow }
         // Asked to quit again while the question is open
         guard !isAskingToQuit else { return .terminateCancel }
         isAskingToQuit = true
         Task {
-            let mayQuit = await remoteEditing.mayQuit(ask: RemoteEditsPanelController.askAtQuit)
+            var mayQuit = await CommandConsoleController.mayQuit(commands, ask: CommandConsoleController.askAtQuit)
+            if mayQuit { mayQuit = await remoteEditing.mayQuit(ask: RemoteEditsPanelController.askAtQuit) }
+            // Not before the last answer: a no to the second question leaves the commands running
+            if mayQuit { await CommandConsoleController.stopAll(CommandConsoleController.running) }
             isAskingToQuit = false
             NSApp.reply(toApplicationShouldTerminate: mayQuit)
         }

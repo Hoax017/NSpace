@@ -230,7 +230,7 @@ A stream of bytes loses clones, extended attributes, Finder tags, ACLs and resou
 
 ### 3.10 SFTP through the system's ssh (P1)
 
-Pod `SFTP`. It speaks SFTP version 3 itself over the standard input and output of `/usr/bin/ssh -s … sftp`.
+Pod `SFTP`. It speaks SFTP version 3 itself over the standard input and output of `/usr/bin/ssh -s … sftp`. How ssh is started, whom it trusts and what it may ask is in the target `NSpaceSSH`, which the pod `RemoteCommands` (3.11) uses too, so the rules below exist once.
 
 **Starting ssh.** An argument array, never a shell. Host and user are checked against a list of what a name can hold, because a `ProxyCommand` of the user passes them to a shell, and the host comes after `--`. ssh runs in a session of its own, so it cannot ask on a terminal and its helpers end with it.
 
@@ -263,6 +263,46 @@ So a server that only NSpace knows costs a second start of ssh, once for each pr
 **Requests.** Up to 64 reads and 32 writes of 32 KB are on their way for one file, and up to 8 requests for names. An answer with an unknown number, a false length or a cut body ends the connection. A cancelled call returns at once; for a change that was already sent it waits up to a second for the outcome. A handle that arrives for a cancelled call is closed.
 
 **What a server can and cannot do.** `.atomicReplace` needs `posix-rename`, `.serverCopy` needs `copy-data`, `space` needs `statvfs`, and the date of a link needs `lsetstat`. Taken names are looked at just before the rename, so `.conditionalWrite` is not claimed. OpenSSH's own rename also refuses to overwrite; some other servers may not.
+
+### 3.11 Commands over SSH (P6)
+
+Pod `RemoteCommands`, and a console window in the app. Only for SFTP connections. Each run has an ssh of its own, started through `NSpaceSSH`: the same host key rules, secrets and dialogs as the files. A server that only NSpace trusts costs a second start of ssh, and a server that asks for a one-time code asks for each run.
+
+**Nothing runs by itself.** `CommandConsole.run` is the only way in. It is called for a click on Run, and for Return when the command differs from the last one. Opening the console, choosing a recent command, a saved session, an address and a link run nothing. If the settings of the connection changed since the window opened, it refuses: the user chose that other server.
+
+**What reaches the server.** The login shell gets one fixed line in single quotes, which every shell reads alike: `exec /bin/sh -c '…'`. It has sh work out a sum. Only when the result comes back, which is not in the line that was sent, NSpace sends the command over the standard input. This gives four things:
+
+- A server without a POSIX shell (Windows, a restricted shell, an account for SFTP only, a device that repeats what it gets) never sees any of the command, and the user is told so. fish and csh users get `/bin/sh`, which the window says.
+- The command is in no list of processes, neither here nor there. The programs it starts are, as always.
+- sh reads up to a random last word before it runs anything, so half a command does not run when the connection breaks.
+- What startup files print is not mixed with the output.
+
+**Names of items.** The one rule that matters: a name never becomes part of text that a shell reads as the command. The items are the positional parameters, set by a line of our own, and `"$@"` is added to the text or stands where the user wrote it. The text itself goes through `eval` as one quoted word, so an open quote in it cannot reach the names. Refused with items: `$@` without quotes, which would split names, and an end such as `;` or `|`, after which an item would be run as a program.
+
+`Shell.quoted` puts single quotes around the bytes and writes `'` as `'\''`. NUL is refused. Our lines are read with `LC_ALL=C`: in a Japanese or Chinese locale, ksh was seen to change the bytes behind half a character. The locale of the server is back before the command runs. Items in the folder are passed as `./name`, so none starts with a dash. Names that are no text keep their bytes. The user's own text can still do anything with `"$@"`, such as handing it to another `eval` or using `$1` without quotes.
+
+**How it ends.** ssh gives 255 for a lost connection, for a program ended by a signal, and for a program that says 255. So our script says the status itself, behind a random word that is taken out of the output. Without that word the result is unknown, never "failed" or "done", and nothing is repeated.
+
+| Outcome | When |
+|---|---|
+| Exit status, and the usual meaning above 128 | the script said so |
+| Stopped | Stop closes the connection. sshd does not end the program, so the console says that it may go on |
+| Unknown | the connection ended first. ssh looks every 15 seconds whether the server is there, whatever `~/.ssh/config` says |
+| Did not run | no connection, no shell, no such folder, or stopped before anything was sent |
+
+A program left in the background keeps ssh open, as in a terminal. The console then gives the status and says why it still waits.
+
+**No terminal, and no input.** The console shows output and is no terminal: a pty would need emulation, and would mix the two kinds of output. The standard input is `/dev/null`. Programs that ask for a terminal are recognized by their last words, and the user is sent to Terminal.
+
+**Output is data.** Escape sequences are taken out, other control characters and those that turn text around are written out, links are not links. A sequence without an end hides 4 KB at most. The newest million characters are kept. Reading gives way to Stop after every 512 KB, and the window takes the changes at most ten times a second.
+
+**Recent commands: in memory only.** A command can hold a password (`mysql -p…`), and people do not think of that when they type it. A file would also end up in backups. So the last 20 of each connection live until NSpace quits, and can be forgotten before. The window opts out of the system's window restoration, which would write the field to disk. Rejected: an option to keep them, which few would connect with that risk. No command and no output goes to a log.
+
+**Known gaps.**
+
+- A server can show another tree over SFTP than to its shell, as some NAS do. Mostly the folder is then missing and nothing runs. If the same path exists in both and means different places, NSpace cannot tell. The path is in the window.
+- An account that only starts `sftp-server` says nothing, so it is recognized by silence, after 30 seconds.
+- If NSpace is killed, its ssh stays until the command ends.
 
 ## 4. Check on paper
 
