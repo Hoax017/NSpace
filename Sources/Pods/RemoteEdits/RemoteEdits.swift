@@ -128,14 +128,17 @@ public actor RemoteEdits {
     public func open(_ file: FileLocation, progress: RemoteEditProgress? = nil) async throws -> RemoteEdit {
         try await ensureLoaded()
         // Works offline: unsent changes have to stay within reach
-        if let id = id(of: file), try await look(at: id).hasUnsentChanges { return edit(slots[id]!) }
+        if let id = id(of: file), try await look(at: id).hasUnsentChanges, try await !isCopyMissing(id) { return try await marked(id) }
         guard file.remote != nil else { throw FileSystemError(.invalidRequest, at: file) }
         let provider = try await resolver.provider(for: file)
         let entry = try await provider.stat(file)
         guard entry.kind == .file, let name = entry.location.remote?.name else { throw FileSystemError(.wrongKind, at: file) }
         if let id = id(of: entry.location) {
-            let edit = try await look(at: id)
-            guard !edit.hasUnsentChanges, !Self.isSame(entry.version, slots[id]?.record.base.version) else { return edit }
+            // A copy that is gone has nothing left to send
+            if try await !isCopyMissing(id) {
+                let edit = try await look(at: id)
+                guard !edit.hasUnsentChanges, !Self.isSame(entry.version, slots[id]?.record.base.version) else { return try await marked(id) }
+            }
             return try await refresh(id, provider, progress, keepingChanges: true)
         }
 
@@ -166,6 +169,21 @@ public actor RemoteEdits {
             try? FileManager.default.removeItem(at: folder)
             throw error
         }
+    }
+
+    /// Ready to be handed to an app: with the mark of a download, which a save can have taken off
+    private func marked(_ id: UUID) async throws -> RemoteEdit {
+        guard let slot = slots[id] else { throw Self.unknownEdit }
+        let file = storage.copy(of: slot.record)
+        do { try await offPool { try EditStorage.quarantineIfUnmarked(file) } } catch { throw Self.storageError(slot.record.fileName, error) }
+        guard let now = slots[id] else { throw Self.unknownEdit }
+        return edit(now)
+    }
+
+    private func isCopyMissing(_ id: UUID) async throws -> Bool {
+        guard let slot = slots[id], !slot.isBusy else { return false }
+        let file = storage.copy(of: slot.record)
+        do { return try await offPool { try EditStorage.stamp(file) } == nil } catch { throw Self.storageError(slot.record.fileName, error) }
     }
 
     private func id(of file: FileLocation) -> UUID? { slots.first { $0.value.record.location == file }?.key }
@@ -201,14 +219,19 @@ public actor RemoteEdits {
         defer { end(id, work) }
         let storage = storage, base = EditStorage.newBaseName(), old = record.base.file
         do {
-            let stamp = keepingChanges ? try await examine(record).stamp : nil
+            var expected = EditStorage.Expected.anything
+            if keepingChanges {
+                do { expected = .unchanged(try await examine(record).stamp) } catch let error as RemoteEditsError where error.kind == .missingCopy {
+                    expected = .missing
+                }
+            }
             let (entry, content) = try await download(record.location, provider, to: storage.folder(id).appendingPathComponent(base.value),
                                                       record.fileName, progress)
             // The copy first. After a crash in between it equals what the server has, and nothing is sent. The other way
             // round the old content would pass for an edit of the new version, and would replace it.
             let isReplaced: Bool
             do {
-                isReplaced = try await offPool { [record] in try storage.replaceCopy(of: record, with: base, ifStill: stamp) }
+                isReplaced = try await offPool { [record, expected] in try storage.replaceCopy(of: record, with: base, if: expected) }
             } catch {
                 throw Self.storageError(record.fileName, error)
             }
@@ -251,6 +274,9 @@ public actor RemoteEdits {
         let state: RemoteEditState
         do {
             state = Self.state(slot.record, copy: try await examine(slot.record).content)
+            // Also for whoever opens the copy without `open`, which insists on it
+            let file = storage.copy(of: slot.record)
+            try? await offPool { try EditStorage.quarantineIfUnmarked(file) }
         } catch let error as RemoteEditsError where error.kind == .missingCopy {
             state = .failed(Self.failure(error))
         }
@@ -551,6 +577,20 @@ public actor RemoteEdits {
             end(id, work)
             try await look(at: id)
             throw RemoteEditsError(.unsent, "“\(record.fileName.display)” has changes that are not on the server.")
+        }
+    }
+
+    /// Files an app saved next to the copy. They are never sent, and go with `discard`, so the question names them.
+    public func otherFiles(_ id: UUID) async throws -> [String] {
+        try await ensureLoaded()
+        guard let record = slots[id]?.record else { throw Self.unknownEdit }
+        let storage = storage
+        do {
+            return try await offPool { try storage.otherFiles(of: record) }
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        } catch {
+            throw Self.storageError(record.fileName, error)
         }
     }
 

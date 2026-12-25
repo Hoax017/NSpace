@@ -50,6 +50,12 @@ private final class Bench: Sendable {
 private func type(_ text: String, into edit: RemoteEdit) throws { try Data(text.utf8).write(to: edit.fileURL, options: .atomic) }
 private func text(_ edit: RemoteEdit) throws -> String { String(decoding: try Data(contentsOf: edit.fileURL), as: UTF8.self) }
 
+private func mark(_ edit: RemoteEdit) -> String? {
+    var bytes = [UInt8](repeating: 0, count: 256)
+    let count = getxattr(edit.fileURL.path, "com.apple.quarantine", &bytes, bytes.count, 0, XATTR_NOFOLLOW)
+    return count < 0 ? nil : String(decoding: bytes[..<count], as: UTF8.self)
+}
+
 private func conflict(_ edit: RemoteEdit?) -> RemoteEditConflict? {
     if case .conflict(let conflict)? = edit?.state { conflict } else { nil }
 }
@@ -171,7 +177,55 @@ private let servers: [(String, InMemoryFileSystem.Profile)] = [
         #expect(values.quarantineProperties?["LSQuarantineAgentName"] as? String == "NSpace")
         var info = stat()
         #expect(lstat(edit.fileURL.path, &info) == 0 && info.st_mode & 0o777 == 0o600)
-        #expect(lstat(edit.folderToWatch.path, &info) == 0 && info.st_mode & 0o777 == 0o700)
+        for folder in [edit.folderToWatch, edit.folderToWatch.deletingLastPathComponent(), bench.directory] {
+            #expect(lstat(folder.path, &info) == 0 && info.st_mode & 0o777 == 0o700)
+        }
+        #expect(mark(edit)?.hasPrefix("0081;") == true)
+    }
+
+    /// Most apps save a new file in the place of the old one, and the mark is gone with that
+    @Test func aSavedCopyGetsItsMarkBack() async throws {
+        let bench = try Bench(), edits = bench.launch()
+        let file = try await bench.system.seed("run.command", "one")
+        let edit = try await edits.open(file)
+        func unmark() throws { #expect(removexattr(edit.fileURL.path, "com.apple.quarantine", 0) == 0); #expect(mark(edit) == nil) }
+        try unmark()
+        _ = try await edits.noteChange(edit.id)
+        #expect(mark(edit) != nil)
+        try unmark()
+        _ = try await edits.open(file)
+        #expect(mark(edit) != nil)
+        try type("mine", into: edit)
+        #expect(mark(edit) == nil)
+        await bench.system.setOnline(false)
+        #expect(try await edits.open(file).state == .dirty)
+        #expect(mark(edit) != nil)
+        // The mark is no change
+        #expect(try text(edit) == "mine")
+    }
+
+    @Test func aCopyThatIsGoneIsDownloadedAgain() async throws {
+        let bench = try Bench(), edits = bench.launch()
+        let file = try await bench.system.seed("a", "one")
+        let edit = try await edits.open(file)
+        try FileManager.default.removeItem(at: edit.fileURL)
+        #expect(failure(try await edits.noteChange(edit.id)) != nil)
+        #expect(try await edits.open(file).state == .clean)
+        #expect(try text(edit) == "one")
+        // With its folder
+        try FileManager.default.removeItem(at: edit.folderToWatch)
+        #expect(try await edits.otherFiles(edit.id).isEmpty)
+        #expect(try await edits.open(file).state == .clean)
+        #expect(mark(edit) != nil)
+        // An app that only took it away for a moment, and saves during the download, keeps what it saved
+        try FileManager.default.removeItem(at: edit.fileURL)
+        await bench.system.hold(.read)
+        let opening = Task { try await edits.open(file) }
+        await bench.system.waitUntilHeld(.read)
+        try type("mine", into: edit)
+        await bench.system.release(.read)
+        #expect(try await opening.value.state == .dirty)
+        #expect(try text(edit) == "mine")
     }
 
     @Test func aFailedOrCancelledDownloadLeavesNothing() async throws {
@@ -551,6 +605,7 @@ private final class Steps: @unchecked Sendable {
         try Data("work".utf8).write(to: other)
         for lock in [".~lock.a.txt#", "~$a.txt"] { try Data().write(to: edit.folderToWatch.appendingPathComponent(lock)) }
         await expect(RemoteEditsError.Kind.otherFiles) { try await edits.close(edit.id) }
+        #expect(try await edits.otherFiles(edit.id) == ["export.pdf"])
         #expect(FileManager.default.fileExists(atPath: other.path))
         try FileManager.default.removeItem(at: other)
         try await edits.close(edit.id)

@@ -1,4 +1,3 @@
-import CoreServices
 import CryptoKit
 import Foundation
 import NSpaceContracts
@@ -177,6 +176,11 @@ struct EditStorage: Sendable {
             if try Self.stamp(folder(record.id)) == nil { return true }
             throw error
         }
+        // Looked at again where no app can save any more: a save can fall between the look above and the move
+        if let stamp, (try? Self.stamp(Self.copy(in: aside, record.fileName))) != stamp {
+            try FileManager.default.moveItem(at: aside, to: folder(record.id))
+            return false
+        }
         // The edit is gone with its name. What cannot be removed now is removed at the next launch.
         try? FileManager.default.removeItem(at: aside)
         return true
@@ -201,17 +205,38 @@ struct EditStorage: Sendable {
         }
     }
 
+    /// What the working copy must still be for a download to take its place
+    enum Expected: Sendable {
+        case anything
+        case unchanged(Stamp)
+        case missing
+    }
+
     /// Puts downloaded content in place of the working copy, in one step. False when the copy was written to meanwhile.
-    func replaceCopy(of record: EditRecord, with base: RemoteName, ifStill stamp: Stamp?) throws -> Bool {
+    func replaceCopy(of record: EditRecord, with base: RemoteName, if expected: Expected) throws -> Bool {
         let folder = folder(record.id), staged = folder.appendingPathComponent(Self.newBaseName().value)
         try FileManager.default.copyItem(at: folder.appendingPathComponent(base.value), to: staged)
         do {
             try Self.quarantine(staged)
-            if let stamp, try Self.stamp(copy(of: record)) != stamp {
+            let target = copy(of: record)
+            switch expected {
+            case .anything:
+                break
+            case .unchanged(let stamp):
+                guard try Self.stamp(target) == stamp else {
+                    try FileManager.default.removeItem(at: staged)
+                    return false
+                }
+            case .missing:
+                // The folder can be gone with the copy
+                try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                        attributes: [.posixPermissions: 0o700])
+                if renamex_np(staged.path, target.path, UInt32(RENAME_EXCL)) == 0 { return true }
+                guard errno == EEXIST else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
                 try FileManager.default.removeItem(at: staged)
                 return false
             }
-            guard rename(staged.path, copy(of: record).path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            guard rename(staged.path, target.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
             return true
         } catch {
             try? FileManager.default.removeItem(at: staged)
@@ -274,11 +299,21 @@ struct EditStorage: Sendable {
         return (try sink.finish(), stamp(info))
     }
 
-    /// Marks a file as downloaded, so that Gatekeeper checks an app that came from a server
+    /// Marks a file as downloaded, as a browser does, so that macOS checks a program or a script that came from a server before
+    /// it runs. The value is the one LocalFiles writes. A disk that cannot keep the mark is an error: the file is not opened.
     private static func quarantine(_ file: URL) throws {
-        var file = file, values = URLResourceValues()
-        values.quarantineProperties = [kLSQuarantineTypeKey as String: kLSQuarantineTypeOtherDownload as String,
-                                       kLSQuarantineAgentNameKey as String: "NSpace"]
-        try file.setResourceValues(values)
+        let mark = Data("0081;\(String(Int(Date().timeIntervalSince1970), radix: 16));NSpace;".utf8)
+        guard mark.withUnsafeBytes({ setxattr(file.path, attribute, $0.baseAddress, $0.count, 0, XATTR_NOFOLLOW) }) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
+    private static let attribute = "com.apple.quarantine"
+
+    /// Most apps save by putting a new file in place, which has no mark. What macOS or the user changed in a mark stays.
+    static func quarantineIfUnmarked(_ file: URL) throws {
+        guard getxattr(file.path, attribute, nil, 0, 0, XATTR_NOFOLLOW) < 0 else { return }
+        guard errno == ENOATTR else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        try quarantine(file)
     }
 }

@@ -618,7 +618,7 @@ final class FileListViewController: NSViewController, FileRevealTarget, Location
             coordinator?.recordAccess(url)   // M28: opening a file = one usage record
             NSWorkspace.shared.open(url)
         } else {
-            RemoteGate.say(.notYet, in: view.window)
+            openOnServer([item])
         }
     }
 
@@ -790,6 +790,8 @@ final class FileListViewController: NSViewController, FileRevealTarget, Location
 
     @objc func openWithApp(_ sender: Any?) {
         guard let item = sender as? NSMenuItem, let app = item.representedObject as? URL else { return }
+        guard !refuses(#selector(openWithApp(_:))) else { return }
+        if currentLocation.remote != nil { return openOnServer(selectedItems, with: app) }
         withLocalSelection(#selector(openWithApp(_:))) {
             NSWorkspace.shared.open($0, withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
         }
@@ -803,6 +805,7 @@ final class FileListViewController: NSViewController, FileRevealTarget, Location
         panel.allowedContentTypes = [.application]
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         guard panel.runModal() == .OK, let app = panel.url else { return }
+        if currentLocation.remote != nil { return openOnServer(selectedItems, with: app) }
         let cfg = NSWorkspace.OpenConfiguration()
         NSWorkspace.shared.open(selectedURLs, withApplicationAt: app, configuration: cfg)
     }

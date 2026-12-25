@@ -474,6 +474,15 @@ V2a runs alone. V2b, V2c, V2d are in order, because they share `Contracts.swift`
 | V6a | New pod `RemoteEdits`: a private folder per edit, a manifest that survives a crash, states clean, dirty, uploading, conflict and failed. Upload with `.replace(expecting:)`. A dirty copy is never removed without asking. The app passes the change signal in, because pods do not import DirectoryWatch | `Sources/Pods/RemoteEdits` |
 | V6b | Wiring: open a remote file, the panel of unsaved uploads, a question at quit | new `RemoteEditsPanel.swift`, the open action, `AppDelegate` |
 
+As built (V6b), in `RemoteEditing.swift`:
+
+- A save is sent after a second without another change, so an app that saves in several steps, or takes the file away in between, is not caught half way. Saves during an upload go after it.
+- What an earlier run left is shown and never sent unasked. Nor is a copy that became empty: that is what an app leaves when it stops in the middle of a save.
+- An upload that failed is tried again by the next save or by the user, not by a timer.
+- A copy without changes stays, because the app that has it open can still save. It goes at a launch 30 days after its last use, or with Remove Copy.
+- A save in most apps puts a new file in place, without the mark of a download. The pod puts the mark back when it notices the save, and insists on it before the copy is opened again.
+- Quitting reads the copies again, asks, and waits at most 20 seconds for an upload and 3 for transfers to stop. No answer loses a change.
+
 ### V7: conformance suite
 
 | Step | Content | Owns |

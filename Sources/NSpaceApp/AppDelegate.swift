@@ -46,6 +46,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Saved connections and what is open on them (V4). The list is read at launch, the Keychain only when a server asks.
     let connectionCenter = AppDelegate.makeConnectionCenter()
     private(set) lazy var connectionManager = makeConnectionManager()
+    /// Files of servers that are open on this Mac (V6b)
+    let remoteEditing = AppDelegate.makeRemoteEditing()
+    private(set) lazy var remoteEditsPanel = makeRemoteEditsPanel()
+    /// The question about unsent changes is open
+    var isAskingToQuit = false
     /// Stash links from the extensions that arrive before session restore finishes (same reason as pendingExternalOpens)
     private var pendingStashLinks: [URL] = []
     /// Services menu requests (L63) that arrive before session restore finishes
@@ -129,6 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             flushPendingExternalOpens()   // I-60: deliver the external opens queued during restore (windows exist now)
             NSApp.activate()
             await reportStoreProblems()
+            startRemoteEditing()
             #if DEBUG
             if UISelfTest.isEnabled {
                 UISelfTest.run(delegate: self)
