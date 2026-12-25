@@ -1459,3 +1459,9 @@
 "connections.ask.clearText.why" = "NSpace n’a pas pu s’assurer que ce serveur se trouve sur votre réseau local. Rien n’est envoyé avant votre accord. Votre réponse ne vaut que pour cette connexion, et vous pouvez la révoquer dans ses réglages.";
 "connections.ask.identity.elsewhere" = "NSpace ne peut pas s’assurer que ce serveur se trouve sur votre réseau local. Quelqu’un pourrait présenter ce certificat à sa place, et verrait votre mot de passe et vos fichiers.";
 "Nothing was sent, because this connection is not encrypted." = "Rien n’a été envoyé, car cette connexion n’est pas chiffrée.";
+
+/* S3 (P5) */
+"This address does not answer like an S3 server." = "Cette adresse ne répond pas comme un serveur S3.";
+"The clock of this Mac and that of the server are too far apart." = "L’horloge de ce Mac et celle du serveur sont trop décalées.";
+"This file is in an archive and has to be restored there first." = "Ce fichier est archivé et doit d’abord y être restauré.";
+"Parts of an unfinished upload may be left on the server." = "Des parties d’un envoi inachevé sont peut-être restées sur le serveur.";

@@ -1459,3 +1459,9 @@
 "connections.ask.clearText.why" = "NSpace could not make sure that this server is on your local network. Nothing is sent before you agree. Your answer counts for this connection only, and you can take it back in its settings.";
 "connections.ask.identity.elsewhere" = "NSpace cannot make sure that this server is on your local network. Someone in between could be showing this certificate, and would see your password and files.";
 "Nothing was sent, because this connection is not encrypted." = "Nothing was sent, because this connection is not encrypted.";
+
+/* S3 (P5) */
+"This address does not answer like an S3 server." = "This address does not answer like an S3 server.";
+"The clock of this Mac and that of the server are too far apart." = "The clock of this Mac and that of the server are too far apart.";
+"This file is in an archive and has to be restored there first." = "This file is in an archive and has to be restored there first.";
+"Parts of an unfinished upload may be left on the server." = "Parts of an unfinished upload may be left on the server.";

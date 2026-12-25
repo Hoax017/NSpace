@@ -335,6 +335,40 @@ Rejected: `PUT` straight to the final name with `If-None-Match` or `If-Match`. I
 
 **Not done.** Upload dates (`X-OC-Mtime` on Nextcloud and ownCloud), names that are not UTF-8, and resuming an upload.
 
+### 4.2 S3 as built (P5)
+
+Pod `S3`, over URLSession, with signature version 4 written on CryptoKit and checked against Amazon's published examples. **It has not met a real S3.** Its tests use a small server written for them (`Tests/S3Tests/TinyS3.swift`) and scripted hostile ones. What is said here about Amazon comes from its documentation.
+
+**Root.** The bucket of the connection. Without one the root lists the buckets, which are neither made nor removed.
+
+**Addresses.** The bucket goes into the host name when it is one plain label and the host has names below it. Otherwise it goes into the path: an address of numbers, a single word such as "nas", a bucket with a dot or a capital, or the option `pathStyle`. The region comes from the options or the host. A server that names another one is believed if the word is a plain one, and only the region changes, never the host of a server that is not Amazon's. Redirects are not followed.
+
+**Files and folders of one name.** A bucket can hold the keys "a" and "a/b". Every folder in a location has the id "/", so deleting the file never takes the folder. Without an id, `stat` finds the file first.
+
+**Listings.** Keys come percent-encoded where the server can do that, since XML cannot hold every character. A name that is empty, "." or "..", or a key outside the folder, is left out and counted in `unsafeNames`. A page that says there is more without saying how to get it fails. 2000 pages are the limit.
+
+**An upload.** Up to 8 MB go in one `PUT` at the commit. More goes in parts, which nobody sees before `CompleteMultipartUpload`. A part is held in memory, 32 MB of them at once unless a part is larger, and is sent up to four times: the same number of the same upload, so a second one replaces the first. Nothing else is repeated. Without a known size the parts grow from 8 to 128 MB; Cloudflare R2 is said to want equal parts, and gets them when the size is known. An abort removes the parts, or says that some may be left.
+
+**Conditions.** `If-None-Match: *` for a free name and `If-Match` for a replacement go along with every `PUT`, copy, completion and deletion, right after a look. Many servers ignore them without a word, so the first small upload to a free name finds out:
+
+| Sent | A server that checks | One that does not |
+|---|---|---|
+| The file, with an `If-Match` that nothing has, and `If-None-Match: *` | refuses: proven | stores it, which was wanted |
+| The file with `If-None-Match: *` | stores it | |
+| The same again, with its own ETag in `If-Match`, and `If-None-Match: *` | refuses: proven | stores the same bytes again |
+
+`.conditionalWrite` is reported only when both are proven. A server that does not take the two together (whether Amazon does is not known) never gets the feature this way, but its conditions still work. Nothing can prove them for `CompleteMultipartUpload`. A condition that is refused as unknown is left out from then on, and the look alone protects the file, with a small gap. On a bucket that keeps versions the third request adds one.
+
+**No `.serverMove`.** S3 has no rename, and one made of copies and deletions can stop halfway. The caller copies, checks and deletes file by file (3.7).
+
+**Copies** are made by the server, above 5 GB in parts, on condition that the source is still the version that was looked at. A `200` can hold an error: its body is read.
+
+**Deleting a folder.** First all keys are read. If one of them could not be shown, nothing is deleted and the answer is `.folderNotEmpty`. Then they go page by page, and the marker of the folder last. When it stops halfway, the effect is unknown.
+
+**Keys.** The secret is asked for at the first request, and again when it is refused, at most three times. The session token is asked for only when the key ID begins with "ASIA" or the server misses it. The secret never leaves this Mac, so plain http needs no consent, although the files are then readable on the way. A clock that is wrong by less than a day is allowed for. Of an error only the code is shown: the rest can repeat what was signed.
+
+**Not done.** Older versions of a file, storage classes, encryption with a key of one's own, tags, restoring from an archive, making buckets, and resuming an upload. A key without the right to list the bucket cannot write either, because the look before it is refused.
+
 ### 4.3 The checks before a request (`NSpaceWeb`)
 
 The app has an App Transport Security exception (section 7), so macOS no longer stops plain http or an accepted certificate. NSpace decides instead, in one place: `Sources/NSpaceWeb/CheckedSession.swift`. It alone makes a `URLSession` and does not hand it out, and `pod-lint-swift.sh` refuses any other way out (`URLSession`, `Network`, sockets of CFNetwork, a redirect or certificate callback) in the whole of `Sources`. Web pods depend on this target, not on each other. TLS 1.2 stays the minimum, as App Transport Security has it.

@@ -9,6 +9,7 @@ let pods: [String] = ["DirectoryReader", "Transfer", "PathComplete", "DirectoryW
     + ["LocalFiles"]   // V2: this Mac behind the file system contract
     + ["SFTP"]   // P1: phase 3 protocols
     + ["WebDAV"]   // P3
+    + ["S3"]   // P5
 
 /// Pods that speak HTTP share one checked way out, which alone may make a URLSession
 let webPods: Set<String> = ["WebDAV"]
