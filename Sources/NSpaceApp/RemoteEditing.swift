@@ -80,6 +80,7 @@ final class RemoteEditing {
     private var read: [UUID: Stamp] = [:]
     private var starting: Task<Void, Never>?
     private var observing: Task<Void, Never>?
+    private var readsBegun = 0, readShown = 0
     private(set) var isClosing = false
 
     /// Opens a file of this Mac, in the given app or the default one. Tests put in their own.
@@ -128,6 +129,7 @@ final class RemoteEditing {
             }
         }
         await observe()
+        await readList()
         if list.contains(where: \.hasUnsentChanges) { onAttention?() }
     }
 
@@ -150,9 +152,17 @@ final class RemoteEditing {
         guard observing == nil else { return }
         guard let updates = try? await edits.updates(), observing == nil else { return }     // `edits()` has just reported the same failure
         observing = Task { [weak self] in
-            for await edits in updates { self?.take(edits) }
+            for await _ in updates { await self?.readList() }
         }
-        if let now = try? await edits.edits() { take(now) }
+    }
+
+    /// Asked for each time: what an update carries can be older than what was read since
+    private func readList() async {
+        readsBegun += 1
+        let turn = readsBegun
+        guard let now = try? await edits.edits(), turn > readShown else { return }      // Fails only while nothing was ever read
+        readShown = turn
+        take(now)
     }
 
     private func take(_ edits: [RemoteEdit]) {
@@ -214,8 +224,8 @@ final class RemoteEditing {
                 }
             }
             await observe()
-            // Before the app can save
-            watch(edit)
+            // On the list, and watched, before the app can save
+            await readList()
             if edit.hasUnsentChanges { onAttention?() }
             // Cancelled in the last moment: the copy stays in the panel
             try Task.checkCancellation()
