@@ -1,14 +1,16 @@
 import Foundation
+import NSpaceCloudOnly
 import NSpaceContracts
 
 /// Reads both folders and says what a sync would do. Writes nothing. Blocking: call it off the main thread.
 public enum SyncPlanner {
     /// `progress` gets the number of items looked at so far. Throws `CancellationError` when the task is cancelled.
-    public static func plan(left: URL, right: URL, options: SyncOptions,
+    /// `isOnlyInCloud` is replaced in tests, which cannot make such a file.
+    public static func plan(left: URL, right: URL, options: SyncOptions, isOnlyInCloud: @escaping @Sendable (URL) -> Bool = CloudOnly.holds,
                             progress: @escaping @Sendable (Int) -> Void = { _ in }) throws -> SyncPlan {
         let left = left.standardizedFileURL, right = right.standardizedFileURL
         try validate(left, right)
-        var walk = Walk(left: left, right: right, options: options, progress: progress)
+        var walk = Walk(left: left, right: right, options: options, isOnlyInCloud: isOnlyInCloud, progress: progress)
         try walk.compare(folderLeft: left, folderRight: right, relative: "")
         return walk.finished()
     }
@@ -32,6 +34,7 @@ private struct Walk {
     let right: URL
     let options: SyncOptions
     let rules: FilterRules
+    let isOnlyInCloud: @Sendable (URL) -> Bool
     let progress: @Sendable (Int) -> Void
 
     var creates: [SyncAction] = []
@@ -46,10 +49,11 @@ private struct Walk {
     /// Items that take part, on each side: what "empties the receiver" is measured against
     var participants = (left: 0, right: 0)
 
-    init(left: URL, right: URL, options: SyncOptions, progress: @escaping @Sendable (Int) -> Void) {
+    init(left: URL, right: URL, options: SyncOptions, isOnlyInCloud: @escaping @Sendable (URL) -> Bool, progress: @escaping @Sendable (Int) -> Void) {
         self.left = left
         self.right = right
         self.options = options
+        self.isOnlyInCloud = isOnlyInCloud
         self.rules = FilterRules(filter: options.filter)
         self.progress = progress
     }
@@ -172,9 +176,11 @@ private struct Walk {
             return abs(l.modified - r.modified) <= 2
         case .contents:
             do {
-                return try Disk.sameContents(l.url, r.url)
+                return try Disk.sameContents(l.url, r.url, isOnlyInCloud: isOnlyInCloud)
             } catch is CancellationError {
                 throw CancellationError()
+            } catch let error as SyncError {
+                throw error
             } catch {
                 throw SyncError(.external, "Could not read \(l.name): \(error.localizedDescription)")
             }

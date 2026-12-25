@@ -1644,3 +1644,33 @@
 "command.stop" = "Arrêter";
 "command.title" = "Commande sur %@";
 "menu.runCommand" = "Exécuter une commande…";
+
+/* Cloud folders (C14) */
+"menu.cloudDownload" = "Télécharger maintenant";
+"menu.cloudRemoveDownload" = "Supprimer le téléchargement";
+"menu.cloudStopDownload" = "Arrêter le téléchargement";
+"cloud.state.inCloud" = "Uniquement dans le nuage";
+"cloud.state.downloading" = "Téléchargement en cours";
+"cloud.state.downloadingPercent" = "Téléchargement en cours, %@";
+"cloud.state.uploading" = "Envoi en cours";
+"cloud.state.uploadingPercent" = "Envoi en cours, %@";
+"cloud.state.waiting" = "En attente d’envoi";
+"cloud.state.downloaded" = "Sur ce Mac et dans le nuage";
+"cloud.state.folderHere" = "Dans le nuage. Les éléments de ce dossier ne sont pas forcément sur ce Mac.";
+"cloud.state.failed" = "Problème avec le nuage : %@";
+"cloud.reason.nothingSelected" = "Sélectionnez d’abord un élément d’un dossier du nuage.";
+"cloud.reason.notDownloading" = "Rien dans la sélection n’est en cours de téléchargement.";
+"cloud.reason.cannotStop" = "macOS ne permet pas d’arrêter ce téléchargement.";
+"panel.preview.onlyInCloud" = "Uniquement dans le nuage. Utilisez Fichier > Télécharger maintenant pour voir un aperçu.";
+"This is not in a cloud folder." = "Cet élément n’est pas dans un dossier du nuage.";
+"This is already on this Mac." = "Cet élément est déjà sur ce Mac.";
+"This is being downloaded." = "Cet élément est en cours de téléchargement.";
+"This is only in the cloud already." = "Cet élément est déjà uniquement dans le nuage.";
+"This is not uploaded yet, so the copy on this Mac is the only one." = "Cet élément n’est pas encore envoyé : la copie sur ce Mac est la seule.";
+"This has versions in conflict. Resolve them first." = "Cet élément a des versions en conflit. Résolvez d’abord le conflit.";
+"%@ in this folder is only on this Mac, so nothing was removed." = "%@, dans ce dossier, n’est que sur ce Mac. Rien n’a été supprimé.";
+"%@ in this folder has versions in conflict, so nothing was removed." = "%@, dans ce dossier, a des versions en conflit. Rien n’a été supprimé.";
+"%@ in this folder is being downloaded, so nothing was removed." = "%@, dans ce dossier, est en cours de téléchargement. Rien n’a été supprimé.";
+"%@ in this folder is not uploaded yet, so nothing was removed." = "%@, dans ce dossier, n’est pas encore envoyé. Rien n’a été supprimé.";
+"%@ is only in the cloud." = "%@ est uniquement dans le nuage.";
+"%@ is only in the cloud. Download it first, or compare by size and date." = "%@ est uniquement dans le nuage. Téléchargez-le d’abord, ou comparez par taille et date.";

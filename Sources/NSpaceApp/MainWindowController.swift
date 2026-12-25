@@ -558,6 +558,7 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if RemoteGate.disables(item, for: refusal(of: item.action)) { return false }
         if let enabled = BatchToolsMenu.validate(item, in: self) { return enabled }
+        if let enabled = CloudMenu.validate(item, in: self) { return enabled }
         if let enabled = TemplateMenu.validate(item, in: self) { return enabled }
         if let enabled = DetailPanelMenu.validate(item, in: self) { return enabled }
         if let enabled = ViewStyleMenu.validate(item, in: self) { return enabled }

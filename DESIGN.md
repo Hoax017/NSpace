@@ -228,6 +228,7 @@ Constrained by official SF Symbols and semantic colors, each component's shape, 
 | Stash shelf five buttons | `doc.on.doc` / `arrow.forward.square` / `airdrop` / `trash` / `ellipsis.circle` |
 | Stash empty state | `tray.and.arrow.down` |
 | Sidebar items | `folder.fill` / `icloud` / `internaldrive` + accent tint |
+| Cloud state of an item | `icloud.and.arrow.down` (only in the cloud) / `arrow.down.circle` (downloading) / `icloud.and.arrow.up` (uploading) / `icloud.dashed` (waiting to upload) / `checkmark.icloud` (on this Mac) / `exclamationmark.icloud` (problem) |
 
 ### Icon toolbar (second deck row)
 - **A1 left/right split**: `[sidebar toggle] │ [◀ ▶ ⌃] │ [view 3 segments] ── flexible space (doubles as window drag handle) ── [AirDrop Terminal Tasks Trash] │ [layout 5 segments]`. Left = high-frequency navigation/view (close to the content), right = global actions/layout.
@@ -258,6 +259,7 @@ Constrained by official SF Symbols and semantic colors, each component's shape, 
 ### File list / icons / columns
 - List row height 22pt (font size <13) or 24pt (≥13); `usesAlternatingRowBackgroundColors` (system zebra); selection uses the system `selectedContentBackgroundColor`. Cell font `Formatters.listFontSize` (default 12), text `labelColor`/secondary `secondaryLabelColor`.
 - Icon grid: item spacing/line spacing 8, section inset 12, `itemSize = icon edge + 32`.
+- Cloud badge (`CloudBadgeView`): SF11 in `secondaryLabelColor`, at the end of the name, or the top left of an icon. The symbol tells the state, never a colour, and a 10pt monospaced-digit percentage joins it during a transfer. Zero width outside cloud folders. It reads its item only while in a window.
 
 ### Status bar (`StatusBarView`, `status-bar`)
 - 24pt tall, `windowBackgroundColor` backing + top hairline, two 11pt `secondaryLabelColor` labels: left "N items (M selected)", right "X GB available". ⚠️ No pills, no tabular-nums (unlike the mockup). Capacity is read only once on directory change or tab switch (`statfs`-level read-only), never polled, per the north star of zero idle power.

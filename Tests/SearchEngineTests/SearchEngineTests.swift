@@ -167,6 +167,20 @@ import Foundation
         #expect(depths.filter { $0 == 1 }.count == 2)    // both depth-1 directories come before depth-2
     }
 
+    @Test func aFolderOnlyInTheCloudMatchesButIsNotListed() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("nspace-walk-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        for name in ["away/inside", "here/inside"] {
+            try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        var seen: [String] = []
+        LevelOrderWalk.walk(root: root, skipDirectoryNames: [], isOnlyInCloud: { $0.lastPathComponent == "away" }, shouldContinue: { true }) { url, _, _ in
+            seen.append(url.pathComponents.suffix(2).joined(separator: "/"))
+        }
+        #expect(seen.filter { $0.hasSuffix("inside") } == ["here/inside"])
+        #expect(seen.contains { $0.hasSuffix("/away") })
+    }
+
     /// The **wiring** of real cause (1): the previous test only proves LevelOrderWalk itself is BFS; swap scan() back to DFS
     /// and it stays fully green (adversarial review measured 3/3). This test hits the actual hit sequence from scan().
     ///

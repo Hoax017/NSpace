@@ -103,6 +103,7 @@ enum FileContextMenuBuilder {
                 key: "\u{8}", mods: .command, symbol: "trash")
         }
         menu.addItem(.separator())
+        CloudMenu.addItemEntries(to: menu, selection: selection)
         menu.addItem(tagged(BatchToolsMenu.item(), "batchTools"))
         menu.addItem(.separator())
 

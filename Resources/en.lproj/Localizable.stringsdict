@@ -1399,5 +1399,80 @@
 			<string>Give it the %d selected items</string>
 		</dict>
 	</dict>
+	<key>cloud.done.download</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>macOS is downloading %d item</string>
+			<key>other</key>
+			<string>macOS is downloading %d items</string>
+		</dict>
+	</dict>
+	<key>cloud.done.remove</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Removed the download of %d item. It stays in the cloud.</string>
+			<key>other</key>
+			<string>Removed the downloads of %d items. They stay in the cloud.</string>
+		</dict>
+	</dict>
+	<key>cloud.done.stop</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Asked the cloud to stop %d download</string>
+			<key>other</key>
+			<string>Asked the cloud to stop %d downloads</string>
+		</dict>
+	</dict>
+	<key>cloud.problem.several</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@failed@ of %2$#@total@. %3$@: %4$@</string>
+		<key>failed</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>This did not work for %d</string>
+			<key>other</key>
+			<string>This did not work for %d</string>
+		</dict>
+		<key>total</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d item</string>
+			<key>other</key>
+			<string>%d items</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

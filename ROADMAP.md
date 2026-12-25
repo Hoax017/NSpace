@@ -367,6 +367,13 @@ Each provider can run in parallel. Depends on V7 and a shared OAuth item.
 - [ ] **C12** (L) Dropbox
 - [ ] **C13** (L) OneDrive
 - [ ] **C14** (M) iCloud Drive status: download, evict, progress
+  - [x] Pod `CloudStatus` over macOS's public calls, tested against a fake macOS. No real cloud folder was read. Remove Download only calls `evictUbiquitousItem`, and is refused for anything not known to be uploaded, inside folders too
+  - [x] App: a badge with text for VoiceOver in list, icon and column views, for rows that have a view only; Download Now, Remove Download and Stop Download in the File menu, and in the context menu for items of a cloud folder
+  - [x] Work that nobody asked a download for no longer causes one: thumbnails, the side panel's preview and inspector, folder sizes, the search's own walk, and Folder Sync by contents, which now stops and says so
+  - [ ] Check against a real iCloud Drive, and against Dropbox, OneDrive or Google Drive. See the manual checklist
+  - What macOS does not give without an iCloud entitlement: `NSMetadataQuery` with the iCloud scopes, and so its percentages. The percentage and Stop Download depend on the `Progress` that the cloud's process publishes for a file. Without one, the badge says "Downloading" and Stop Download says that macOS offers no way
+  - Still downloads, because the command needs the contents, and does not say so first: Copy, Compress, Duplicate, File Hash, Convert Images, uploads to a server, Quick Look with Space, and opening. Moving a folder within the same cloud lists all of it first, which can fetch the lists of folders that are only in the cloud (`preScan` in `InternalPlan.swift`). So do Folder Sync by size and date, and the icon of an app that is only in the cloud may read its bundle
+  - The search does not say that it left out the inside of folders that are only in the cloud. Names that Spotlight knows are still found
 - [ ] **C15** (M) Box
 
 Each provider needs a developer app registration, owned by the maintainer.
@@ -609,6 +616,19 @@ Things only a person can judge in the running app. Use `~/nspace-test` files onl
 - [ ] Select several, Copy to Active Pane: originals arrive in the active pane's folder under their own names; a taken name gets a number
 - [ ] An item stored only in iCloud downloads and arrives. Cancel during a copy: only finished files remain, no partial file
 - [ ] Limited access shows only the chosen photos. The library in Photos is unchanged. VoiceOver reads kind and date
+
+### Cloud folders (C14)
+
+- [ ] In iCloud Drive, items only in the cloud, being downloaded, being uploaded and on this Mac each show their own symbol in list, icon and column views. A pause of the pointer says which, and VoiceOver reads it with the row. A folder outside iCloud shows none
+- [ ] Open a folder with many items that are only in the cloud, scroll it, select items with the side panel open, and turn folder sizes on: nothing starts to download
+- [ ] Download Now on a large file: the badge changes to a download, with a percentage if macOS gives one, and then to "on this Mac". Note whether Stop Download is offered, and whether it stops
+- [ ] Download Now on a folder that holds items only in the cloud: note whether macOS downloads all of them
+- [ ] Remove Download on an uploaded file, then on a folder: the items stay in place, the badge changes, and Download Now brings the contents back
+- [ ] With the network off, change a file in iCloud Drive: the badge says it waits, and Remove Download on it and on its folder is refused with the reason. Then turn the network on
+- [ ] The three commands are gray with a reason on a file outside iCloud, with nothing selected, and on a server
+- [ ] The same in a Dropbox, OneDrive or Google Drive folder of `~/Library/CloudStorage`: note which badges and commands work
+- [ ] After a download ends, the preview and the inspector fill in without another click
+- [ ] With four panes open and nothing in transit, idle CPU stays at 0.0%
 
 ### Navigation
 

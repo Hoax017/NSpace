@@ -44,6 +44,9 @@ enum KeyBindings {
         Entry(id: "editTags", titleKey: "menu.editTags", defaultKey: "", defaultMods: []),
         Entry(id: "editComment", titleKey: "menu.editComment", defaultKey: "", defaultMods: []),
         Entry(id: "editFolderIcon", titleKey: "menu.editFolderIcon", defaultKey: "", defaultMods: []),
+        Entry(id: "cloudDownload", titleKey: "menu.cloudDownload", defaultKey: "", defaultMods: []),
+        Entry(id: "cloudRemoveDownload", titleKey: "menu.cloudRemoveDownload", defaultKey: "", defaultMods: []),
+        Entry(id: "cloudStopDownload", titleKey: "menu.cloudStopDownload", defaultKey: "", defaultMods: []),
         Entry(id: "copyPath", titleKey: "menu.copyPath", defaultKey: "c", defaultMods: [.command, .shift]),
         Entry(id: "toggleHidden", titleKey: "menu.toggleHidden", defaultKey: ".", defaultMods: [.command, .shift]),
         // Use Groups (M26): no default key (set your own if wanted), configurable through the registry

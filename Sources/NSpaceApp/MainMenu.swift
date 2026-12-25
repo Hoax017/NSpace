@@ -75,6 +75,8 @@ enum MainMenu {
                                          action: #selector(FileListViewController.moveToTrash(_:)), keyEquivalent: "")
         KeyBindings.apply("moveToTrash", to: trashItem)
         fileMenu.addItem(.separator())
+        CloudMenu.addItems(to: fileMenu)
+        fileMenu.addItem(.separator())
         fileMenu.addItem(BatchToolsMenu.item())
         let browseArchive = fileMenu.addItem(withTitle: L10n.t("menu.browseArchive"),
                                              action: #selector(MainWindowController.showArchiveBrowser(_:)), keyEquivalent: "")

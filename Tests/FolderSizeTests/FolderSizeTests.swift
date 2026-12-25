@@ -27,6 +27,14 @@ import NSpaceContracts
         #expect(total < 175_000 + 3 * 1_048_576)     // and not absurd (within block-alignment slack for 3 files)
     }
 
+    @Test func aFolderOnlyInTheCloudIsNotListedAndSaysSo() async throws {
+        let root = try Self.tempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let error = await #expect(throws: FolderSizeError.self) { try await FolderSize(isOnlyInCloud: { $0 == root }).size(of: root) }
+        #expect(error?.isOnlyInCloud == true)
+        #expect(try await FolderSize(isOnlyInCloud: { _ in false }).size(of: root) == 0)
+    }
+
     @Test func singleRegularFileReturnsItsSize() async throws {
         let root = try Self.tempDir()
         defer { try? FileManager.default.removeItem(at: root) }

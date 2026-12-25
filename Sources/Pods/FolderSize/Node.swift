@@ -1,4 +1,5 @@
 import Foundation
+import NSpaceCloudOnly
 import NSpaceContracts
 
 /// Construction factory + entry point (Axiom 2: no global state; the cache is instance-private).
@@ -12,7 +13,10 @@ public actor FolderSize: FolderSizing {
     private var activeScans = 0
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
-    public init() {}
+    private let isOnlyInCloud: @Sendable (URL) -> Bool
+
+    /// `isOnlyInCloud` is replaced in tests, which cannot make such a folder
+    public init(isOnlyInCloud: @escaping @Sendable (URL) -> Bool = CloudOnly.holds) { self.isOnlyInCloud = isOnlyInCloud }
 
     public func size(of url: URL) async throws -> Int64 {
         if let cached = cache[url] { return cached }
@@ -55,10 +59,16 @@ public actor FolderSize: FolderSizing {
 
     private func runEnumeration(_ url: URL) async throws -> Int64 {
         let handle = TaskHandleBox()
+        let isOnlyInCloud = isOnlyInCloud
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Int64, any Error>) in
                 let work = Task.detached(priority: .utility) {
-                    do { cont.resume(returning: try directoryAllocatedSize(url)) }
+                    do {
+                        if isOnlyInCloud(url) {
+                            throw FolderSizeError(.external, "\(url.lastPathComponent) is only in the cloud.", isOnlyInCloud: true)
+                        }
+                        cont.resume(returning: try CloudOnly.withoutDownloading { try directoryAllocatedSize(url) })
+                    }
                     catch { cont.resume(throwing: error) }
                 }
                 handle.set(work)

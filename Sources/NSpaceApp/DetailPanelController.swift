@@ -72,6 +72,8 @@ final class DetailPanelController: NSViewController {
         root.clipsToBounds = true
         NotificationCenter.default.addObserver(self, selector: #selector(actionsChanged(_:)),
                                                name: .nspacePanelActionsChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(cloudStateChanged(_:)),
+                                               name: .nspaceCloudStateChanged, object: nil)
         applyVisibility()
     }
 
@@ -120,6 +122,15 @@ final class DetailPanelController: NSViewController {
             refreshActionAvailability(source.pane)
         }
         if inspectorVisible { inspectorSection.show(selection: source.selection, folder: source.folder) }
+    }
+
+    /// The selected item was downloaded, or its copy was removed: there is more to show, or less
+    @objc private func cloudStateChanged(_ note: Notification) {
+        guard isShowing, let urls = note.userInfo?["urls"] as? Set<URL>,
+              source?()?.selection.contains(where: { $0.location.localURL.map(urls.contains) ?? false }) == true else { return }
+        previewSection.forgetSubject()
+        inspectorSection.clear()
+        noteSelectionChanged()
     }
 
     private func refreshActionAvailability(_ pane: PaneViewController) {
