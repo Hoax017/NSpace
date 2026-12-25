@@ -333,7 +333,22 @@ private func identity(_ value: String, _ label: String = "ssh-ed25519", kind: Se
         let share = SavedConnection(name: "n", host: "nas", options: .smb(SMBOptions(share: "Public")))
         #expect(try meets("smb://nas/public/a", share))
         #expect(try !meets("smb://nas/other", share))
+        let all = SavedConnection(name: "n", host: "nas", options: .smb(SMBOptions()))
+        #expect(try meets("smb://nas/other", all))
+        #expect(try ConnectionAddress(parsing: "smb://nas/other/a b").path(on: all) == "/other/a b", "the share is the first part")
+        #expect(try ConnectionAddress(parsing: "smb://nas/public/a").path(on: share) == "/a")
+        #expect(share.namesShare(of: try ConnectionAddress(parsing: "smb://nas/public")))
+        #expect(!all.namesShare(of: try ConnectionAddress(parsing: "smb://nas/public")))
         #expect(try ConnectionAddress(parsing: "sftp://example.test").path(on: saved) == nil)
+    }
+
+    /// Connections saved before guests were an option, and that a guest is nobody with a password
+    @Test func aGuestOfAShareIsOnlyWhoSaidSo() throws {
+        let old = try JSONDecoder().decode(SMBOptions.self, from: Data(#"{"share":"Public","domain":""}"#.utf8))
+        #expect(old == SMBOptions(share: "Public") && !old.guest)
+        let guest = SMBOptions(share: "Public", guest: true)
+        #expect(try JSONDecoder().decode(SMBOptions.self, from: JSONEncoder().encode(guest)) == guest)
+        #expect(ConnectionOptions.smb(guest).secretKinds.isEmpty && ConnectionOptions.smb(old).secretKinds == [.password])
     }
 
     @Test func whatIsNotEncryptedIsKnown() {

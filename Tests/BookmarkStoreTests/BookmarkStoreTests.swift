@@ -24,6 +24,17 @@ import BookmarkStore
         #expect(resolved?.standardizedFileURL.path == target.standardizedFileURL.path)
     }
 
+    /// The folder is gone and is still told: the disk was not asked, as it must not be for a share
+    @Test func aBookmarkOnAShareIsReadWithoutTheDisk() async throws {
+        let (local, dir, target) = try makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let item = try await local.add(target)
+        let path = try #require(local.resolve(item)).path
+        try FileManager.default.removeItem(at: target)
+        #expect(local.resolve(item) == nil)
+        #expect(BookmarkStore(directory: dir, isOnNetwork: { $0 == path }).resolve(item)?.path == path)
+    }
+
     @Test func persistenceSurvivesReload() async throws {
         let (store, dir, target) = try makeStore()
         defer { try? FileManager.default.removeItem(at: dir) }

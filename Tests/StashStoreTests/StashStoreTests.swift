@@ -33,6 +33,17 @@ import StashStore
         #expect(resolved.contains(folder.standardizedFileURL.path))
     }
 
+    /// The file is gone and is still told: the disk was not asked, as it must not be for a share
+    @Test func anItemOnAShareIsReadWithoutTheDisk() async throws {
+        let (local, dir, fileA, _, _) = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let item = try #require(try await local.add([fileA]).first)
+        let path = try #require(local.resolve(item)).path
+        try FileManager.default.removeItem(at: fileA)
+        #expect(local.resolve(item) == nil)
+        #expect(StashStore(directory: dir, isOnNetwork: { $0 == path }).resolve(item)?.path == path)
+    }
+
     @Test func dedupSamePath() async throws {
         let (store, dir, fileA, fileB, _) = try makeFixture()
         defer { try? FileManager.default.removeItem(at: dir) }
