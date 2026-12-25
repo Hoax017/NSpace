@@ -332,6 +332,10 @@ Each provider is its own pod and can run in parallel. Depends on V7. Dependency 
   - [ ] Tried against real servers: another SSH server than OpenSSH, a NAS, a slow line
   - [ ] Security keys (their PIN and touch), which need a question the contract does not have
 - [ ] **P2** (M) FTP and FTPS
+  - [x] Provider: pod `FTP` over a checked socket with the system's TLS. Passes the conformance suite against an FTP server written for the tests, which is no real one, in four profiles: MLSD or LIST, with and without TLS, session reuse demanded, few connections. Scripted hostile servers too. Why this transport, and how it writes safely: `docs/design/virtual-file-system.md`, 4.4
+  - [x] App: open a saved FTP or FTPS connection through the provider, with the way encryption begins, `ftp://`, `ftps://` and `ftpes://` in the address field, and the questions of P3
+  - [ ] Check against real servers: vsftpd, ProFTPD, Pure-FTPd, FileZilla Server, IIS, a NAS. See the manual checklist
+  - [ ] Servers that have only TLS 1.3. The system's TLS that FTPS needs ends at 1.2
 - [ ] **P3** (M) WebDAV
   - [x] Provider: pod `WebDAV` over URLSession. Passes the conformance suite against the Apache of macOS, with and without Digest, and tests against scripted hostile servers. How it writes safely: `docs/design/virtual-file-system.md`, 4.1
   - [x] App: open a saved WebDAV connection through the provider, with the certificate question and the consent to an unencrypted password
@@ -747,6 +751,21 @@ Use an account and a folder made for the test.
 - [ ] The first http connection to a `.local` name: macOS may ask whether NSpace may use the local network. After "Don't Allow" the pane says that the server cannot be reached
 - [ ] Copy a file of several GB each way: memory stays flat, and cancelling leaves no `.nspace-partial-` file on the server
 - [ ] Turn off the network during an upload: the error says so, and the old file is intact
+
+### FTP and FTPS
+
+Use an account and a folder made for the test. The provider has only met servers written for its tests.
+
+- [ ] vsftpd with its default `require_ssl_reuse=YES`, over FTPS: browse, upload, replace, rename, delete, and names with accents
+- [ ] ProFTPD, Pure-FTPd, FileZilla Server and a NAS: the same, with AUTH TLS and, where they have it, implicit TLS
+- [ ] IIS, which lists in the style of Windows: the dates and sizes are right
+- [ ] A server with its own certificate: the question shows the fingerprint once, "no" sends no user name, and a changed certificate is refused without a button to accept it
+- [ ] Packaged app, FTP to a NAS on the local network: no question, and "Not encrypted" in the manager, the sidebar and the path
+- [ ] Packaged app, FTP to a server on the internet: the warning comes first, "no" connects nowhere, and the consent can be taken back in the settings of the connection
+- [ ] FTPS to a server that has only plain FTP: refused with a clear message, and no password in the log of the server
+- [ ] A server that allows two connections, with a copy running: browsing waits or says that no further connection is allowed, and the copy goes on
+- [ ] Turn off the network during an upload over an existing file: the old file is intact, or its hidden name is in the message
+- [ ] Cancel a large upload and a large download: no `.nspace-partial-` file stays, and browsing goes on at once
 
 ### S3
 

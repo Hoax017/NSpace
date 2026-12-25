@@ -198,7 +198,8 @@ private final class RefusingCredentialStore: CredentialStore, @unchecked Sendabl
             func isTrusted(_ identity: ServerIdentity, for connection: ConnectionID) async -> Bool { false }
         }
         for options: ConnectionOptions in [.webdav(WebDAVOptions()), .webdav(WebDAVOptions(usesTLS: false)), .sftp(SFTPOptions()),
-                                           .s3(S3Options(region: "eu-west-1", bucket: "b")), .s3(S3Options(pathStyle: true, usesTLS: false))] {
+                                           .s3(S3Options(region: "eu-west-1", bucket: "b")), .s3(S3Options(pathStyle: true, usesTLS: false)),
+                                           .ftp(FTPOptions()), .ftps(FTPSOptions()), .ftps(FTPSOptions(implicit: true))] {
             let saved = SavedConnection(name: "x", host: options.kind == .s3 ? "" : "example.test", user: "me", initialPath: "/dav", options: options)
             let make = try #require(RemoteProviders.app[saved.kind])
             _ = try make(saved.profile, Nobody(), Nobody())
@@ -216,6 +217,24 @@ private final class RefusingCredentialStore: CredentialStore, @unchecked Sendabl
         form.kind = .ftp
         #expect(manager.makeSheet(form, isNew: true, savedSecrets: []).cautionText == L10n.t("connections.caution.clearText"))
         #expect(await manager.makeSheet(form, isNew: true, savedSecrets: []).submit(), "a warning does not stop anyone")
+    }
+
+    /// Implicit TLS has a port of its own, and the sheet shows the one that an empty field stands for
+    @Test func theEncryptionOfFTPSIsChosenWithItsPort() throws {
+        var form = ConnectionForm()
+        form.host = "example.test"
+        form.kind = .ftps
+        let sheet = manager.makeSheet(form, isNew: true, savedSecrets: [])
+        func ports() throws -> [String] { descendants(try #require(sheet.panel.contentView)).compactMap { ($0 as? NSTextField)?.placeholderString } }
+        #expect(try ports().contains("21") && !ports().contains("990"))
+        let content = try #require(sheet.panel.contentView)
+        let popup = try #require(descendants(content).compactMap { $0 as? NSPopUpButton }
+            .first { $0.accessibilityLabel() == L10n.t("connections.field.encryption") })
+        #expect(popup.itemTitles == [L10n.t("connections.encryption.explicit"), L10n.t("connections.encryption.implicit")])
+        popup.selectItem(at: 1)
+        popup.sendAction(popup.action, to: popup.target)
+        #expect(sheet.form.ftps.implicit)
+        #expect(try ports().contains("990") && !ports().contains("21"))
     }
 
     @Test func aTrustedIdentityIsShownInTheSheetAndCanBeRemoved() async throws {

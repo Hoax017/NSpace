@@ -369,6 +369,9 @@ enum FormatProblem: Error, Equatable {
         "Could not resolve hostname", "Can't assign requested address", "Connection refused", "Connection closed", "Connection reset",
         "Broken pipe", "Host is down", "Network is down", "Network is unreachable", "No route to host", "timed out", "not responding",
         "no such file", "permission denied", "bad message", "operation unsupported",    // what OpenSSH calls its SFTP errors
+        "AUTH TLS", "MLST type;size;modify;",                                       // commands of FTP
+        "too many", "max clients", "already connected", "connection limit",         // read from an FTP server
+        "not found", "does not exist", "doesn't exist", "cannot find the",
         "%@ %@ %@", "Include %@", "SFTP %@",                                        // lines for ssh, and a protocol version
         "on run argv", "set theComment to item 1 of argv", "tell application \"Finder\"", "repeat with thePath in rest of argv",
         "set comment of (POSIX file (thePath as text) as alias) to theComment", "end repeat", "end tell", "end run",

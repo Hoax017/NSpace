@@ -1332,9 +1332,10 @@
 "connections.newFolder" = "New Folder…";
 "connections.noFolder" = "None";
 "connections.notEncrypted" = "Not encrypted";
+"connections.encryption.explicit" = "Begins on request (AUTH TLS)";
+"connections.encryption.implicit" = "From the start (implicit TLS)";
+"connections.field.encryption" = "Encryption";
 "connections.option.https" = "Encrypt with HTTPS";
-"connections.option.implicitTLS" = "Implicit TLS";
-"connections.option.passive" = "Passive mode";
 "connections.option.pathStyle" = "Bucket name in the path";
 "connections.placeholder.guest" = "Empty for a guest";
 "connections.placeholder.host" = "Name or address";
@@ -1425,6 +1426,18 @@
 "The server wants the password to be changed first." = "The server wants the password to be changed first.";
 "This folder holds too many items to be listed." = "This folder holds too many items to be listed.";
 "This server does not offer SFTP." = "This server does not offer SFTP.";
+
+/* FTP pod: details of errors (P2) */
+"This server does not offer encryption, so nothing was sent. FTPS needs a server that has it." = "This server does not offer encryption, so nothing was sent. FTPS needs a server that has it.";
+"This server encrypts the password but not the files, so NSpace does not go on." = "This server encrypts the password but not the files, so NSpace does not go on.";
+"NSpace and the server could not agree on a secure connection. It needs a server that has TLS 1.2." = "NSpace and the server could not agree on a secure connection. It needs a server that has TLS 1.2.";
+"This address does not answer like an FTP server." = "This address does not answer like an FTP server.";
+"This server asks for an account besides the user name and the password, which NSpace does not support." = "This server asks for an account besides the user name and the password, which NSpace does not support.";
+"The server allows no further connection. Close other programs that use it, or try again later." = "The server allows no further connection. Close other programs that use it, or try again later.";
+"The server offers no passive mode, which NSpace needs for files and lists." = "The server offers no passive mode, which NSpace needs for files and lists.";
+"The server lists folders in a way NSpace does not know." = "The server lists folders in a way NSpace does not know.";
+"The connection ended before the server said it was done, so something may be missing." = "The connection ended before the server said it was done, so something may be missing.";
+"The file that was there before is kept as “%@” in the same folder." = "The file that was there before is kept as “%@” in the same folder.";
 
 /* WebDAV (P3) */
 "The server offers no way to sign in that NSpace knows." = "The server offers no way to sign in that NSpace knows.";

@@ -1,4 +1,5 @@
 import Connections
+import FTP
 import NSpaceContracts
 import S3
 import SFTP
@@ -13,6 +14,8 @@ struct RemoteProviders: Sendable {
 
     static let app = RemoteProviders([
         (.sftp, { SFTPFileSystem(profile: $0, credentials: $1, trust: $2) }),
+        (.ftp, { try FTP(profile: $0, credentials: $1, trust: $2) }),
+        (.ftps, { try FTP(profile: $0, credentials: $1, trust: $2) }),
         (.s3, { try S3(profile: $0, credentials: $1, trust: $2) }),
         (.webdav, { try WebDAV(profile: $0, credentials: $1, trust: $2) }),
     ])
