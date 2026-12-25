@@ -136,7 +136,7 @@ Reasons for the less obvious choices:
 
 - **Pulled readers and writers, not `AsyncThrowingStream`.** Such a stream buffers without limit by default: a fast server in front of a slow disk would fill the memory.
 - **Staging belongs to the provider.** S3 has multipart uploads, Drive has upload sessions, SFTP needs a temporary name and a rename. Only the provider knows which one leaves nothing half-written. Staged names begin with `.nspace-partial-`.
-- **Never write in place.** Where the server has no atomic replace (FTP), the provider uploads to a temporary name, then deletes, then renames. The name is missing for a moment, which the absence of `.atomicReplace` announces. If the last step fails, the new content stays under its temporary name and the error gives that location, with `effect == .unknown`. It is then the only copy, so `abort` does not remove it: it throws with the same location, and the transfer reports a leftover.
+- **Never write in place.** Where the server has no atomic replace (FTP), the provider uploads to a temporary name, gives the old file a hidden name, renames the new one, and then deletes the old one (4.4). The name is missing for a moment, which the absence of `.atomicReplace` announces. If the last step fails, the new content stays under its temporary name and the error gives that location, with `effect == .unknown`. It is then the only copy, so `abort` does not remove it: it throws with the same location, and the transfer reports a leftover.
 - **A folder is dated after it is filled.** Adding an item changes the date of its folder on most systems, so a date given to `createFolder` would be lost at once. `setModificationDate` is called last, children before parents.
 - **`capabilities(at:)` takes a location and is async.** An SFTP server tells its extensions after connecting, and two shares or two local volumes can differ. Menus use the value cached with the listing.
 - **An option set for features, not a protocol per feature.** Features depend on the server and are known at run time, so casting to a protocol cannot tell them.
@@ -371,7 +371,7 @@ Pod `S3`, over URLSession, with signature version 4 written on CryptoKit and che
 
 ### 4.3 The checks before a request (`NSpaceWeb`)
 
-The app has an App Transport Security exception (section 7), so macOS no longer stops plain http or an accepted certificate. NSpace decides instead, in one place: `Sources/NSpaceWeb/CheckedSession.swift`. It alone makes a `URLSession` and does not hand it out, and `pod-lint-swift.sh` refuses any other way out (`URLSession`, `Network`, sockets of CFNetwork, a redirect or certificate callback) in the whole of `Sources`. Web pods depend on this target, not on each other. TLS 1.2 stays the minimum, as App Transport Security has it.
+The app has an App Transport Security exception (section 7), so macOS no longer stops plain http or an accepted certificate. NSpace decides instead, in one place: `Sources/NSpaceWeb/CheckedSession.swift`, and for FTP, which `URLSession` does not speak, `CheckedChannel.swift` beside it (4.4). The first alone makes a `URLSession` and does not hand it out, and `pod-lint-swift.sh` refuses any other way out (`URLSession`, `Network`, sockets of CFNetwork, a redirect or certificate callback) in the whole of `Sources`. Web pods depend on this target, not on each other. TLS 1.2 stays the minimum, as App Transport Security has it.
 
 | | Local network | Any other server |
 |---|---|---|
@@ -391,6 +391,56 @@ Cancel is the default button of each question. An edit of host, port or scheme d
 **Redirects** are never followed by `URLSession`. A provider that wants to go on makes a new request, which is checked like any other: another host or port, or http on a connection with https, is refused, and the consent of the first server does not count. WebDAV only takes up the slash at the end of a folder, on its own server and scheme.
 
 **Limits.** An attacker on the local network can answer for a `.local` name or an address, and http then gives him the password: that is what allowing http there means, and why the mark stays. A certificate that macOS trusts is accepted even if an exception was given before, because it proves the name.
+
+### 4.4 FTP and FTPS as built (P2)
+
+Pod `FTP`, over `Sources/NSpaceWeb/CheckedChannel.swift`: a socket of NSpace's own, with the TLS of macOS's Secure Transport on it.
+
+**Why this transport.** FTPS begins TLS in the middle of a connection, and many servers (vsftpd by default) refuse a data connection that does not resume the TLS session of the control connection. Three ways, tried on 2026-12-25 against small servers on the loopback address:
+
+| | TLS in mid-connection | Data resumes the control session | NSpace's rules |
+|---|---|---|---|
+| Network.framework | works, with an `NWProtocolFramer` below TLS | never: it resumes only for the same port | can be enforced |
+| `/usr/bin/curl` | built in | not tried | cannot all be enforced, see below |
+| Secure Transport on a socket | works | works with TLS 1.2, by session id and by ticket | can be enforced |
+
+curl was ruled out by reading, not by a test. Each call is a login of its own, which servers count. It decides itself what to send between a certificate and the password, so NSpace could only ask with a second connection. And it does not say which command was sent when an answer is lost, which is what tells "nothing happened" from "unknown".
+
+**What Secure Transport costs.** It is deprecated since macOS 10.15 and still there. It ends at TLS 1.2, so a server that has only TLS 1.3 is refused with a message. Only ciphers with forward secrecy are offered. If macOS drops it, only the `SecureLayer` in that file has to be replaced.
+
+**What the channel guarantees**, whatever the provider does:
+
+- Without TLS, the way of 4.3 for http: a local address is looked up once, checked and used. For any other server nothing is sent, and no connection is made, before the user agrees.
+- With AUTH TLS, the only bytes it sends in the clear are that request. Text that came before the handshake ends the connection, because it would pass for the first encrypted answer.
+- The user name goes out after the certificate was checked, by macOS or by the user.
+- A data connection goes to the same address as the control connection. It has to resume the session, or show the very certificate that was accepted. It never asks.
+
+The table of 4.3 holds for FTP like http and FTPS like https. `pod-lint-swift.sh` refuses a socket or Secure Transport anywhere else.
+
+**Encrypted files.** `PROT P` has to be accepted, or the connection ends. There is no way back to clear text.
+
+**Passive only.** EPSV, then PASV. Only the port of the answer is used, and none below 1024.
+
+**One command at a time.** Answers have no numbers. After an error, a cancel, a silence, or an answer nobody asked for, the connection is dropped, so that no answer passes for that of another command. There is no `ABOR`: what ends early costs the connection.
+
+**Listing.** `CWD`, then `MLSD` without a path, so no name is taken for an option or a pattern. Without MLSD, `LIST` as Unix and Windows write it. Lines that cannot be read, and unsafe or double names, are counted. An encrypted list has to end with TLS's own goodbye: a list does not know its length. Servers that never say it can therefore not be listed. Without MLSD, a server may keep hidden files out of `LIST` whatever NSpace asks. A folder with only such files looks empty, and then it is up to the server to refuse to delete it.
+
+**Versions.** With MLSD, size and date to the second, weak. With LIST no version at all, because its dates are to the minute or the day, without a time zone and often without a year. The entry says so with `version == nil`: the contract has no capability for it. The time zone is learned from one file with `MDTM`, for the eyes.
+
+**550 means anything.** Missing, forbidden, exists, not empty. NSpace looks in the folder around the item, and takes a name for free only when that is certain.
+
+**Replacing.** Servers differ in what `RNTO` does to a file in the way: replace, refuse, or delete first. NSpace never lets it come to that:
+
+1. Upload to `.nspace-partial-…`, wait for the final answer, compare the size.
+2. Rename the old file to `.nspace-old-…`.
+3. Rename the new one to its name, which is free now, and look at it.
+4. Delete the old one.
+
+If step 3 is refused, the old file gets its name back. If the answer is lost, a new connection looks what is there. When neither is certain the effect is "unknown", nothing is deleted, and the message has the hidden name of the old file. Between 2 and 3 the name is missing, as the absence of `.atomicReplace` says. "Only if free" is a look just before, so a small gap is left.
+
+**Connections.** Each open file has its own. When the server allows no more (421, or 530 next to one that works), a call waits for one to be given back, and then says so.
+
+**Not done.** Proxies, client certificates, `ACCT`, active mode, and links to folders that only LIST shows as links.
 
 ## 5. The in-memory provider
 

@@ -11,9 +11,10 @@ let pods: [String] = ["DirectoryReader", "Transfer", "PathComplete", "DirectoryW
     + ["SFTP"]   // P1: phase 3 protocols
     + ["WebDAV"]   // P3
     + ["S3"]   // P5
+    + ["FTP"]   // P2
 
-/// Pods that speak HTTP share one checked way out, which alone may make a URLSession
-let webPods: Set<String> = ["WebDAV", "S3"]
+/// Pods that reach a server themselves share one checked way out, which alone may make a URLSession or a socket
+let webPods: Set<String> = ["WebDAV", "S3", "FTP"]
 let podTargets: [Target] = pods.map {
     .target(name: $0, dependencies: ["NSpaceContracts"] + (webPods.contains($0) ? ["NSpaceWeb"] : []), path: "Sources/Pods/\($0)")
 }

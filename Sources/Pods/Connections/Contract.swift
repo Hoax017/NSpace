@@ -72,6 +72,8 @@ public struct SFTPOptions: Codable, Sendable, Hashable {
 }
 
 public struct FTPOptions: Codable, Sendable, Hashable {
+    /// Not used: NSpace is always passive, since the other way lets a server connect to this Mac. Older versions cannot read the
+    /// file without it.
     public var passive: Bool
     public init(passive: Bool = true) { self.passive = passive }
 }
@@ -79,6 +81,7 @@ public struct FTPOptions: Codable, Sendable, Hashable {
 public struct FTPSOptions: Codable, Sendable, Hashable {
     /// TLS from the first byte, on port 990, rather than AUTH TLS on port 21
     public var implicit: Bool
+    /// Not used, like that of FTP
     public var passive: Bool
     public init(implicit: Bool = false, passive: Bool = true) {
         self.implicit = implicit

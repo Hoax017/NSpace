@@ -1332,9 +1332,10 @@
 "connections.newFolder" = "Nouveau dossier…";
 "connections.noFolder" = "Aucun";
 "connections.notEncrypted" = "Non chiffré";
+"connections.encryption.explicit" = "Commence sur demande (AUTH TLS)";
+"connections.encryption.implicit" = "Dès le début (TLS implicite)";
+"connections.field.encryption" = "Chiffrement";
 "connections.option.https" = "Chiffrer avec HTTPS";
-"connections.option.implicitTLS" = "TLS implicite";
-"connections.option.passive" = "Mode passif";
 "connections.option.pathStyle" = "Nom du compartiment dans le chemin";
 "connections.placeholder.guest" = "Vide pour un invité";
 "connections.placeholder.host" = "Nom ou adresse";
@@ -1425,6 +1426,18 @@
 "The server wants the password to be changed first." = "Le serveur demande d’abord de changer le mot de passe.";
 "This folder holds too many items to be listed." = "Ce dossier contient trop d’éléments pour être affiché.";
 "This server does not offer SFTP." = "Ce serveur ne propose pas SFTP.";
+
+/* FTP pod: details of errors (P2) */
+"This server does not offer encryption, so nothing was sent. FTPS needs a server that has it." = "Ce serveur ne propose pas de chiffrement, rien n’a donc été envoyé. FTPS exige un serveur qui en dispose.";
+"This server encrypts the password but not the files, so NSpace does not go on." = "Ce serveur chiffre le mot de passe mais pas les fichiers. NSpace s’arrête donc là.";
+"NSpace and the server could not agree on a secure connection. It needs a server that has TLS 1.2." = "NSpace et le serveur n’ont pas pu convenir d’une connexion sécurisée. Il faut un serveur qui dispose de TLS 1.2.";
+"This address does not answer like an FTP server." = "Cette adresse ne répond pas comme un serveur FTP.";
+"This server asks for an account besides the user name and the password, which NSpace does not support." = "Ce serveur demande un compte en plus du nom d’utilisateur et du mot de passe, ce que NSpace ne prend pas en charge.";
+"The server allows no further connection. Close other programs that use it, or try again later." = "Le serveur n’accepte pas d’autre connexion. Fermez les autres programmes qui l’utilisent, ou réessayez plus tard.";
+"The server offers no passive mode, which NSpace needs for files and lists." = "Le serveur ne propose pas le mode passif, dont NSpace a besoin pour les fichiers et les listes.";
+"The server lists folders in a way NSpace does not know." = "Le serveur présente les dossiers d’une façon que NSpace ne connaît pas.";
+"The connection ended before the server said it was done, so something may be missing." = "La connexion s’est terminée avant que le serveur ait dit avoir fini. Il peut donc manquer quelque chose.";
+"The file that was there before is kept as “%@” in the same folder." = "Le fichier qui s’y trouvait est conservé sous le nom « %@ » dans le même dossier.";
 
 /* WebDAV (P3) */
 "The server offers no way to sign in that NSpace knows." = "Le serveur ne propose aucune méthode d’identification que NSpace connaît.";

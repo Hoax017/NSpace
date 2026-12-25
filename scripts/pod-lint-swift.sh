@@ -63,7 +63,7 @@ if [ -d "$ROOT/Sources" ]; then
   fi
 fi
 
-# ---- Network (P3): one checked way out ----
+# ---- Network (P3): one checked way out for http, and one for a socket ----
 # The app has an App Transport Security exception, so NSpace itself decides about http, unknown certificates and redirects.
 # That happens in NSpaceWeb/CheckedSession.swift. A URLSession, connection or redirect made anywhere else would skip it.
 if [ -d "$ROOT/Sources" ]; then
@@ -77,6 +77,21 @@ if [ -d "$ROOT/Sources" ]; then
   for rule in 'server\.host(of: url)' 'LocalNetwork\.way(to:' 'trust\.allowsClearText(' 'trust\.isTrusted(' 'tlsMinimumSupportedProtocolVersion = \.TLSv12'; do
     if [ -f "$door" ] && ! grep -vE '^[[:space:]]*//' "$door" | grep -q "$rule"; then
       echo "✗ [Network] CheckedSession.swift no longer has: $rule"; rc=1
+    fi
+  done
+  # FTP is no HTTP, and URLSession does not speak it with encryption that begins in mid-connection (design note, 4.4). Its one way
+  # out is NSpaceWeb/CheckedChannel.swift, under the same rules. A socket, or TLS by hand, made anywhere else would skip them.
+  channel="$ROOT/Sources/NSpaceWeb/CheckedChannel.swift"
+  raw='(^|[^A-Za-z_.])socket[[:space:]]*\(|Darwin\.(socket|connect)[[:space:]]*\(|SSLCreateContext|SSLHandshake|CFSocketCreate|CFSocketConnect|CFStreamCreatePair'
+  shits="$(grep -rnE --include='*.swift' "$raw" "$ROOT/Sources" 2>/dev/null | grep -vF "$channel:" | grep -vE ':[0-9]+:[[:space:]]*(//|\*)')"
+  if [ -n "$shits" ]; then
+    echo "✗ [Network] a socket that skips the checks (use CheckedChannel of NSpaceWeb):"
+    echo "$shits" | sed 's/^/      /'; rc=1
+  fi
+  # Without -q, which ends the pipe early and makes pipefail see an error
+  for rule in 'LocalNetwork\.way(to:' 'trust\.allowsClearText(' 'trust\.isTrusted(' 'SSLSetProtocolVersionMin(context, \.tlsProtocol12)' '\.breakOnServerAuth' 'throw WireFailure\.clearText'; do
+    if [ -f "$channel" ] && ! grep -vE '^[[:space:]]*//' "$channel" | grep "$rule" >/dev/null; then
+      echo "✗ [Network] CheckedChannel.swift no longer has: $rule"; rc=1
     fi
   done
 fi

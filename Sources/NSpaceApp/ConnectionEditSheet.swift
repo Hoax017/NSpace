@@ -109,11 +109,10 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
             rows.append(popupRow("connections.field.authentication", SFTPOptions.Authentication.allCases.map { L10n.t("connections.auth.\($0.rawValue)") },
                                  selected: SFTPOptions.Authentication.allCases.firstIndex(of: form.sftp.authentication)!, #selector(sftpAuthenticationChanged(_:))))
             if form.sftp.authentication == .key { rows.append(identityRow()) }
-        case .ftp:
-            rows.append(checkRow("connections.option.passive", \.ftp.passive))
+        case .ftp: break
         case .ftps:
-            rows.append(checkRow("connections.option.implicitTLS", \.ftps.implicit))
-            rows.append(checkRow("connections.option.passive", \.ftps.passive))
+            rows.append(popupRow("connections.field.encryption", ["explicit", "implicit"].map { L10n.t("connections.encryption.\($0)") },
+                                 selected: form.ftps.implicit ? 1 : 0, #selector(encryptionChanged(_:))))
         case .webdav:
             rows.append(checkRow("connections.option.https", \.webdav.usesTLS))
             rows.append(popupRow("connections.field.authentication", WebDAVOptions.Authentication.allCases.map { L10n.t("connections.auth.\($0.rawValue)") },
@@ -357,6 +356,12 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
     @objc private func webdavAuthenticationChanged(_ sender: NSPopUpButton) {
         form.webdav.authentication = WebDAVOptions.Authentication.allCases[sender.indexOfSelectedItem]
         rebuildKeepingFocus(on: "connections.field.authentication")
+    }
+
+    /// The usual port differs too, so the row above has to follow
+    @objc private func encryptionChanged(_ sender: NSPopUpButton) {
+        form.ftps.implicit = sender.indexOfSelectedItem == 1
+        rebuildKeepingFocus(on: "connections.field.encryption")
     }
 
     /// The popup the user just used is replaced by the rebuild, and the keyboard must not lose its place
