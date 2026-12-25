@@ -17,6 +17,7 @@ final class BatchProgressSheet: NSObject {
         super.init()
         let heading = NSTextField(labelWithString: title)
         heading.font = .systemFont(ofSize: 13)
+        bar.setAccessibilityLabel(L10n.t("tools.progress"))
         bar.style = .bar
         bar.isIndeterminate = false
         bar.minValue = 0

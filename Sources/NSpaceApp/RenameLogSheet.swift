@@ -27,7 +27,7 @@ final class RenameLogSheetController: NSObject, NSTableViewDataSource, NSTableVi
         self.store = store
         self.host = host
         super.init()
-        let (scroll, table) = ToolUI.table(columns: [
+        let (scroll, table) = ToolUI.table(L10n.t("renameLog.title"), columns: [
             ("date", L10n.t("renameLog.column.date"), 140),
             ("count", L10n.t("renameLog.column.items"), 60),
             ("example", L10n.t("renameLog.column.example"), 280),

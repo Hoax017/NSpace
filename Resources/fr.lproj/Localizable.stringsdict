@@ -1399,5 +1399,37 @@
 			<string>Lui donner les %d éléments sélectionnés</string>
 		</dict>
 	</dict>
+	<key>search.count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d résultat</string>
+			<key>other</key>
+			<string>%d résultats</string>
+		</dict>
+	</dict>
+	<key>tasks.news.allDone</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d opération terminée</string>
+			<key>other</key>
+			<string>%d opérations terminées</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

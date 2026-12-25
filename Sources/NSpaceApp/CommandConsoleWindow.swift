@@ -215,7 +215,7 @@ final class CommandConsoleController: NSWindowController, NSWindowDelegate, NSTe
             if error != .empty { (text, isProblem) = (CommandText.problem(error), true) }
         }
         hint.stringValue = text
-        hint.textColor = isProblem ? .systemRed : .secondaryLabelColor
+        hint.textColor = isProblem ? Theme.troubleInk : .secondaryLabelColor
         runButton.title = L10n.t(console.isRepeat ? "command.runAgain" : "command.run")
         runButton.isEnabled = canRun && !isActive
         stopButton.isEnabled = isActive
@@ -226,7 +226,7 @@ final class CommandConsoleController: NSWindowController, NSWindowDelegate, NSTe
         var state = CommandText.status(console)
         if isCut { state.text += "\n" + L10n.t("command.output.cut") }
         status.stringValue = state.text
-        status.textColor = state.isTrouble ? .systemRed : .secondaryLabelColor
+        status.textColor = state.isTrouble ? Theme.troubleInk : .secondaryLabelColor
         let hasOutput = outputView.textStorage?.length ?? 0 > 0
         copyButton.isEnabled = hasOutput
         clearButton.isEnabled = hasOutput

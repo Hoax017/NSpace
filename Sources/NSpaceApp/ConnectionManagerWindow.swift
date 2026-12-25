@@ -29,7 +29,7 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
     private var isWorking = false
 
     private let outline = ConnectionOutlineView()
-    private let status = ToolUI.label(color: .tertiaryLabelColor)
+    private let status = ToolUI.label(color: .secondaryLabelColor)
     private(set) lazy var addButton = ToolUI.button(L10n.t("connections.add"), target: self, action: #selector(addConnection(_:)))
     private(set) lazy var editButton = ToolUI.button(L10n.t("connections.edit"), target: self, action: #selector(editSelected(_:)))
     private(set) lazy var deleteButton = ToolUI.button(L10n.t("connections.delete"), target: self, action: #selector(deleteSelected(_:)))
@@ -219,7 +219,7 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
             guard let connection = row.connection else { return textCell("") }
             guard !connection.isEncrypted else { return textCell(ConnectionText.kind(connection.kind)) }
             let text = ConnectionText.kind(connection.kind) + ", " + L10n.t("connections.notEncrypted")
-            let cell = textCell(text, color: .systemOrange)
+            let cell = textCell(text, color: Theme.cautionInk)
             cell.toolTip = text
             return cell
         default: return textCell(row.connection.map(ConnectionText.address) ?? "")
@@ -249,7 +249,7 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
         icon.image = isFolder ? NSImage.officialSymbol("folder", accessibility: L10n.t("connections.field.folder"))
             : NSImage.officialSymbol("network", accessibility: "")
         icon.contentTintColor = .secondaryLabelColor
-        icon.setAccessibilityElement(isFolder)
+        if !isFolder { icon.makeDecorative() }
         let cell = NSTableCellView()
         cell.textField = label
         cell.imageView = icon
@@ -292,7 +292,7 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
         let failed = failure.flatMap { $0.id == connection?.id && !isOpening ? $0.text : nil }
         // Never empty, so that the window keeps its height
         why.stringValue = isOpening ? L10n.f("connections.connecting", connection?.name ?? "") : failed ?? refusal ?? " "
-        why.textColor = failed == nil ? .secondaryLabelColor : .systemRed
+        why.textColor = failed == nil ? .secondaryLabelColor : Theme.troubleInk
     }
 
     /// For tests: the line under the list

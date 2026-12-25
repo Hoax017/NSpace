@@ -213,7 +213,7 @@ final class WindowsSettingsPage: NSObject, SettingsPage {
         appRows.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let ids = WindowSettings.exclusions(defaults).bundleIDs
         if ids.isEmpty {
-            appRows.addArrangedSubview(ToolUI.label(L10n.t("settings.windows.excludedNone"), size: 11, color: .tertiaryLabelColor))
+            appRows.addArrangedSubview(ToolUI.label(L10n.t("settings.windows.excludedNone"), size: 11, color: .secondaryLabelColor))
         }
         for id in ids { appRows.addArrangedSubview(appRow(id)) }
     }
@@ -223,6 +223,7 @@ final class WindowsSettingsPage: NSObject, SettingsPage {
         let name = appURL.map { FileManager.default.displayName(atPath: $0.path) } ?? id
         let icon = NSImageView(image: appURL.map { NSWorkspace.shared.icon(forFile: $0.path) }
             ?? NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil) ?? NSImage())
+        icon.makeDecorative()
         icon.widthAnchor.constraint(equalToConstant: 16).isActive = true
         icon.heightAnchor.constraint(equalToConstant: 16).isActive = true
         let title = ToolUI.label(name, size: 13, color: appURL == nil ? .tertiaryLabelColor : .labelColor)
