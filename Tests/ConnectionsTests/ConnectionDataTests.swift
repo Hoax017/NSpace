@@ -37,7 +37,7 @@ import Testing
         #expect(problems(key("~/.ssh/id")).isEmpty)
         #expect(problems(key("")) == [.identityMissing])
         #expect(problems(key("-----BEGIN OPENSSH PRIVATE KEY-----\nabc")) == [.identityInvalid])
-        #expect(problems(.smb(SMBOptions())) == [.shareMissing])
+        #expect(problems(.smb(SMBOptions())).isEmpty, "macOS shows the shares")
         #expect(problems(.smb(SMBOptions(share: "a/b", domain: "a\\b"))) == [.shareInvalid, .domainInvalid])
         #expect(problems(host: "", .s3(S3Options(region: "eu-west-3"))).isEmpty)
         #expect(problems(host: "", .s3(S3Options())) == [.regionMissing])

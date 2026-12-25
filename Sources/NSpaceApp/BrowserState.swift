@@ -50,6 +50,9 @@ final class BrowserState {
         location = target
     }
 
+    /// The same place under another name: a share, once it is mounted or gone. Not a step in the history.
+    func replace(with same: FileLocation) { location = same }
+
     func goBack() -> FileLocation? {
         guard let prev = backStack.popLast() else { return nil }
         forwardStack.append(location)

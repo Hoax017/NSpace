@@ -470,7 +470,7 @@ private final class StashPileView: NSView {
 
     /// A server's item has no file here to take an icon from
     static func icon(of place: FileLocation) -> NSImage {
-        place.localURL.map { NSWorkspace.shared.icon(forFile: $0.path) }
+        place.localURL.map(PlaceIcon.icon)
             ?? NSImage.officialSymbol("server.rack", accessibility: place.displayName ?? "") ?? NSImage()
     }
 

@@ -97,11 +97,21 @@ public struct WebDAVOptions: Codable, Sendable, Hashable {
 }
 
 public struct SMBOptions: Codable, Sendable, Hashable {
+    /// Empty: macOS shows the shares of the server
     public var share: String
     public var domain: String
-    public init(share: String = "", domain: String = "") {
+    /// Without an account. Without this and without a user, macOS asks who connects.
+    public var guest: Bool
+    public init(share: String = "", domain: String = "", guest: Bool = false) {
         self.share = share
         self.domain = domain
+        self.guest = guest
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(share: try box.decode(String.self, forKey: .share), domain: try box.decode(String.self, forKey: .domain),
+                  guest: try box.decodeIfPresent(Bool.self, forKey: .guest) ?? false)
     }
 }
 
@@ -160,7 +170,8 @@ public enum ConnectionOptions: Sendable, Hashable {
             case .key: [.keyPassphrase]
             case .agent: []
             }
-        case .ftp, .ftps, .smb: [.password]
+        case .ftp, .ftps: [.password]
+        case .smb(let options): options.guest ? [] : [.password]
         case .webdav(let options): options.authentication == .token ? [.accessToken] : [.password]
         case .s3: [.password, .accessToken]
         }
@@ -181,7 +192,7 @@ public struct SavedConnection: Sendable, Hashable, Identifiable {
     public var host: String
     /// nil = the usual port of the kind
     public var port: Int?
-    /// Empty = guest or anonymous. The access key ID for S3.
+    /// Empty = guest or anonymous, and for SMB that macOS asks. The access key ID for S3.
     public var user: String
     /// Where browsing starts. Empty = wherever the server puts the user.
     public var initialPath: String
@@ -202,7 +213,8 @@ public struct SavedConnection: Sendable, Hashable, Identifiable {
     public var kind: ConnectionKind { options.kind }
     public var effectivePort: Int { port ?? options.defaultPort }
 
-    /// False when names, contents and in most cases the password travel as clear text. SMB negotiates its own protection.
+    /// False when names, contents and in most cases the password travel as clear text. For SMB macOS and the server agree on that, and NSpace
+    /// is not told: see `docs/design/virtual-file-system.md`, 4.4.
     public var isEncrypted: Bool {
         switch options {
         case .ftp: false
@@ -239,7 +251,7 @@ public struct SavedConnection: Sendable, Hashable, Identifiable {
         case .ftp(let ftp): ["passive": String(ftp.passive)]
         case .ftps(let ftps): ["passive": String(ftps.passive), "implicitTLS": String(ftps.implicit)]
         case .webdav(let webdav): ["tls": String(webdav.usesTLS), "authentication": webdav.authentication.rawValue]
-        case .smb(let smb): ["share": smb.share, "domain": smb.domain]
+        case .smb(let smb): ["share": smb.share, "domain": smb.domain, "guest": String(smb.guest)]
         case .s3(let s3): ["region": s3.region, "bucket": s3.bucket, "pathStyle": String(s3.pathStyle), "tls": String(s3.usesTLS)]
         }
         settings["initialPath"] = initialPath
@@ -279,7 +291,7 @@ public enum ConnectionProblem: String, Sendable, Equatable, CaseIterable {
     case userMissing, userInvalid
     case pathInvalid
     case identityMissing, identityInvalid
-    case shareMissing, shareInvalid
+    case shareInvalid
     case domainInvalid
     case regionMissing, regionInvalid
     case bucketInvalid
@@ -387,4 +399,10 @@ extension SavedConnection {
     public var startPath: String { kind == .webdav ? "" : initialPath }
 
     public var endpoint: ServerEndpoint { ServerEndpoint(host: host, port: effectivePort) }
+
+    /// Whether the connection is for the very share an address names, rather than for all of its server
+    public func namesShare(of address: ConnectionAddress) -> Bool {
+        guard case .smb(let mine) = options, case .smb(let wanted) = address.connection.options else { return true }
+        return mine.share.lowercased() == wanted.share.lowercased()
+    }
 }

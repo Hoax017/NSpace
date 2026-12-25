@@ -40,8 +40,15 @@ enum TrashLocation {
     /// where clicking "Empty" would suggest it clears only that level.
     static func isTrashRoot(_ url: URL) -> Bool {
         let p = url.standardizedFileURL.path
+        guard canBeTrash(p) else { return false }
         return p == userTrash.standardizedFileURL.path
             || p == trash(for: url).standardizedFileURL.path
+    }
+
+    /// By the text alone. The volume is asked only when this is true: these checks run on the main thread, and a share whose
+    /// server is gone would freeze it.
+    private static func canBeTrash(_ path: String) -> Bool {
+        path.contains("/.Trashes/") || path == userTrash.standardizedFileURL.path || path.hasPrefix(userTrash.standardizedFileURL.path + "/")
     }
 
     /// Whether this URL is **inside a Trash** (at any depth).
@@ -49,6 +56,7 @@ enum TrashLocation {
     /// and trashItem would silently lift it from the subfolder to the Trash root, so the user sees the file "move by itself".
     static func isInsideTrash(_ url: URL) -> Bool {
         let p = url.standardizedFileURL.path
+        guard canBeTrash(p) else { return false }
         // Both count: the user Trash and the per-user trash on the URL's volume
         for root in Set([userTrash.standardizedFileURL.path,
                          trash(for: url).standardizedFileURL.path]) {

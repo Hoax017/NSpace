@@ -103,7 +103,7 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
             textRow("connections.field.port", \.port, placeholder: String(form.options.defaultPort)),
         ]
         rows.append(textRow(form.kind == .s3 ? "connections.field.accessKeyID" : "connections.field.user", \.user,
-                            placeholder: form.kind == .sftp ? "" : L10n.t("connections.placeholder.guest")))
+                            placeholder: form.kind == .sftp ? "" : L10n.t(form.kind == .smb ? "connections.placeholder.macOSAsks" : "connections.placeholder.guest")))
         switch form.kind {
         case .sftp:
             rows.append(popupRow("connections.field.authentication", SFTPOptions.Authentication.allCases.map { L10n.t("connections.auth.\($0.rawValue)") },
@@ -119,7 +119,8 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
             rows.append(popupRow("connections.field.authentication", WebDAVOptions.Authentication.allCases.map { L10n.t("connections.auth.\($0.rawValue)") },
                                  selected: WebDAVOptions.Authentication.allCases.firstIndex(of: form.webdav.authentication)!, #selector(webdavAuthenticationChanged(_:))))
         case .smb:
-            rows.append(textRow("connections.field.share", \.smb.share))
+            rows.append(checkRow("connections.option.guest", \.smb.guest))
+            rows.append(textRow("connections.field.share", \.smb.share, placeholder: L10n.t("connections.placeholder.share")))
             rows.append(textRow("connections.field.domain", \.smb.domain, placeholder: L10n.t("connections.placeholder.optional")))
         case .s3:
             rows.append(textRow("connections.field.region", \.s3.region, placeholder: "us-east-1"))
@@ -157,6 +158,7 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
         let connection = form.connection
         var lines: [String] = []
         if !connection.isEncrypted { lines.append(L10n.t("connections.caution.clearText")) }
+        if connection.kind == .smb { lines.append(L10n.t("connections.caution.smb")) }
         if !connection.host.isEmpty || connection.kind == .s3, let twin = others.first(where: { $0.sharesAccount(with: connection) }) {
             lines.append(L10n.f("connections.caution.twin", twin.name))
         }
@@ -371,6 +373,10 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
     @objc private func checkChanged(_ sender: NSButton) {
         guard let check = checks.first(where: { $0.button === sender }) else { return }
         form[keyPath: check.path] = sender.state == .on
+        if check.path == \ConnectionForm.smb.guest {        // A guest has no password
+            rebuild()
+            if let button = checks.first(where: { $0.path == check.path })?.button { panel.makeFirstResponder(button) }
+        }
         // The usual port follows TLS
         texts.first { $0.path == \ConnectionForm.port }?.field.placeholderString = String(form.options.defaultPort)
         updateCaution()
@@ -459,7 +465,7 @@ final class ConnectionEditSheetController: NSObject, NSTextFieldDelegate {
         case .userMissing, .userInvalid: \.user
         case .pathInvalid: \.initialPath
         case .identityMissing, .identityInvalid: \.sftp.identityPath
-        case .shareMissing, .shareInvalid: \.smb.share
+        case .shareInvalid: \.smb.share
         case .domainInvalid: \.smb.domain
         case .regionMissing, .regionInvalid: \.s3.region
         case .bucketInvalid: \.s3.bucket

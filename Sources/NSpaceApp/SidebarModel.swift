@@ -180,7 +180,7 @@ final class SidebarModel {
                 icon = symImage
                 tint = color
             } else {
-                icon = url.map { NSWorkspace.shared.icon(forFile: $0.path) }
+                icon = url.map(PlaceIcon.icon)
                     ?? NSWorkspace.shared.icon(for: .folder)
             }
             icon.size = NSSize(width: 16, height: 16)
@@ -207,7 +207,9 @@ final class SidebarModel {
 
         let volumeGroup = SidebarGroupNode(kind: .volumes, title: L10n.t("sidebar.volumes"))
         volumeGroup.children = volumeInfo.volumes().enumerated().map { index, vol in
-            let icon = NSWorkspace.shared.icon(forFile: vol.url.path)
+            // A share's own icon would come from its server
+            let icon = (vol.isNetwork ? NSImage.officialSymbol("externaldrive.connected.to.line.below", accessibility: "") : nil)
+                ?? NSWorkspace.shared.icon(forFile: vol.url.path)
             icon.size = NSSize(width: 16, height: 16)
             // Read-only volumes (DMGs etc.) have 0 available capacity: show "Read Only" rather than a misleading "0 KB available"
             let subtitle: String?
@@ -215,10 +217,10 @@ final class SidebarModel {
                 let free = ByteCountFormatter.string(fromByteCount: vol.availableCapacity, countStyle: .file)
                 subtitle = String(format: L10n.t("sidebar.available"), free)
             } else {
-                subtitle = L10n.t("sidebar.readOnly")
+                subtitle = vol.isNetwork && !vol.isReadOnly ? nil : L10n.t("sidebar.readOnly")
             }
             let key = SidebarItemKey.place(path: vol.url.path)
-            let look = SidebarRowLook(key: key, index: index, settings: settings, icon: icon, tint: nil, symbol: "externaldrive.fill")
+            let look = SidebarRowLook(key: key, index: index, settings: settings, icon: icon, tint: vol.isNetwork ? .systemBlue : nil, symbol: "externaldrive.fill")
             return SidebarLeafNode(payload: .volume(vol), title: vol.name, icon: look.icon, location: FileLocation(onThisMac: vol.url),
                                    subtitle: subtitle, tint: look.tint, colorKey: key, chosenColor: look.chosen)
         }
@@ -259,10 +261,11 @@ final class SidebarModel {
             let key = SidebarItemKey.connection(connection.id.value)
             let look = SidebarRowLook(key: key, index: index, settings: settings, icon: icon,
                                       tint: connection.isEncrypted ? .systemBlue : .systemOrange, symbol: "network")
-            let warning = connection.isEncrypted ? nil : L10n.t("connections.notEncrypted")
+            let warning = connection.isEncrypted ? connection.kind == .smb ? L10n.t("connections.caution.smb") : nil : L10n.t("connections.notEncrypted")
             return SidebarLeafNode(payload: .connection(connection), title: connection.name, icon: look.icon,
                                    location: refusal == nil ? .remote(RemoteLocation(connection: connection.id)) : nil,
-                                   subtitle: center.isOpening(connection.id) ? L10n.t("addressbar.connecting") : nil,
+                                   subtitle: center.isOpening(connection.id) ? L10n.t("addressbar.connecting")
+                                       : center.mountPoints(of: connection.id).isEmpty ? nil : L10n.t("sidebar.mounted"),
                                    toolTip: refusal ?? [ConnectionText.address(connection), warning].compactMap { $0 }.joined(separator: "\n"),
                                    tint: look.tint, colorKey: key, chosenColor: look.chosen)
         }

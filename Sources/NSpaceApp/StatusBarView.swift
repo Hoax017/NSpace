@@ -1,4 +1,5 @@
 import AppKit
+import NetworkShares
 import NSpaceContracts
 
 /// Pane bottom status bar (QSpace style, 24pt): "N items (M selected)" on the left, "X GB available" on the right.
@@ -175,8 +176,14 @@ final class StatusBarView: NSView {
     /// left blank when unreadable or 0 (read-only volumes, DMGs, etc.) rather than showing a misleading "0 KB available".
     /// Blank on a server too: this Mac's free space says nothing about it.
     func updateVolume(for location: FileLocation) {
+        // The server of a share may be gone, and the main thread must not wait to find out
+        if let share = location.localURL.flatMap({ Mount.network(at: $0.path) }) { return showSpace(share.available) }
         let capacity = (try? location.localURL?.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
             .volumeAvailableCapacityForImportantUsage ?? 0
+        showSpace(capacity)
+    }
+
+    private func showSpace(_ capacity: Int64) {
         spaceLabel.stringValue = capacity > 0
             ? String(format: L10n.t("status.available"), Formatters.size.string(fromByteCount: capacity))
             : ""

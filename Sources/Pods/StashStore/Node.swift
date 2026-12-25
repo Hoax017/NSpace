@@ -5,6 +5,7 @@ import NSpaceContracts
 /// Storage directory is constructor-injected (Axiom 2): the app passes Application Support, tests pass a temp directory.
 public actor StashStore {
     private let fileURL: URL
+    private nonisolated let isOnNetwork: @Sendable (String) -> Bool
     private var items: [StashItem] = []
     private var loaded = false
     /// Why the file at fileURL could not be loaded, while it still sits there: it must be moved aside before any write
@@ -12,7 +13,9 @@ public actor StashStore {
     /// Failure no call could throw to its caller, waiting for takeProblem()
     private var problem: StashError?
 
-    public init(directory: URL) {
+    /// `isOnNetwork` tells whether a path is on a mounted share, without asking its server
+    public init(directory: URL, isOnNetwork: @escaping @Sendable (String) -> Bool = { _ in false }) {
+        self.isOnNetwork = isOnNetwork
         self.fileURL = directory.appendingPathComponent("stash.json")
     }
 
@@ -32,8 +35,12 @@ public actor StashStore {
 
     /// Resolves a stash target (nil if the target was deleted; the UI grays it out)
     public nonisolated func resolve(_ item: StashItem) -> URL? {
+        // Resolving asks the volume. A share whose server is gone would keep the caller waiting, so there the saved path has to do.
+        if let path = URL.resourceValues(forKeys: [.pathKey], fromBookmarkData: item.bookmarkData)?.path, isOnNetwork(path) {
+            return URL(fileURLWithPath: path)
+        }
         var stale = false
-        return try? URL(resolvingBookmarkData: item.bookmarkData, options: [],
+        return try? URL(resolvingBookmarkData: item.bookmarkData, options: [.withoutUI, .withoutMounting],
                         relativeTo: nil, bookmarkDataIsStale: &stale)
     }
 

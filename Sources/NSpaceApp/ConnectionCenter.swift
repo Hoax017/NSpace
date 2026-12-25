@@ -58,7 +58,7 @@ final class ConnectionCenter {
     let library: ConnectionLibrary
     let trust: TrustStore
     let providers: RemoteProviders
-    private let desk: QuestionDesk
+    let desk: QuestionDesk
     /// Opens the settings of a connection, from the dialog about a changed identity
     var onEdit: ((ConnectionID) -> Void)?
     /// Shows the sheet for a new connection, filled in from an address, and opens it in the window once saved
@@ -70,6 +70,8 @@ final class ConnectionCenter {
     private var changed: [ConnectionID: Set<ServerEndpoint>] = [:]
     private let sessionClock: SessionClock
     private var openings: [ConnectionID: [UUID: Task<FileEntry, any Error>]] = [:]
+    /// Where shares are, or were, mounted in this run, and what has answered there. See `ConnectionCenter+Shares.swift`.
+    var knownShares: [String: KnownShare] = [:]
     /// Grows with every change to the saved connections
     private var edition = 0
 
@@ -106,7 +108,7 @@ final class ConnectionCenter {
         return nil
     }
 
-    private func noteChange() { NotificationCenter.default.post(name: .nspaceConnectionsChanged, object: self) }
+    func noteChange() { NotificationCenter.default.post(name: .nspaceConnectionsChanged, object: self) }
 
     // MARK: Providers
 
@@ -117,13 +119,9 @@ final class ConnectionCenter {
             try Task.checkCancellation()
             if let open = live[id] { return open.session }
             let edition = edition
-            let saved: SavedConnection
-            do {
-                saved = try await library.connection(id)
-            } catch let error as ConnectionError where error.reason == .notFound {
-                throw FileSystemError(.notFound, at: location, detail: L10n.t("remote.noConnection"))
-            }
+            let saved = try await existing(id)
             if let refusal = providers.refusal(of: saved.kind) { throw ConnectionRefusal(localizedDescription: refusal) }
+            if saved.kind == .smb { throw await whyNoShare(at: location) }
             // Another caller, or an edit, was faster
             guard live[id] == nil, edition == self.edition, let make = providers[saved.kind] else { continue }
             let credentials = credentials()
@@ -152,11 +150,19 @@ final class ConnectionCenter {
         return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     }
 
+    private func existing(_ id: ConnectionID) async throws -> SavedConnection {
+        do { return try await library.connection(id) } catch let error as ConnectionError where error.reason == .notFound {
+            throw FileSystemError(.notFound, at: .remote(RemoteLocation(connection: id)), detail: L10n.t("remote.noConnection"))
+        }
+    }
+
     private func reach(_ id: ConnectionID, _ path: String?) async throws -> FileEntry {
+        let saved = try await existing(id)
+        if saved.kind == .smb, let shares = providers.shares { return try await reach(saved, path, shares) }
         let root = FileLocation.remote(RemoteLocation(connection: id))
         let provider = try await provider(for: root)
         let start: String
-        if let path { start = path } else { start = try await library.connection(id).startPath }
+        if let path { start = path } else { start = saved.startPath }
         return try await provider.stat(provider.locate(start, from: root))
     }
 
@@ -171,11 +177,13 @@ final class ConnectionCenter {
 
     func isOpening(_ id: ConnectionID) -> Bool { openings[id] != nil }
     /// Whether there is anything to let go of
-    func isInUse(_ id: ConnectionID) -> Bool { live[id] != nil || isOpening(id) }
+    func isInUse(_ id: ConnectionID) -> Bool { live[id] != nil || isOpening(id) || !mountPoints(of: id).isEmpty }
 
     /// Stops what is opening and drops the connection. A pane that shows a folder of it keeps its list, and connects again when
     /// it is asked to read.
     func disconnect(_ id: ConnectionID) async {
+        // Stopping an attempt leaves a share alone that was mounted before
+        if !isOpening(id) { for point in mountPoints(of: id) { await disconnectShare(at: point) } }
         openings[id]?.values.forEach { $0.cancel() }
         let open = live.removeValue(forKey: id)
         open?.credentials.forget()
@@ -185,12 +193,12 @@ final class ConnectionCenter {
 
     // MARK: The user's answers
 
-    private func saved(_ id: ConnectionID) async -> SavedConnection? {
+    func saved(_ id: ConnectionID) async -> SavedConnection? {
         if let known = connections.first(where: { $0.id == id }) { return known }
         return try? await library.connection(id)        // Without it there is nothing to ask about, which counts as a no
     }
 
-    private func credentials() -> SavedCredentialSource {
+    func credentials() -> SavedCredentialSource {
         SavedCredentialSource(library: library) { [weak self, library, desk] kind, saved, rejected, prompt in
             guard self != nil else { return nil }
             // A saved secret that was refused is replaced unless the user objects. Not knowing only leaves the box unticked.
@@ -266,7 +274,9 @@ final class ConnectionCenter {
         guard let address = try? ConnectionAddress(parsing: text) else { return .failed(L10n.t("addressbar.error.address")) }
         if address.password != nil { clean(address.textWithoutPassword) }
         if let refusal = providers.refusal(of: address.connection.kind) { return .failed(refusal) }
-        let matches = connections.filter(address.isMet)
+        var matches = connections.filter(address.isMet)
+        // One for this very share, before one for all shares of its server
+        if case let exact = matches.filter({ $0.namesShare(of: address) }), !exact.isEmpty { matches = exact }
         let match = matches.first { $0.id == shown } ?? (matches.count == 1 ? matches[0] : nil)
         if match == nil, !matches.isEmpty { return .failed(L10n.t("addressbar.error.severalConnections")) }
         if address.password != nil {

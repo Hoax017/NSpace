@@ -16,6 +16,9 @@ enum ConnectionQuestion: Hashable, Sendable {
     case hostKeyConflict(HostKeyConflict, SavedConnection)
     case trustFailed(String, SavedConnection)
     case clearText(SavedConnection)
+    /// A share did not go. "Yes" disconnects it whatever is open. `app` has the file open, when that is known.
+    case forceShare(name: String, app: String?, isSilent: Bool)
+    case shareStays(String, name: String)
     /// An address was typed with a password in it
     case movePassword(SavedConnection)
 }
@@ -312,6 +315,13 @@ final class ConnectionDialog: NSObject, NSTextFieldDelegate {
                            warning: L10n.t("connections.ask.clearText.message"),
                            facts: [(L10n.t("connections.field.host"), ConnectionText.address(connection))],
                            no: L10n.t("common.cancel"), yes: L10n.t("connections.ask.clearText.yes"))
+        case .forceShare(let name, let app, let isSilent):
+            let why = isSilent ? L10n.t("shares.force.silent")
+                : app.map { L10n.f("shares.force.app", UntrustedText.display($0)) } ?? L10n.t("shares.force.busy")
+            return Content(title: L10n.f("shares.force.title", UntrustedText.display(name)), message: why, warning: L10n.t("shares.force.warning"),
+                           no: L10n.t("common.cancel"), yes: L10n.t("shares.force.yes"))
+        case .shareStays(let reason, let name):
+            return Content(title: L10n.f("shares.stays.title", UntrustedText.display(name)), message: reason, no: L10n.t("common.close"), yes: nil)
         case .movePassword(let connection):
             return Content(title: L10n.t("connections.ask.movePassword.title"),
                            message: L10n.f("connections.ask.movePassword.message", connection.name),

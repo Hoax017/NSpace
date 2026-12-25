@@ -66,7 +66,7 @@ public struct ConnectionAddress: Sendable {
             return has.bucket.isEmpty || has.bucket == wanted.bucket
         }
         if case .smb(let wanted) = connection.options, case .smb(let has) = saved.options,
-           wanted.share.lowercased() != has.share.lowercased() { return false }
+           !has.share.isEmpty, wanted.share.lowercased() != has.share.lowercased() { return false }
         // Another part of the same web server is another place, which this connection cannot reach
         let typed = connection.initialPath.split(separator: "/").map(String.init)
         guard typed.isEmpty || typed.starts(with: saved.rootNames) else { return false }
@@ -78,6 +78,10 @@ public struct ConnectionAddress: Sendable {
     public func path(on saved: SavedConnection) -> String? {
         if case .s3(let wanted) = connection.options, case .s3(let has) = saved.options, has.bucket.isEmpty {
             return "/" + wanted.bucket + connection.initialPath
+        }
+        // A connection to all shares of a server has the share as the first part of a path, like a bucket
+        if case .smb(let wanted) = connection.options, case .smb(let has) = saved.options, has.share.isEmpty, !wanted.share.isEmpty {
+            return "/" + wanted.share + connection.initialPath
         }
         let root = saved.rootNames
         guard !root.isEmpty else { return connection.initialPath.isEmpty ? nil : connection.initialPath }
@@ -98,7 +102,7 @@ public struct ConnectionAddress: Sendable {
         case .webdav(let webdav): scheme = webdav.usesTLS ? "https" : "http"
         case .smb(let smb):
             scheme = "smb"
-            names.insert(smb.share, at: 0)
+            if !smb.share.isEmpty { names.insert(smb.share, at: 0) }
         case .s3(let s3):
             scheme = "s3"
             host = s3.bucket

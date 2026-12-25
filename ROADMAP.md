@@ -338,6 +338,11 @@ Each provider is its own pod and can run in parallel. Depends on V7. Dependency 
   - [x] App Transport Security: an exception for the app, decided by the owner on 2026-12-25, and NSpace's own rules for http, certificates and redirects in `NSpaceWeb`. The design note has them in 4.3
   - [ ] Check against real servers: Nextcloud, a NAS, rclone. See the manual checklist
 - [ ] **P4** (M) SMB, mounted by macOS: connect, save and reconnect a share, no SMB client of our own. Decided on 2026-12-24
+  - [x] Pod `NetworkShares` over NetFS: mount, reuse, look with a time limit, disconnect. Tested against a fake macOS, and unmounting against a disk image. No share was mounted. How it works: `docs/design/virtual-file-system.md`, 4.4
+  - [x] App: connect from a saved connection and the address field, saved tabs that offer to reconnect, disconnect that asks before it forces, "Connected" in the sidebar
+  - [x] A share whose server is gone does not hold up launch, session restore or the sidebar
+  - [ ] Check against real servers: a Mac, a NAS, Windows, Samba. See the manual checklist
+  - [ ] For the owner: whether NSpace should mount with `quarantine`. It does not now, see 4.4
 - [ ] **P5** (L) S3 and S3-compatible, with multipart upload
   - [x] Provider: pod `S3` over URLSession, signature version 4 checked against Amazon's published examples. Passes the conformance suite against a small server written for the tests, which is not a real S3, and tests against scripted hostile servers. How it works: `docs/design/virtual-file-system.md`, 4.2
   - [x] App: open a saved S3 connection through the provider, with fields for the region, the bucket and path-style addresses, and a session token
@@ -773,6 +778,23 @@ Use a bucket and a key made for the test. The provider has only met a server wri
 - [ ] A copy of a file above 5 GB inside the bucket
 - [ ] A wrong secret key asks again, and temporary keys ask for their token
 - [ ] Turn off the network during an upload: the error says so, and the old file is intact
+
+### SMB (P4)
+
+No real share was ever mounted by the tests. Use an account and a share made for the test.
+
+- [ ] A Mac, a NAS, Windows and Samba, each with a saved password: connect, browse, copy both ways, disconnect. Then with a domain account (`DOMAIN` and user in their own fields)
+- [ ] A wrong password is asked again. An unknown share, a guest where none is allowed and a server that is off each give their own message
+- [ ] No user name: macOS shows its own dialog. No share: macOS shows its list, and the chosen share opens. Esc in either leaves the pane as it was, without an error
+- [ ] "Connect as a guest" on a share that allows it, and on one that does not
+- [ ] `smb://server/share/folder` in the address field, for a saved connection and a new one
+- [ ] Mount the share in the Finder first, also by the server's address instead of its name: NSpace uses it and the sidebar has it once. Quit NSpace: it stays mounted
+- [ ] `mount` in Terminal shows `nosuid` and `nodev` on a share NSpace mounted
+- [ ] Disconnect with a file of the share open in TextEdit: it is refused, the dialog names the app, Return keeps the share. "Disconnect Anyway" ends it
+- [ ] Quit with a tab on the share, eject it in the Finder, relaunch: the tab says that it is not connected and Reconnect brings it back. Nothing mounts by itself
+- [ ] Turn the server off while a pane shows the share: NSpace may block for a while in that pane. Quit, relaunch: the window comes up within seconds, and the sidebar works
+- [ ] Turn the server off and connect: Esc stops it at once
+- [ ] The form in light and dark mode, in English and French, with the keyboard only and with VoiceOver: ticking the guest box hides the password and keeps the focus
 
 ### Overall feel
 

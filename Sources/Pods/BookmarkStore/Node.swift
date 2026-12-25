@@ -5,6 +5,7 @@ import NSpaceContracts
 /// Storage directory is constructor-injected (Axiom 2): the app passes Application Support, tests pass a temp directory.
 public actor BookmarkStore {
     private let fileURL: URL
+    private nonisolated let isOnNetwork: @Sendable (String) -> Bool
     private var items: [BookmarkItem] = []
     private var loaded = false
     /// Whether start-location seeds have been injected (persisted in Archive; one-time, so a user's clearing is not re-seeded)
@@ -21,7 +22,9 @@ public actor BookmarkStore {
         var items: [BookmarkItem]
     }
 
-    public init(directory: URL) {
+    /// `isOnNetwork` tells whether a path is on a mounted share, without asking its server
+    public init(directory: URL, isOnNetwork: @escaping @Sendable (String) -> Bool = { _ in false }) {
+        self.isOnNetwork = isOnNetwork
         self.fileURL = directory.appendingPathComponent("bookmarks.json")
     }
 
@@ -41,8 +44,12 @@ public actor BookmarkStore {
 
     /// Resolves a bookmark target (nil if the target was deleted; the UI grays it out)
     public nonisolated func resolve(_ item: BookmarkItem) -> URL? {
+        // Resolving asks the volume. A share whose server is gone would keep the caller waiting, so there the saved path has to do.
+        if let path = URL.resourceValues(forKeys: [.pathKey], fromBookmarkData: item.bookmarkData)?.path, isOnNetwork(path) {
+            return URL(fileURLWithPath: path)
+        }
         var stale = false
-        return try? URL(resolvingBookmarkData: item.bookmarkData, options: [],
+        return try? URL(resolvingBookmarkData: item.bookmarkData, options: [.withoutUI, .withoutMounting],
                         relativeTo: nil, bookmarkDataIsStale: &stale)
     }
 

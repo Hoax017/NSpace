@@ -435,10 +435,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         // Launch option (L66): a fresh window at home leaves the saved session unread, and the first change replaces it
         guard WindowSettings.options().launch == .restore,
-              let snapshot = await sessionStore.load(), !snapshot.windows.isEmpty else {
+              let saved = await sessionStore.load(), !saved.windows.isEmpty else {
             openWindow(at: FileManager.default.homeDirectoryForCurrentUser)
             return
         }
+        let snapshot = await connectionCenter.settle(saved)
         // Each saved "window" = one set of workspaces (M17): each becomes its own OS window, and its workspace array restores itself
         var first: MainWindowController?
         for ws in snapshot.windows {
