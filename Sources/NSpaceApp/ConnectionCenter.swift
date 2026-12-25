@@ -156,7 +156,7 @@ final class ConnectionCenter {
         let root = FileLocation.remote(RemoteLocation(connection: id))
         let provider = try await provider(for: root)
         let start: String
-        if let path { start = path } else { start = try await library.connection(id).initialPath }
+        if let path { start = path } else { start = try await library.connection(id).startPath }
         return try await provider.stat(provider.locate(start, from: root))
     }
 

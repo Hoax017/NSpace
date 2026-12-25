@@ -67,6 +67,9 @@ public struct ConnectionAddress: Sendable {
         }
         if case .smb(let wanted) = connection.options, case .smb(let has) = saved.options,
            wanted.share.lowercased() != has.share.lowercased() { return false }
+        // Another part of the same web server is another place, which this connection cannot reach
+        let typed = connection.initialPath.split(separator: "/").map(String.init)
+        guard typed.isEmpty || typed.starts(with: saved.rootNames) else { return false }
         return connection.isEncrypted == saved.isEncrypted
             && ServerEndpoint(host: connection.host, port: connection.effectivePort) == ServerEndpoint(host: saved.host, port: saved.effectivePort)
     }
@@ -76,13 +79,16 @@ public struct ConnectionAddress: Sendable {
         if case .s3(let wanted) = connection.options, case .s3(let has) = saved.options, has.bucket.isEmpty {
             return "/" + wanted.bucket + connection.initialPath
         }
-        return connection.initialPath.isEmpty ? nil : connection.initialPath
+        let root = saved.rootNames
+        guard !root.isEmpty else { return connection.initialPath.isEmpty ? nil : connection.initialPath }
+        let typed = connection.initialPath.split(separator: "/")
+        return typed.isEmpty ? nil : "/" + typed.dropFirst(root.count).joined(separator: "/")
     }
 
     /// The address of a place, to copy: neither the account nor a secret is in it, and `init(parsing:)` reads it back.
     /// nil for the list of buckets of S3, which has no address.
     public static func text(of place: RemoteLocation, on saved: SavedConnection) -> String? {
-        var names = place.components.map(\.name.value)
+        var names = saved.rootNames + place.components.map(\.name.value)
         var host = saved.host
         let scheme: String
         switch saved.options {

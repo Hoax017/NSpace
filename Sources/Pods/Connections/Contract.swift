@@ -376,5 +376,15 @@ public struct ClearTextConsent: Codable, Sendable, Hashable {
 }
 
 extension SavedConnection {
+    /// The names above the root of the connection. Over WebDAV the initial path is the root, because a server often speaks no
+    /// WebDAV above it. Elsewhere it is only where browsing starts.
+    var rootNames: [String] {
+        guard kind == .webdav else { return [] }
+        return initialPath.split(separator: "/").map(String.init)
+    }
+
+    /// Where browsing starts, seen from the root of the connection
+    public var startPath: String { kind == .webdav ? "" : initialPath }
+
     public var endpoint: ServerEndpoint { ServerEndpoint(host: host, port: effectivePort) }
 }

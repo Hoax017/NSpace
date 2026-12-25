@@ -290,7 +290,8 @@ private func identity(_ value: String, _ label: String = "ssh-ed25519", kind: Se
                                                 initialPath: "/hidden", options: options)
                     let place = names.reduce(root) { $0.appending(RemoteName($1)!) }
                     let text = try #require(ConnectionAddress.text(of: place, on: saved))
-                    #expect(!text.contains("someone") && !text.contains("Secret") && !text.contains("hidden"))
+                    #expect(!text.contains("someone") && !text.contains("Secret") && text.contains("hidden") == (options.kind == .webdav),
+                            "over WebDAV the initial path is a part of every address")
                     let read = try ConnectionAddress(parsing: text)
                     #expect(read.isMet(by: saved), "\(text)")
                     #expect(read.password == nil)
@@ -304,6 +305,19 @@ private func identity(_ value: String, _ label: String = "ssh-ed25519", kind: Se
                 }
             }
         }
+    }
+
+    @Test func aWebDAVAddressCountsFromTheRootOfTheConnection() throws {
+        let saved = SavedConnection(name: "n", host: "cloud.test", initialPath: "/remote.php/dav/", options: .webdav(WebDAVOptions()))
+        func read(_ text: String) throws -> ConnectionAddress { try ConnectionAddress(parsing: text) }
+        #expect(try read("https://cloud.test/remote.php/dav/a/b").path(on: saved) == "/a/b")
+        #expect(try read("https://cloud.test/remote.php/dav").path(on: saved) == "/")
+        #expect(try read("https://cloud.test/").path(on: saved) == nil)
+        #expect(try read("https://cloud.test/remote.php/dav/a").isMet(by: saved))
+        #expect(try !read("https://cloud.test/remote.php/other").isMet(by: saved))
+        #expect(try !read("https://cloud.test/remote.php/davs").isMet(by: saved))
+        #expect(saved.startPath.isEmpty)
+        #expect(SavedConnection(name: "n", host: "h", initialPath: "/srv", options: .sftp(SFTPOptions())).startPath == "/srv")
     }
 
     @Test func anAddressMeetsOnlyItsConnection() throws {

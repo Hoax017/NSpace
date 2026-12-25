@@ -197,8 +197,9 @@ private final class RefusingCredentialStore: CredentialStore, @unchecked Sendabl
             func store(_ secret: Secret, as kind: CredentialKind, for connection: ConnectionID) async throws {}
             func isTrusted(_ identity: ServerIdentity, for connection: ConnectionID) async -> Bool { false }
         }
-        for options: ConnectionOptions in [.webdav(WebDAVOptions()), .webdav(WebDAVOptions(usesTLS: false)), .sftp(SFTPOptions())] {
-            let saved = SavedConnection(name: "x", host: "example.test", user: "me", initialPath: "/dav", options: options)
+        for options: ConnectionOptions in [.webdav(WebDAVOptions()), .webdav(WebDAVOptions(usesTLS: false)), .sftp(SFTPOptions()),
+                                           .s3(S3Options(region: "eu-west-1", bucket: "b")), .s3(S3Options(pathStyle: true, usesTLS: false))] {
+            let saved = SavedConnection(name: "x", host: options.kind == .s3 ? "" : "example.test", user: "me", initialPath: "/dav", options: options)
             let make = try #require(RemoteProviders.app[saved.kind])
             _ = try make(saved.profile, Nobody(), Nobody())
         }

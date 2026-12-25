@@ -340,8 +340,8 @@ Each provider is its own pod and can run in parallel. Depends on V7. Dependency 
 - [ ] **P4** (M) SMB, mounted by macOS: connect, save and reconnect a share, no SMB client of our own. Decided on 2026-12-24
 - [ ] **P5** (L) S3 and S3-compatible, with multipart upload
   - [x] Provider: pod `S3` over URLSession, signature version 4 checked against Amazon's published examples. Passes the conformance suite against a small server written for the tests, which is not a real S3, and tests against scripted hostile servers. How it works: `docs/design/virtual-file-system.md`, 4.2
-  - [ ] App: open a saved S3 connection through the provider, with fields for the region, the bucket and path-style addresses, and a session token
-  - [ ] `Support/Info.plist`, as for P3: macOS will refuse plain http and accepted certificates in the packaged app
+  - [x] App: open a saved S3 connection through the provider, with fields for the region, the bucket and path-style addresses, and a session token
+  - [x] App Transport Security: the exception and the rules of P3, through the same code (`NSpaceWeb`)
   - [ ] Check against real servers: Amazon, MinIO, Cloudflare R2, a NAS. See the manual checklist
 - [ ] **P6** (M) Remote commands over SSH, and a process console. Through the system's `ssh`, like P1
 
@@ -733,7 +733,7 @@ Use an account and a folder made for the test.
 
 ### S3
 
-Once a connection can be opened in the app. Use a bucket and a key made for the test. The provider has only met a server written for its tests.
+Use a bucket and a key made for the test. The provider has only met a server written for its tests.
 
 - [ ] Amazon, with a bucket in another region than the one given: browse, upload, replace, delete, folders, and names with accents, spaces and "+"
 - [ ] Amazon: whether `If-Match` and `If-None-Match` can go together. If not, `.conditionalWrite` is never reported there

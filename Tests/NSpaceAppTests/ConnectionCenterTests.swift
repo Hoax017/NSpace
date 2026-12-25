@@ -165,6 +165,15 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         }
     }
 
+    /// The provider begins there already
+    @Test func overWebDAVTheInitialPathIsNotAddedTwice() async throws {
+        try await with { b in
+            let saved = try await b.add("w", .webdav(WebDAVOptions()), path: "/remote.php/dav")
+            #expect(try await b.center.openFolder(saved.id) == b.root(saved))
+            #expect(try await b.center.open(saved.id, at: "/docs").location == b.place(saved, "/docs"))
+        }
+    }
+
     @Test func aKindWithoutAProviderAndAMissingConnectionSayWhy() async throws {
         try await with { b in
             let share = try await b.add("s", .smb(SMBOptions(share: "x")))
