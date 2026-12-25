@@ -319,9 +319,11 @@ private func names(_ page: ListPage) -> [String] { page.entries.compactMap { $0.
     @Test func aBrokenConnectionIsNotUsedForASecondDelete() async throws {
         let deletes = Locked(0)
         let server = try ScriptedServer { _ in
-            [.receive(Request.framing), .send(TinyS3.headOnly(respond(200, ["ETag": "\"1\""], "x"))), .receive(Request.framing), .perform { data in
-                if Request(data)?.method == "DELETE" { deletes.withLock { $0 += 1 } }
-            }, .reset]
+            [.forever([.receive(Request.framing), .next { data in
+                guard Request(data)?.method == "DELETE" else { return [.send(TinyS3.headOnly(respond(200, ["ETag": "\"1\""], "x")))] }
+                deletes.withLock { $0 += 1 }
+                return [.reset]
+            }])]
         }
         defer { server.stop() }
         let (provider, root) = try anonymous(Int(server.port))

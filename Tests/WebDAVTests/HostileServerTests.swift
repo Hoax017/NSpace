@@ -291,11 +291,13 @@ private func connect(_ port: Int, _ credentials: any CredentialSource = TestCred
 
     @Test func aLostAnswerIsUnknownAndNothingIsSentAgain() async throws {
         let deletes = Locked(0)
-        let server = try ScriptedServer { index in
+        let server = try ScriptedServer { _ in
             // Every connection does the same, so a request that is sent again would be counted
-            [.receive(Request.framing), .reply { _ in file("/dav/a", size: 1) }, .receive(Request.framing), .perform { data in
-                if Request(data)?.method == "DELETE" { deletes.withLock { $0 += 1 } }
-            }, .reset]
+            [.forever([.receive(Request.framing), .next { data in
+                guard Request(data)?.method == "DELETE" else { return [.send(file("/dav/a", size: 1))] }
+                deletes.withLock { $0 += 1 }
+                return [.reset]
+            }])]
         }
         defer { server.stop() }
         let (provider, root) = try connect(Int(server.port))

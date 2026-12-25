@@ -296,6 +296,12 @@ extension ScriptedServer {
         /// What the request asks for, done on this side. With `.reset` or `.silence` next, its answer is lost.
         public static func perform(_ work: @escaping @Sendable (Data) -> Void) -> Step { Step { work($0.message) } }
 
+        /// Steps that depend on the last message. A client may use one connection for all its requests or a new one for each, so a
+        /// script that counts on their order on one connection fails now and then.
+        public static func next(_ steps: @escaping @Sendable (Data) -> [Step]) -> Step {
+            Step { connection in for step in steps(connection.message) { try step.run(connection) } }
+        }
+
         // Misbehaving
 
         /// Says nothing for that time, and reads nothing
