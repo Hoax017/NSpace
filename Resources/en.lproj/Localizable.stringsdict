@@ -1367,5 +1367,37 @@
 			<string>The changes to %d files are not on their server yet</string>
 		</dict>
 	</dict>
+	<key>command.ask.title</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d command is still running on servers</string>
+			<key>other</key>
+			<string>%d commands are still running on servers</string>
+		</dict>
+	</dict>
+	<key>command.items</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@: %2$@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Give it the %d selected item</string>
+			<key>other</key>
+			<string>Give it the %d selected items</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

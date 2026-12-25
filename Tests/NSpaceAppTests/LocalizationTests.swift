@@ -379,6 +379,11 @@ enum FormatProblem: Error, Equatable {
         "<CompleteMultipartUpload xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">",    // S3: two requests, and the header with the signature
         "<Delete xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Quiet>true</Quiet>",
         "AWS4-HMAC-SHA256 Credential=%@/%@, SignedHeaders=%@, Signature=%@",
+        " 2>/dev/null || { printf '\\036%s folder\\n' %@; exit 126; }nset --", "( eval \"$nspace_command\" ) </dev/nullnprintf '\\036%s end %s\\n' %@ \"$?\"n%@n",    // RemoteCommands: lines for sh
+        ") break;; esac; s=$s$l$n; done; eval ", "); n=${n%x}; s=; while :; do IFS= read -r l || exit 125; ", "case $l in ",
+        "exec /bin/sh -c 'echo nspace%@x$((%@+%@)); IFS= read -r l && eval \"$l\"'", "nif [ -n \"$h\" ]; then LC_ALL=$o; else unset LC_ALL; finunset h o n l sn",
+        "request failed on channel", "not a terminal", "not to a terminal", "not from a terminal", "not a tty", "terminal is required",      // read from ssh and from programs without a terminal
+        "opening terminal", "term environment variable", "tty get", "no tty present", "connected to a terminal",
         "not a setting value",                                                      // decoding detail, replaced by a message
         "merge = recursive union; a same-named source file replaces a target file; same-named subfolders recurse; a file and a folder of the same name are both kept",
     ]
@@ -423,7 +428,7 @@ enum FormatProblem: Error, Equatable {
     private static func isProse(_ text: String) -> Bool { text.contains(/[A-Za-z@,)”"]:? [A-Za-z%(“"]/) }
 
     private static func sources() throws -> [String] {
-        try ["Sources/Pods", "Sources/NSpaceKernel", "Sources/NSpaceWeb"].flatMap { folder in
+        try ["Sources/Pods", "Sources/NSpaceKernel", "Sources/NSpaceWeb", "Sources/NSpaceSSH"].flatMap { folder in
             let base = root.appendingPathComponent(folder)
             return try FileManager.default.subpathsOfDirectory(atPath: base.path).filter { $0.hasSuffix(".swift") }
                 .map { try String(contentsOf: base.appendingPathComponent($0), encoding: .utf8) }

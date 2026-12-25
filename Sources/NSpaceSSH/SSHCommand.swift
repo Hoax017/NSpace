@@ -2,7 +2,8 @@ import CryptoKit
 import Foundation
 import NSpaceContracts
 
-// Private concern: how /usr/bin/ssh is started, and what it asks on the way.
+// How /usr/bin/ssh is started, and what it asks on the way. For every pod that goes through ssh, so that the rules about
+// arguments, host keys and secrets are written once.
 //
 // ssh asks through a small script of ours, once as SSH_ASKPASS (a password or passphrase) and once as KnownHostsCommand
 // (keys that NSpace trusts beside those in known_hosts). The script holds no secret. It inherits ssh's standard error, which
@@ -13,11 +14,23 @@ import NSpaceContracts
 //
 // See docs/design/virtual-file-system.md, 3.10.
 
-struct HostKey: Sendable, Hashable {
+/// The ssh of this Mac, and the configuration it reads
+public struct SSHTool: Sendable {
+    public var executable: String
+    /// Read in this order, below NSpace's own settings and above its defaults. They are only read. A missing one is no error.
+    public var configurationFiles: [String]
+
+    public init(executable: String = "/usr/bin/ssh", configurationFiles: [String] = ["~/.ssh/config", "/etc/ssh/ssh_config"]) {
+        self.executable = executable
+        self.configurationFiles = configurationFiles
+    }
+}
+
+package struct HostKey: Sendable, Hashable {
     /// As in known_hosts: "host", or "[host]:port"
-    let host: String
-    let type: String
-    let base64: String
+    package let host: String
+    package let type: String
+    package let base64: String
 
     /// nil when a part could be more than one word of a known_hosts line
     init?(host: String, type: String, base64: String) {
@@ -45,29 +58,29 @@ struct HostKey: Sendable, Hashable {
 }
 
 /// A key that ssh was shown
-struct SeenKey: Sendable, Hashable {
-    let key: HostKey
+package struct SeenKey: Sendable, Hashable {
+    package let key: HostKey
     /// By the ssh of this connection, not by the one for a jump host
-    let isOwn: Bool
+    package let isOwn: Bool
 }
 
 /// ssh stopped because neither known_hosts nor NSpace knows the server
-struct UnknownHostKey: Error {
-    let seen: SeenKey
+package struct UnknownHostKey: Error {
+    package let seen: SeenKey
 }
 
 /// ssh stopped because known_hosts has another key
-struct ChangedHostKey: Error {
-    let seen: SeenKey
-    let host: String
-    let records: [HostKeyConflict.Record]
+package struct ChangedHostKey: Error {
+    package let seen: SeenKey
+    package let host: String
+    package let records: [HostKeyConflict.Record]
 }
 
 /// What one start of ssh needs besides its arguments
-struct SSHContext: Sendable {
-    enum Authentication: String, Sendable { case password, key, agent }
+package struct SSHContext: Sendable {
+    package enum Authentication: String, Sendable { case password, key, agent }
 
-    let folder: URL
+    package let folder: URL
     let mark: String
     /// By host, as ssh spells it
     let approved: [String: HostKey]
@@ -77,21 +90,35 @@ struct SSHContext: Sendable {
     let secret: @Sendable (CredentialKind, _ rejected: Bool, ServerPrompt?) async throws -> Secret?
 }
 
-struct Launch: Sendable {
-    var path: String
-    var arguments: [String]
-    var environment: [String: String]
-    var ssh: SSHContext?
+package struct Launch: Sendable {
+    package var path: String
+    package var arguments: [String]
+    package var environment: [String: String]
+    package var ssh: SSHContext?
+
+    package init(path: String, arguments: [String], environment: [String: String], ssh: SSHContext? = nil) {
+        self.path = path
+        self.arguments = arguments
+        self.environment = environment
+        self.ssh = ssh
+    }
 }
 
 // MARK: - Arguments and files
 
-enum SSHCommand {
-    static func launch(_ profile: ConnectionProfile, tool: SSHTool, approved: [String: HostKey], knownTypes: [String] = [],
+package enum SSHCommand {
+    /// What the server is asked for
+    package enum Service: Sendable, Equatable {
+        case sftp
+        /// A line for the login shell there. It shows in the list of processes on this Mac, so it may hold nothing of the user.
+        case command(String)
+    }
+
+    package static func launch(_ profile: ConnectionProfile, _ service: Service = .sftp, tool: SSHTool, approved: [String: HostKey], knownTypes: [String] = [],
                        secret: @escaping @Sendable (CredentialKind, Bool, ServerPrompt?) async throws -> Secret?) throws -> Launch {
         let authentication = profile.options["authentication"].flatMap(SSHContext.Authentication.init)
         let identity = authentication == .key ? profile.options["identityPath"].map { ($0 as NSString).expandingTildeInPath } : nil
-        var arguments = preferredKeys(knownTypes) + (try connectionArguments(profile, authentication, identity))
+        var arguments = preferredKeys(knownTypes) + (try connectionArguments(profile, authentication, identity, service))
 
         let mark = (0..<4).map { _ in String(UInt32.random(in: .min ... .max), radix: 36) }.joined()
         let folder = try privateFolder()
@@ -129,7 +156,7 @@ enum SSHCommand {
 
     /// Only what belongs to this server. The rest is in the file, which ssh passes on to the jump hosts it starts ssh for.
     static func connectionArguments(_ profile: ConnectionProfile, _ authentication: SSHContext.Authentication?,
-                                    _ identity: String?) throws -> [String] {
+                                    _ identity: String?, _ service: Service = .sftp) throws -> [String] {
         var arguments: [String] = []
         if let port = profile.port {
             guard (1...65_535).contains(port) else { throw FileSystemError(.invalidRequest) }
@@ -154,7 +181,12 @@ enum SSHCommand {
             break
         }
         // After "--" ssh takes no option, and the host has been checked as well
-        return arguments + ["-s", "--", try host(profile.host), "sftp"]
+        let host = try host(profile.host)
+        switch service {
+        case .sftp: return arguments + ["-s", "--", host, "sftp"]
+        // A command can be silent for hours, so only ssh can tell that the server is gone. ~/.ssh/config must not turn that off.
+        case .command(let line): return arguments + ["-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "--", host, line]
+        }
     }
 
     /// Letters, digits and what an address needs. So no "user@host", "ssh://", option, space or character of a shell:
@@ -273,7 +305,7 @@ enum SSHCommand {
 // MARK: - Questions and last words
 
 /// What is said on ssh's standard error. Used on the queue of its session only.
-final class SSHDialog {
+package final class SSHDialog {
     private let context: SSHContext?
     private let pid: pid_t
     private let reply: (String) -> Void
@@ -297,7 +329,7 @@ final class SSHDialog {
         self.refuse = refuse
     }
 
-    func receive(_ data: Data) {
+    package func receive(_ data: Data) {
         for byte in data {
             if byte == UInt8(ascii: "\n") {
                 finishLine()
@@ -395,8 +427,8 @@ final class SSHDialog {
         }
     }
 
-    /// Why ssh ended before SFTP began
-    func reason() -> any Error {
+    /// Why ssh ended before the server answered
+    package func reason() -> any Error {
         if !line.isEmpty { finishLine() }
         return Self.reason(said, lastKey: lastKey)
     }
@@ -445,5 +477,5 @@ final class SSHDialog {
         said.split(separator: "\n").lazy.compactMap { $0.firstMatch(of: #/host key for (\S+) has changed and/#.ignoresCase()) }.first.map { String($0.1) }
     }
 
-    var lastWords: String? { said.split(separator: "\n").last.map(String.init) }
+    package var lastWords: String? { said.split(separator: "\n").last.map(String.init) }
 }

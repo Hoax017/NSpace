@@ -1,5 +1,6 @@
 import Foundation
 import NSpaceContracts
+import NSpaceSSH
 
 // Private concern: listings. Several requests for names are on their way at once, and a page is handed out as soon as it is
 // full. Between two pages the folder stays open on the server, for a limited time.

@@ -1,20 +1,9 @@
 import Foundation
 import NSpaceContracts
+import NSpaceSSH
 
 // SFTP pod's sole public contract surface (Axiom 3): a server reached over SSH, as a FileSystemProvider.
 // It speaks SFTP version 3 itself, through the system's /usr/bin/ssh. Reasons: docs/design/virtual-file-system.md, 3.10.
-
-/// The ssh of this Mac, and the configuration it reads
-public struct SSHTool: Sendable {
-    public var executable: String
-    /// Read in this order, below NSpace's own settings and above its defaults. They are only read. A missing one is no error.
-    public var configurationFiles: [String]
-
-    public init(executable: String = "/usr/bin/ssh", configurationFiles: [String] = ["~/.ssh/config", "/etc/ssh/ssh_config"]) {
-        self.executable = executable
-        self.configurationFiles = configurationFiles
-    }
-}
 
 public struct SFTPSettings: Sendable {
     public enum Route: Sendable {

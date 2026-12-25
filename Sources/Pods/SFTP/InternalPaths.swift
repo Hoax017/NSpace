@@ -1,51 +1,14 @@
 import Foundation
 import NSpaceContracts
+import NSpaceSSH
 
 // Private concern: from a location to the bytes of a path on the server and back, and from an answer to an entry or an error
-
-enum ServerPath {
-    static let root = Data("/".utf8)
-
-    static func child(_ folder: Data, _ name: Data) -> Data { folder == root ? folder + name : folder + root + name }
-
-    static func parent(_ path: Data) -> Data {
-        guard let slash = path.lastIndex(of: UInt8(ascii: "/")), slash > path.startIndex else { return root }
-        return Data(path[..<slash])
-    }
-}
-
-/// A name a server may send that is not UTF-8 keeps its bytes in the id, and its name is only for the eye
-enum ServerName {
-    private static let prefix = "bytes:"
-
-    /// nil for a name that cannot be one component of a path
-    static func component(_ bytes: Data) -> RemoteLocation.Component? {
-        guard isSafe(bytes) else { return nil }
-        if let text = String(validating: bytes, as: UTF8.self) { return RemoteName(text).map { .init(name: $0) } }
-        return RemoteName(String(decoding: bytes, as: UTF8.self)).map { .init(name: $0, id: ItemID(rawValue: prefix + bytes.base64EncodedString())) }
-    }
-
-    /// Locations are also read back from saved sessions, so an id is checked like a name from the server.
-    /// nil unless it is exactly what `component` makes.
-    static func bytes(_ component: RemoteLocation.Component) -> Data? {
-        guard let id = component.id else { return Data(component.name.value.utf8) }
-        guard id.rawValue.hasPrefix(prefix), let bytes = Data(base64Encoded: String(id.rawValue.dropFirst(prefix.count))),
-              self.component(bytes) == component else { return nil }
-        return bytes
-    }
-
-    static func isSafe(_ bytes: Data) -> Bool {
-        !bytes.isEmpty && bytes != Data(".".utf8) && bytes != Data("..".utf8) && !bytes.contains(0) && !bytes.contains(UInt8(ascii: "/"))
-    }
-}
 
 extension SFTPFileSystem {
     func path(_ location: FileLocation) throws -> Data {
         guard let remote = location.remote, remote.connection == connection else { throw FileSystemError(.invalidRequest, at: location) }
-        return try remote.components.reduce(ServerPath.root) {
-            guard let name = ServerName.bytes($1) else { throw FileSystemError(.invalidRequest, at: location) }
-            return ServerPath.child($0, name)
-        }
+        guard let path = remote.serverPath else { throw FileSystemError(.invalidRequest, at: location) }
+        return path
     }
 
     /// For an item about to be made

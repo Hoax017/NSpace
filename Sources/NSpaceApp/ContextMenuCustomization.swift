@@ -46,13 +46,13 @@ enum ContextMenuCatalog {
         [e("batchTools")],
         [e("compress", "settings.contextMenu.compress"), e("compressWithPassword"), e("extract"), e("extractTo"),
          e("browseArchive")],
-        [e("newFolder"), e("newFile"), e("newFromTemplate"), e("getInfo"), e("openInTerminal"), e("showPackageContents")],
+        [e("newFolder"), e("newFile"), e("newFromTemplate"), e("getInfo"), e("openInTerminal"), e("runCommand"), e("showPackageContents")],
     ]
 
     private static let directorySections: [[Entry]] = [
         [e("newFolder"), e("newFile"), e("newFromTemplate"), e("paste")],
         [e("filterByTag"), e("sortByTags")],
-        [e("batchTools"), e("getInfo"), e("openInTerminal")],
+        [e("batchTools"), e("getInfo"), e("openInTerminal"), e("runCommand")],
     ]
 }
 

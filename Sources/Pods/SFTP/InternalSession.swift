@@ -1,5 +1,6 @@
 import Foundation
 import NSpaceContracts
+import NSpaceSSH
 
 // Private concern: one connection. It owns the process, numbers the requests and matches the answers to them.
 // All state lives on `queue`. Many requests can be on their way at once: that is what keeps a distant server fast.
@@ -17,11 +18,8 @@ final class Session: @unchecked Sendable {
     // On the queue only
     private var child: ChildProcess?
     private var channel: Duplex?
-    private var errors: Duplex?
-    private var dialog: SSHDialog?
+    private var conversation: SSHConversation?
     private var folder: URL?
-    private var questions: [Task<Void, Never>] = []
-    private var openQuestions = 0
     private var inbound = Data()
     private var waiting: [UInt32: (answer: Answer, changes: Bool)] = [:]
     private var lastID: UInt32 = 0
@@ -68,11 +66,8 @@ final class Session: @unchecked Sendable {
     }
 
     private func attach(to child: ChildProcess, _ context: SSHContext?) {
-        let errors = Duplex(child.errors, on: queue, received: { [weak self] in self?.dialog?.receive($0) }, ended: {})
-        self.errors = errors
-        dialog = SSHDialog(context, pid: child.pid, reply: { [weak self] in self?.reply($0) },
-                           ask: { [weak self] in self?.ask($0, rejected: $1, prompt: $2, context) },
-                           refuse: { [weak self] in self?.finish($0) })
+        conversation = SSHConversation(with: child, context, on: queue, heard: { [weak self] in self?.lastHeard = .now() },
+                                       refuse: { [weak self] in self?.finish($0) })
         channel = Duplex(child.channel, on: queue, received: { [weak self] in self?.receive($0) },
                          ended: { [weak self] in self?.windDown() })
         var packet = PacketBuilder()
@@ -87,48 +82,13 @@ final class Session: @unchecked Sendable {
         queue.asyncAfter(deadline: .now() + settings.connectLimit.seconds / 4) { [weak self] in
             guard let self, !isReady, end == nil else { return }
             // The user may take a while to find a password
-            if openQuestions > 0 { lastHeard = .now() }
+            if conversation?.openQuestions ?? 0 > 0 { lastHeard = .now() }
             if silence >= settings.connectLimit.seconds { return finish(FileSystemError(.timedOut)) }
             watchStart()
         }
     }
 
     private var silence: Double { Double(DispatchTime.now().uptimeNanoseconds - lastHeard.uptimeNanoseconds) / 1e9 }
-
-    // MARK: Questions of ssh
-
-    private func reply(_ line: String) { errors?.write(Data("\(line)\n".utf8)) }
-
-    private func ask(_ kind: CredentialKind, rejected: Bool, prompt: ServerPrompt?, _ context: SSHContext?) {
-        guard let context else { return reply("-") }
-        openQuestions += 1
-        questions.append(Task { [weak self] in
-            let result: Result<Secret?, any Error>
-            do { result = .success(try await context.secret(kind, rejected, prompt)) } catch { result = .failure(error) }
-            self?.answered(result)
-        })
-    }
-
-    private func answered(_ result: Result<Secret?, any Error>) {
-        queue.async { [self] in
-            openQuestions -= 1
-            lastHeard = .now()
-            guard end == nil else { return }
-            switch result {
-            case .success(let secret?):
-                let bytes = secret.reveal()
-                // ssh reads one line, so anything after it would be left for the next question
-                guard !bytes.contains(where: { $0 == 0 || $0 == UInt8(ascii: "\n") || $0 == UInt8(ascii: "\r") }) else {
-                    return finish(FileSystemError(.authenticationFailed))
-                }
-                errors?.write(Data("+".utf8) + bytes + Data("\n".utf8))
-            case .success(nil):
-                finish(FileSystemError(.authenticationRequired))
-            case .failure(let error):
-                finish(error as? FileSystemError ?? FileSystemError(.authenticationRequired))
-            }
-        }
-    }
 
     // MARK: Requests
 
@@ -253,14 +213,14 @@ final class Session: @unchecked Sendable {
     private func childExited() {
         // Its last answers and words may still be in the sockets
         channel?.readAll()
-        errors?.readAll()
+        conversation?.readAll()
         finishAsEnded()
     }
 
     private func finishAsEnded() {
         guard end == nil else { return }
-        if isReady { return finish(FileSystemError(.interrupted, detail: dialog?.lastWords)) }
-        let reason = dialog?.reason() ?? FileSystemError(.interrupted)
+        if isReady { return finish(FileSystemError(.interrupted, detail: conversation?.lastWords)) }
+        let reason = conversation?.reason() ?? FileSystemError(.interrupted)
         ready.finish(.failure(reason))
         finish(reason as? FileSystemError ?? FileSystemError(.untrustedServer))
     }
@@ -276,10 +236,8 @@ final class Session: @unchecked Sendable {
         }
         waiting = [:]
         inbound = Data()
-        questions.forEach { $0.cancel() }
-        questions = []
         channel?.close()
-        errors?.close()
+        conversation?.close()
         child?.stop(after: grace)
         removeFolder()
     }
