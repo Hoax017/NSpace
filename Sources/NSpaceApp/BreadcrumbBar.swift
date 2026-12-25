@@ -52,6 +52,9 @@ final class BreadcrumbBar: NSView {
         ellipsis.onPick = { [weak self] target in self?.onNavigate?(target) }
         ellipsis.isHidden = true
         addSubview(ellipsis)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel(L10n.t("addressbar.label"))
     }
 
     @available(*, unavailable)
@@ -326,6 +329,7 @@ private final class SegmentButton: NSButton {
         self.location = location
         super.init(frame: .zero)
         self.title = displayTitle
+        setAccessibilityLabel(fullTitle)  // The title may be cut in the middle
         self.toolTip = fullTitle          // I-37: the full name goes in the toolTip (hover a truncated segment to see it)
         bezelStyle = .accessoryBarAction
         isBordered = false
@@ -446,8 +450,10 @@ private final class ChevronButton: NSButton {
         isEnabled = parent.localURL != nil
         title = ""
         image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: L10n.t("addressbar.subfolders"))
+        setAccessibilityLabel(L10n.f("addressbar.subfoldersOf", ConnectionDirectory.title(of: parent)))
+        if !isEnabled { setAccessibilityElement(false); cell?.setAccessibilityElement(false) }
         symbolConfiguration = .init(pointSize: 9, weight: .semibold)
-        contentTintColor = .tertiaryLabelColor
+        contentTintColor = .secondaryLabelColor
         isBordered = false
         target = self
         action = #selector(showMenu)
@@ -519,6 +525,7 @@ private final class EllipsisButton: NSButton {
             font = .systemFont(ofSize: NSFont.systemFontSize(for: .small))
         }
         toolTip = L10n.t("addressbar.collapsedLevels")
+        setAccessibilityLabel(L10n.t("addressbar.collapsedLevels"))
     }
 
     /// Builds the collapsed levels menu (shared by the click popup and self-tests): in path order, indented by depth; picking an item navigates.

@@ -51,6 +51,7 @@ final class PathEditorField: NSTextField, NSTextFieldDelegate {
         delegate = self
         font = .monospacedSystemFont(ofSize: NSFont.systemFontSize(for: .small), weight: .regular)
         placeholderString = L10n.t("addressbar.placeholder")
+        setAccessibilityLabel(L10n.t("addressbar.placeholder"))
         cell?.usesSingleLineMode = true
         cell?.isScrollable = true
         registerForDraggedTypes([.fileURL])   // dragging a file/folder in fills in its path
@@ -471,7 +472,7 @@ final class PathEditorField: NSTextField, NSTextFieldDelegate {
 
     private func shake() {
         NSSound.beep()
-        guard let layer else { return }
+        guard let layer, !DisplayNeeds.reducesMotion else { return }
         // The base must be the layer's current position.x, not frame.midX: AppKit layer-backed views have
         // anchorPoint (0,0), so layer.position equals the frame origin, not the center. Basing on midX makes
         // the address bar "teleport" half its own width and bounce back, looking like a glitch rather than a shake.

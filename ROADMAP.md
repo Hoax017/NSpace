@@ -380,7 +380,11 @@ Can run in parallel with phases 3 and 4.
 - [ ] **R1** (M) Developer ID signing, hardened runtime and notarization. Needs an Apple Developer account
 - [ ] **R2** (M) Signed updates, if updates return: signature check, no automatic install without consent
 - [ ] **R3** (M) Performance suite: large folders, four panes, idle CPU, memory
-- [ ] **R4** (M) VoiceOver and keyboard audit
+- [ ] **R4** (M) VoiceOver and keyboard audit. Open: a person still has to go through the manual checklist
+  - [x] Every control has a role and a name, held by a test that walks the windows (`AccessibilityAudit`): a new window gets one line in `AccessibilityWindowTests`
+  - [x] The main window from the keyboard: Next Area and Previous Area (⌥⌘→, ⌥⌘←), Tab from control to control outside the files, Escape back to the files. Return never picks a destructive answer
+  - [x] Reduce Motion, Increase Contrast and Differentiate Without Colour where the app draws, inks for problem text with a contrast of 4.5 or more, list text up to 18 pt
+  - [x] Announcements: the end of file operations, failures, results, keyboard selection. The same words are not repeated
 - [ ] **R5** (S) Support for macOS 27
 - [ ] **R6** (S) First public release and install guide
 
@@ -837,6 +841,25 @@ No real share was ever mounted by the tests. Use an account and a share made for
 - [ ] Turn the server off while a pane shows the share: NSpace may block for a while in that pane. Quit, relaunch: the window comes up within seconds, and the sidebar works
 - [ ] Turn the server off and connect: Esc stops it at once
 - [ ] The form in light and dark mode, in English and French, with the keyboard only and with VoiceOver: ticking the guest box hides the password and keeps the focus
+
+### VoiceOver, keyboard and display options
+
+Tests check names, roles and key handling in the view trees. How it sounds and looks was never heard or seen.
+
+- [ ] VoiceOver through the main window: pane ("Pane 1 of 2, folder"), list, icons and columns, tabs, breadcrumbs, sidebar, stash, status bar, side panel. Each says what it is and what is selected, and nothing is read twice
+- [ ] Icon view with VoiceOver: moving between items, selecting with VO-Space, opening. Each item is one element now
+- [ ] VoiceOver in Settings, search (⌘F), quick launcher, tab switcher, task list, conflict panel, history, connection manager and its questions, open server files, command console
+- [ ] Copy many files, let one fail, cancel one: the end is said once, a failure at once, a cancel not at all
+- [ ] Without a pointer: ⌥⌘→ and ⌥⌘← go round the window, Tab and ⇧Tab go through the controls, Escape goes back to the files. The focus ring shows everywhere, also on tabs and on the edge of the side panel (arrow keys resize it)
+- [ ] The same with "Keyboard navigation" on in System Settings > Keyboard, and with a right-to-left system language
+- [ ] AirDrop and Terminal in the toolbar, reached with Tab and pressed with Space, act on the selected files
+- [ ] After each sheet and dialog the keyboard is back where it was. Escape cancels, also in questions where Return means Cancel (remove a password, remove a view style, import preferences)
+- [ ] Arrow keys in the sidebar open each place they pass, as before, also saved servers. Decide whether Return should be needed for servers
+- [ ] Settings search: ↓ goes to the hits, Return opens one and the keyboard lands on that setting
+- [ ] Increase Contrast and Differentiate Without Colour, light and dark, switched while the app runs: active pane, active tab, selected icon and keyboard cursor have a line
+- [ ] Reduce Motion: no shake in the address field, no fade of messages, a still ring in Settings search. Reduce Transparency: sidebar and quick panels are opaque
+- [ ] List text at 16 and 18 pt in list and column view: nothing is cut off
+- [ ] Green, orange and red texts in light mode are darker than before: compare them with the design
 
 ### Overall feel
 

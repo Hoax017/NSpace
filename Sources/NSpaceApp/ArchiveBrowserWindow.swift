@@ -88,6 +88,7 @@ final class ArchiveBrowserWindowController: NSWindowController, NSWindowDelegate
         scroll.hasVerticalScroller = true
         scroll.borderType = .noBorder
 
+        spinner.setAccessibilityLabel(L10n.t("tools.progress"))
         spinner.style = .spinning
         spinner.controlSize = .small
         spinner.isDisplayedWhenStopped = false
@@ -401,6 +402,7 @@ private final class ArchiveCell: NSTableCellView {
         ]
         if showsIcon {
             let icon = NSImageView()
+            icon.makeDecorative()
             icon.translatesAutoresizingMaskIntoConstraints = false
             addSubview(icon)
             imageView = icon

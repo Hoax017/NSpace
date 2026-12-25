@@ -52,13 +52,13 @@ enum InfoPanel {
         ]
     }
 
-    private static func remoteContent(for item: FileItem?, at location: FileLocation) -> NSView {
+    static func remoteContent(for item: FileItem?, at location: FileLocation) -> NSView {
         layout(icon: item.map(Formatters.fullIcon) ?? NSWorkspace.shared.icon(for: .folder),
                name: item?.name ?? ConnectionDirectory.title(of: location),
                rows: remoteFacts(for: item, at: location).enumerated().map { row($1.label, $1.value, selectable: $0 == 4) })
     }
 
-    private static func buildContent(for url: URL) -> NSView {
+    static func buildContent(for url: URL) -> NSView {
         let vals = try? url.resourceValues(forKeys: [
             .contentTypeKey, .fileSizeKey, .totalFileAllocatedSizeKey,
             .creationDateKey, .contentModificationDateKey, .isDirectoryKey,
@@ -92,6 +92,7 @@ enum InfoPanel {
 
     private static func layout(icon: NSImage, name title: String, rows: [NSView]) -> NSView {
         let iconView = NSImageView()
+        iconView.makeDecorative()
         // A copy, since the icon caches share their images and a size set here would show everywhere
         iconView.image = icon.copy() as? NSImage
         iconView.image?.size = NSSize(width: 64, height: 64)

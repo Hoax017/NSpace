@@ -44,7 +44,7 @@ final class TagDotsView: NSStackView {
         spacing = -4
         setContentHuggingPriority(.required, for: .horizontal)
         setContentCompressionResistancePriority(.required, for: .horizontal)
-        setAccessibilityElement(true)
+        setAccessibilityElement(false)
         setAccessibilityRole(.staticText)
     }
 
@@ -54,6 +54,7 @@ final class TagDotsView: NSStackView {
     func show(_ tags: [FinderTag]) {
         let colors = Array(tags.suffix(Self.limit).map(\.color))
         toolTip = tags.isEmpty ? nil : tags.map(\.name).joined(separator: ", ")
+        setAccessibilityElement(!tags.isEmpty)
         setAccessibilityLabel(toolTip.map { L10n.f("tags.a11y", $0) })
         guard colors != shownColors else { return }
         shownColors = colors
@@ -61,7 +62,7 @@ final class TagDotsView: NSStackView {
         for color in colors {
             let dot = NSImageView()
             dot.image = TagPalette.menuImage(color, size: 8)
-            dot.setAccessibilityElement(false)
+            dot.makeDecorative()
             addArrangedSubview(dot)
         }
     }

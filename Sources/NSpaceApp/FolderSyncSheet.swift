@@ -155,7 +155,7 @@ final class FolderSyncSheetController: NSObject, NSTableViewDataSource, NSTableV
         self.store = store
         self.host = host
         super.init()
-        let (scroll, table) = ToolUI.table(columns: [
+        let (scroll, table) = ToolUI.table(L10n.t("sync.plan"), columns: [
             ("action", L10n.t("sync.column.action"), 80),
             ("side", L10n.t("sync.column.side"), 40),
             ("path", L10n.t("sync.column.path"), 340),
@@ -418,7 +418,7 @@ final class FolderSyncSheetController: NSObject, NSTableViewDataSource, NSTableV
         case "size": text = action.bytes > 0 ? Formatters.size.string(fromByteCount: action.bytes) : ""
         default: text = FolderSyncModel.note(action)
         }
-        return ToolUI.cell(in: tableView, text: text, color: action.kind == .delete ? .systemRed : .labelColor)
+        return ToolUI.cell(in: tableView, text: text, color: action.kind == .delete ? Theme.troubleInk : .labelColor)
     }
 }
 

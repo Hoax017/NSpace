@@ -37,6 +37,7 @@ final class DetailPanelController: NSViewController {
     override func loadView() {
         let root = NSView()
         handle.onDrag = { [weak self] delta in self?.resize(by: delta) }
+        handle.width = { [weak self] in self?.width.constant ?? 0 }
         handle.onDragEnd = { [weak self] in
             guard let self else { return }
             Preferences.detailPanelWidth = self.width.constant
@@ -153,9 +154,11 @@ final class DetailPanelController: NSViewController {
     var testPreviewSection: PreviewSectionView { previewSection }
 }
 
-/// Dragging its edge resizes the panel. One hairline wide to the eye, 4pt wide to the pointer.
+/// Dragging its edge resizes the panel, and so do the left and right arrow keys. One hairline wide to the eye, 4pt wide to the pointer.
 @MainActor
-final class PanelResizeHandle: NSView {
+final class PanelResizeHandle: NSView, KeyboardStop {
+    private static let step: CGFloat = 20
+    var width: () -> CGFloat = { 0 }
     var onDrag: ((CGFloat) -> Void)?
     var onDragEnd: (() -> Void)?
     private var lastX: CGFloat = 0
@@ -163,6 +166,38 @@ final class PanelResizeHandle: NSView {
     override func draw(_ dirtyRect: NSRect) {
         NSColor.separatorColor.setFill()
         NSRect(x: 0, y: 0, width: 1, height: bounds.height).fill()
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.splitter)
+        setAccessibilityLabel(L10n.t("sidePanel.width"))
+        setAccessibilityOrientation(.vertical)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("UI is built in code; no xib") }
+
+    private func move(by delta: CGFloat) {
+        onDrag?(delta)
+        onDragEnd?()
+    }
+
+    override func accessibilityValue() -> Any? { Int(width()) }
+    override func accessibilityPerformIncrement() -> Bool { move(by: -Self.step); return true }
+    override func accessibilityPerformDecrement() -> Bool { move(by: Self.step); return true }
+
+    override var acceptsFirstResponder: Bool { !isClick }
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() { bounds.fill() }
+
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 123: move(by: -Self.step)
+        case 124: move(by: Self.step)
+        default: super.keyDown(with: event)
+        }
     }
 
     override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }

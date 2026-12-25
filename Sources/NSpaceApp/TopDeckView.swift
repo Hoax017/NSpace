@@ -120,6 +120,11 @@ final class TopDeckView: NSVisualEffectView {
             navControl.setToolTip(L10n.t(s.1), forSegment: i)
             navControl.setWidth(26, forSegment: i)
         }
+        navControl.setAccessibilityLabel(L10n.t("toolbar.navigation"))
+        // A long press is out of reach without a pointer
+        navControl.setAccessibilityCustomActions([("toolbar.backHistory", #selector(showBackHistory)), ("toolbar.forwardHistory", #selector(showForwardHistory))].map {
+            NSAccessibilityCustomAction(name: L10n.t($0.0), target: self, selector: $0.1)
+        })
         navControl.target = self
         navControl.action = #selector(navClicked(_:))
         // Long-pressing back/forward -> pops up that direction's history menu (§3; a short press stays the momentary click action)
@@ -136,6 +141,7 @@ final class TopDeckView: NSVisualEffectView {
             viewModeControl.setToolTip(L10n.t(s.1), forSegment: i)
             viewModeControl.setWidth(28, forSegment: i)
         }
+        viewModeControl.setAccessibilityLabel(L10n.t("toolbar.viewMode"))
         viewModeControl.target = self
         viewModeControl.action = #selector(viewModeClicked(_:))
 
@@ -175,6 +181,7 @@ final class TopDeckView: NSVisualEffectView {
             layoutControl.setToolTip(layout.localizedName, forSegment: i)
             layoutControl.setWidth(28, forSegment: i)
         }
+        layoutControl.setAccessibilityLabel(L10n.t("menu.layout"))
         layoutControl.target = self
         layoutControl.action = #selector(layoutClicked(_:))
 
@@ -338,6 +345,15 @@ final class TopDeckView: NSVisualEffectView {
         menu.popUp(positioning: nil, at: NSPoint(x: loc.x, y: navControl.bounds.height + 2), in: navControl)
     }
 
+    @objc private func showBackHistory() -> Bool { showHistory(forward: false) }
+    @objc private func showForwardHistory() -> Bool { showHistory(forward: true) }
+
+    private func showHistory(forward: Bool) -> Bool {
+        guard let menu = historyMenu(forward: forward) else { return false }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: navControl.bounds.height + 2), in: navControl)
+        return true
+    }
+
     /// nil when there is no history that way
     func historyMenu(forward: Bool) -> NSMenu? {
         guard let places = deckDelegate?.deckHistory(forward: forward), !places.isEmpty else { return nil }
@@ -400,6 +416,9 @@ final class TopDeckView: NSVisualEffectView {
         tasksBadge.font = .monospacedDigitSystemFont(ofSize: 10, weight: .medium)
         tasksBadge.textColor = .secondaryLabelColor
         tasksBadge.isHidden = true
+        // The button says it as its value
+        tasksBadge.setAccessibilityElement(false)
+        tasksBadge.cell?.setAccessibilityElement(false)
         tasksBadge.translatesAutoresizingMaskIntoConstraints = false
         tasksButton.addSubview(tasksBadge)
         NSLayoutConstraint.activate([
@@ -429,6 +448,7 @@ final class TopDeckView: NSVisualEffectView {
         button.imagePosition = .imageOnly
         button.contentTintColor = .secondaryLabelColor
         button.toolTip = L10n.t(tooltipKey)
+        button.setAccessibilityLabel(L10n.t(tooltipKey))
         button.target = target
         button.action = action
         button.translatesAutoresizingMaskIntoConstraints = false
@@ -440,9 +460,10 @@ final class TopDeckView: NSVisualEffectView {
 
     /// Vertical hairline between clusters (20pt tall, separatorColor)
     private func hairlineV() -> NSView {
-        let v = NSView()
-        v.wantsLayer = true
-        v.layer?.backgroundColor = NSColor.separatorColor.cgColor
+        let v = NSBox()
+        v.boxType = .custom
+        v.borderWidth = 0
+        v.fillColor = .separatorColor
         v.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             v.widthAnchor.constraint(equalToConstant: 1),

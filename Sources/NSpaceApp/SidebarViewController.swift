@@ -50,6 +50,7 @@ final class SidebarViewController: NSViewController {
         outline.addTableColumn(column)
         outline.outlineTableColumn = column
         outline.headerView = nil
+        outline.setAccessibilityLabel(L10n.t("sidebar.label"))
         outline.style = .sourceList
         outline.floatsGroupRows = false
         outline.rowSizeStyle = .small  // QSpace-style compact row height
@@ -73,7 +74,7 @@ final class SidebarViewController: NSViewController {
         // In-place banner for errors such as eject failure (hides after 3s; modal alerts are forbidden)
         banner.isHidden = true
         banner.font = .systemFont(ofSize: 11)
-        banner.textColor = .systemRed
+        banner.textColor = Theme.troubleInk
         banner.lineBreakMode = .byTruncatingTail
         banner.maximumNumberOfLines = 2
 
@@ -155,14 +156,23 @@ final class SidebarViewController: NSViewController {
 
     @objc private func ejectClicked(_ sender: NSButton) {
         let row = outline.row(for: sender)
-        guard row >= 0, let leaf = outline.item(atRow: row) as? SidebarLeafNode,
-              case let .volume(vol) = leaf.payload else { return }
+        guard row >= 0, let leaf = outline.item(atRow: row) as? SidebarLeafNode else { return }
+        eject(leaf, button: sender)
+    }
+
+    /// The same from the menu, which the keyboard and VoiceOver can reach
+    @objc private func ejectFromMenu(_ sender: NSMenuItem) {
+        if let leaf = sender.representedObject as? SidebarLeafNode { eject(leaf, button: nil) }
+    }
+
+    private func eject(_ leaf: SidebarLeafNode, button: NSButton?) {
+        guard case let .volume(vol) = leaf.payload else { return }
         // A share is let go of by its server, which can take a while and may never answer
         if vol.isNetwork, let center = model.connections {
-            sender.isEnabled = false
+            button?.isEnabled = false
             Task {
                 if await center.disconnectShare(at: vol.url.path) { Toast.show(L10n.f("toast.ejected", vol.name), in: view.window) }
-                sender.isEnabled = true
+                button?.isEnabled = true
             }
             return
         }
@@ -232,6 +242,7 @@ final class SidebarViewController: NSViewController {
               let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? NSTableCellView,
               let field = cell.textField else { return }
         field.isEditable = true
+        field.setAccessibilityLabel(L10n.t("rename.field"))
         field.delegate = self
         outline.window?.makeFirstResponder(field)
         field.currentEditor()?.selectAll(nil)
@@ -517,7 +528,9 @@ extension SidebarViewController: NSOutlineViewDelegate {
 extension SidebarViewController: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let row = outline.clickedRow
+        // Opened from the keyboard or by VoiceOver, no row was clicked and the selected one is meant
+        let isFromPointer = [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(NSApp.currentEvent?.type)
+        let row = outline.clickedRow < 0 && !isFromPointer ? outline.selectedRow : outline.clickedRow
         defer {
             if !menu.items.isEmpty { menu.addItem(.separator()) }
             menu.addItem(SidebarColorMenu.paletteItem(current: model.colors.settings().palette, target: self,
@@ -533,6 +546,13 @@ extension SidebarViewController: NSMenuDelegate {
         if case .connection(let connection) = leaf.payload {
             for (index, item) in connectionItems(for: leaf, connection).enumerated() { menu.insertItem(item, at: index) }
             menu.insertItem(.separator(), at: 4)
+        }
+        if case .volume(let volume) = leaf.payload, volume.isEjectable, !volume.isRoot {
+            let item = NSMenuItem(title: L10n.t("sidebar.eject"), action: #selector(ejectFromMenu(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = leaf
+            menu.insertItem(item, at: 0)
+            menu.insertItem(.separator(), at: 1)
         }
         guard case .bookmark = leaf.payload else { return }
         menu.addItem(.separator())
@@ -597,7 +617,6 @@ final class SidebarLeafCell: NSTableCellView {
         title.font = .systemFont(ofSize: 13)
         title.lineBreakMode = .byTruncatingTail
         subtitle.font = .systemFont(ofSize: 10)
-        subtitle.textColor = .tertiaryLabelColor
         eject.image = NSImage(systemSymbolName: "eject.fill", accessibilityDescription: L10n.t("sidebar.eject"))
         eject.symbolConfiguration = .init(pointSize: 10, weight: .regular)
         eject.isBordered = false
@@ -622,6 +641,7 @@ final class SidebarLeafCell: NSTableCellView {
             eject.centerYAnchor.constraint(equalTo: centerYAnchor),
             eject.widthAnchor.constraint(equalToConstant: 20),
         ])
+        icon.makeDecorative()
         imageView = icon
         textField = title
     }
@@ -641,6 +661,7 @@ final class SidebarLeafCell: NSTableCellView {
         subtitle.stringValue = leaf.subtitle ?? ""
         subtitle.isHidden = leaf.subtitle == nil
         eject.isHidden = !ejectable
+        eject.setAccessibilityLabel(L10n.f("sidebar.ejectNamed", leaf.title))
         eject.target = ejectTarget
         eject.action = ejectAction
     }

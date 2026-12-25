@@ -158,11 +158,11 @@ final class ViewStyleManagerSheet: NSObject, NSTableViewDataSource, NSTableViewD
         host.beginSheet(sheet.panel) { _ in }
     }
 
-    private init(store: any ViewStyleStoring, host: NSWindow) {
+    init(store: any ViewStyleStoring, host: NSWindow) {
         self.store = store
         self.host = host
         super.init()
-        let (scroll, table) = ToolUI.table(columns: [("name", L10n.t("viewStyle.column.name"), 340),
+        let (scroll, table) = ToolUI.table(L10n.t("viewStyle.managerTitle"), columns: [("name", L10n.t("viewStyle.column.name"), 340),
                                                      ("type", L10n.t("viewStyle.column.type"), 120)],
                                            source: self, height: 240)
         self.table = table
@@ -216,10 +216,9 @@ final class ViewStyleManagerSheet: NSObject, NSTableViewDataSource, NSTableViewD
         case .style(let saved):
             let alert = NSAlert()
             alert.messageText = L10n.f("viewStyle.deleteQuestion", saved.name)
-            alert.addButton(withTitle: L10n.t("viewStyle.remove"))
-            alert.addButton(withTitle: L10n.t("common.cancel"))
+            alert.addDestructiveChoice(L10n.t("viewStyle.remove"))
             alert.beginSheetModal(for: panel) { [weak self] response in
-                guard response == .alertFirstButtonReturn else { return }
+                guard response == NSAlert.destructiveChoice else { return }
                 MainActor.assumeIsolated { self?.attempt { try self?.store.deleteStyle(saved.id) } }
             }
         case .folder(let path, _):

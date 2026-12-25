@@ -80,6 +80,7 @@ final class PaneViewController: NSViewController {
     private let contentContainer = NSView()
     let statusBar = StatusBarView()   // internal: tests read it
     private(set) var isActivePane = false
+    private var panePosition = (position: 1, count: 1)
     /// Pane-level suspension (set when the layout switches away): tab switches don't resume the watcher while set; north star of zero background power
     private(set) var isPaneSuspended = false
 
@@ -152,7 +153,7 @@ final class PaneViewController: NSViewController {
         }
 
         pathHint.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
-        pathHint.textColor = .systemRed
+        pathHint.textColor = Theme.troubleInk
         pathHint.alignment = .right
         pathHint.lineBreakMode = .byTruncatingHead
         pathHint.drawsBackground = true                 // Covers the path text underneath, so short hints stay readable
@@ -440,6 +441,7 @@ final class PaneViewController: NSViewController {
         // (I-52, external open landing in the wrong window, reproduced deterministically from this). Same as the existing guard in restore(from:).
         if isViewLoaded, !pathEditor.isHidden { endPathEditing() }
         breadcrumb.setLocation(activeTab.browser.location)
+        nameParts()
         syncEmptyTrashButton()
         onLocationChange?(activeTab.browser.location)
         applyActiveTint()
@@ -452,6 +454,7 @@ final class PaneViewController: NSViewController {
     private func syncTagFilterPill() {
         let names = activeTab.model.tagFilter.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         tagFilterPill.title = L10n.f("tags.filter.pill", names.joined(separator: ", "))
+        tagFilterPill.setAccessibilityHelp(L10n.t("group.filter.all"))
         tagFilterPill.isHidden = names.isEmpty
     }
 
@@ -634,6 +637,7 @@ final class PaneViewController: NSViewController {
         let carriedReveal = takePendingReveal()
         activeTab.viewMode = mode
         mountActiveTab()
+        nameParts()
         restoreSelection(carried)
         if let carriedReveal { revealAfterLoad(carriedReveal.location, rename: carriedReveal.rename) }
         if takeFocus { view.window?.makeFirstResponder(focusTarget) }
@@ -749,6 +753,27 @@ final class PaneViewController: NSViewController {
         addressArea.highlighted = isActivePane && Preferences.activePaneHighlight
     }
 
+    /// The parts of the pane that the keyboard goes through, see `FocusAreas`
+    var pathArea: NSView { addressArea }
+    var contentArea: NSView { contentContainer }
+    var statusArea: [NSView] { [statusBar, tagFilterPill] }
+
+    /// "Pane 2 of 3, Documents": where in the window VoiceOver is
+    func setPosition(_ position: Int, of count: Int) {
+        panePosition = (position, count)
+        nameParts()
+    }
+
+    private func nameParts() {
+        guard isViewLoaded else { return }
+        let folder = ConnectionDirectory.title(of: activeTab.browser.location)
+        view.setAccessibilityElement(true)
+        view.setAccessibilityRole(.group)
+        view.setAccessibilityLabel(panePosition.count > 1 ? L10n.f("pane.label", String(panePosition.position), String(panePosition.count), folder) : folder)
+        // In column view each column has its own folder
+        if activeTab.viewMode != .columns { focusTarget.setAccessibilityLabel(L10n.f("pane.files", folder)) }
+    }
+
     /// Focus target (PaneGrid hands keyboard focus to the content view when activating a pane)
     var focusTarget: NSView {
         switch activeTab.viewMode {
@@ -809,9 +834,10 @@ final class PaneViewController: NSViewController {
     /// In-place feedback for an invalid path: red text at the right end of the address bar, fading after 1.5s (no alert; spec craftsmanship invariant).
     /// A longer message, from a server, stays longer.
     func flashPathHint(_ message: String) {
-        showPathHint(message, color: .systemRed)
+        showPathHint(message, color: Theme.troubleInk)
         let fade = DispatchWorkItem { [weak self] in
             guard let self else { return }
+            guard !DisplayNeeds.reducesMotion else { return self.pathHint.isHidden = true }
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.25
                 self.pathHint.animator().alphaValue = 0
@@ -1075,6 +1101,9 @@ private final class AddressBarBacking: NSView {
             let base = NSColor.controlBackgroundColor
             let bg = highlighted ? (base.blended(withFraction: 0.10, of: Theme.accent) ?? base) : base
             layer?.backgroundColor = bg.cgColor
+            // The tint alone is faint, and cannot be told from grey by everyone
+            layer?.borderColor = Theme.accent.cgColor
+            layer?.borderWidth = highlighted && DisplayNeeds.needsOutlines ? 2 : 0
         }
     }
 }

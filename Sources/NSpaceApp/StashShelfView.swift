@@ -37,8 +37,9 @@ final class StashShelfView: NSView {
                                                  accessibility: L10n.t("sidebar.stash"))
         emptyIcon.symbolConfiguration = .init(pointSize: 13, weight: .regular)
         emptyIcon.contentTintColor = .tertiaryLabelColor
+        emptyIcon.makeDecorative()      // The text beside it says it
         emptyLabel.font = .systemFont(ofSize: 11)
-        emptyLabel.textColor = .tertiaryLabelColor
+        emptyLabel.textColor = .secondaryLabelColor
         // Languages longer than English need a second line at the sidebar's normal width
         emptyLabel.lineBreakMode = .byWordWrapping
         emptyLabel.maximumNumberOfLines = 3
@@ -61,6 +62,10 @@ final class StashShelfView: NSView {
 
         // Pile column (pile + count pill): the only group normally visible, centered in the 148pt area
         contentGroup.orientation = .vertical
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel(L10n.t("sidebar.stash"))
+
         contentGroup.spacing = 2
         contentGroup.alignment = .centerX
         contentGroup.addArrangedSubview(stackPile)
@@ -174,6 +179,7 @@ final class StashShelfView: NSView {
             button.isBordered = false
             button.contentTintColor = .secondaryLabelColor
             button.toolTip = L10n.t(key)
+            button.setAccessibilityLabel(L10n.t(key))
             button.target = self
             button.action = action
             button.tag = tag
@@ -237,6 +243,8 @@ final class StashShelfView: NSView {
         } else {
             countButton.title = String(resolved.count)
         }
+        let content = resolved.count == 1 ? countButton.title : L10n.f("inspector.itemCount", resolved.count)
+        countButton.setAccessibilityLabel(L10n.f("stash.button", content))
     }
 
     private func allPlaces() -> [FileLocation] {
@@ -297,7 +305,12 @@ final class StashShelfView: NSView {
     // MARK: "N ⌄" item management menu
 
     @objc private func showManageMenu(_ sender: NSButton) {
-        guard let controller else { return }
+        manageMenu()?.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 2), in: sender)
+    }
+
+    /// All that the shelf can do: the bar shows under a pointer only
+    func manageMenu() -> NSMenu? {
+        guard let controller else { return nil }
         let menu = NSMenu()
         for item in controller.items {
             let place = controller.store.location(of: item)
@@ -317,10 +330,16 @@ final class StashShelfView: NSView {
             menu.addItem(row)
         }
         menu.addItem(.separator())
+        for (key, action) in [("stash.copyHere", StashAction.copyHere), ("stash.moveHere", .moveHere), ("stash.airdrop", .airdrop)] {
+            let item = menu.addItem(withTitle: L10n.t(key), action: #selector(performAction(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = action.tag
+        }
+        menu.addItem(.separator())
         let clear = menu.addItem(withTitle: L10n.t("stash.clear"),
                                  action: #selector(clearAll(_:)), keyEquivalent: "")
         clear.target = self
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 2), in: sender)
+        return menu
     }
 
     @objc private func removeOne(_ sender: NSMenuItem) {
@@ -330,8 +349,8 @@ final class StashShelfView: NSView {
 
     // MARK: Actions (hover bar icon buttons)
 
-    @objc private func performAction(_ sender: NSButton) {
-        guard let action = StashAction.from(tag: sender.tag) else { return }
+    @objc private func performAction(_ sender: Any?) {
+        guard let tag = (sender as? NSButton)?.tag ?? (sender as? NSMenuItem)?.tag, let action = StashAction.from(tag: tag) else { return }
         controller?.perform(action)
     }
 
@@ -425,6 +444,7 @@ private final class StashPileView: NSView {
         for _ in 0..<3 {
             let iv = NSImageView()
             iv.imageScaling = .scaleProportionallyUpOrDown
+            iv.makeDecorative()
             iv.unregisterDraggedTypes()      // Image views never accept drops themselves
             iv.translatesAutoresizingMaskIntoConstraints = false
             addSubview(iv)

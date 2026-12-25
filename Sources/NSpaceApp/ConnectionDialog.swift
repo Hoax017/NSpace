@@ -159,7 +159,7 @@ final class ConnectionDialog: NSObject, NSTextFieldDelegate {
         var views: [NSView] = [ToolUI.title(content.title)]
         (views[0] as? NSTextField)?.lineBreakMode = .byTruncatingMiddle
         views[0].setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        if let warning = content.warning { views.append(text(warning, color: .systemRed)) }
+        if let warning = content.warning { views.append(text(warning, color: Theme.troubleInk)) }
         views.append(text(content.message, color: .labelColor))
         if !content.facts.isEmpty { views.append(grid(content.facts)) }
         if let label = content.secretLabel {

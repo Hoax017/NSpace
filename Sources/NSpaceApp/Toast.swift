@@ -32,6 +32,11 @@ enum Toast {
             pill.bottomAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.bottomAnchor, constant: -32),
         ])
         current = pill
+        Announcer.say(text, from: window)
+        guard !DisplayNeeds.reducesMotion else {
+            remove(pill, after: .seconds(2))
+            return
+        }
         pill.alphaValue = 0
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.15
@@ -49,6 +54,15 @@ enum Toast {
                     if current === pill { current = nil }
                 }
             })
+        }
+    }
+
+    /// Without a fade
+    private static func remove(_ pill: NSView, after delay: Duration) {
+        Task { @MainActor in
+            try? await Task.sleep(for: delay)
+            pill.removeFromSuperview()
+            if current === pill { current = nil }
         }
     }
 }

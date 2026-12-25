@@ -48,7 +48,7 @@ enum PreferencesCatalog {
             "externalOpenTarget": choices(["newTab", "newWindow", "activePane"]),
             "appearanceMode": choices(["system", "light", "dark"]),
             "accentColorHex": .text(pattern: "[0-9A-Fa-f]{6}"),
-            "listFontSize": .integer(11...14),
+            "listFontSize": .integer(11...18),
             "activePaneHighlight": .bool,
             "inactivePaneDimming": .number(0...0.3),
             "folderSizeMode": choices(FolderSizeMode.allCases.map(\.rawValue)),
@@ -176,9 +176,8 @@ extension AppDelegate {
         let confirm = NSAlert()
         confirm.messageText = L10n.f("prefs.import.confirm", url.lastPathComponent)
         confirm.informativeText = L10n.f("prefs.import.confirmDetail", document.values.count)
-        confirm.addButton(withTitle: L10n.t("prefs.import.replace"))
-        confirm.addButton(withTitle: L10n.t("common.cancel"))
-        guard confirm.runModal() == .alertFirstButtonReturn else { return }
+        confirm.addDestructiveChoice(L10n.t("prefs.import.replace"))
+        guard confirm.runModal() == NSAlert.destructiveChoice else { return }
 
         // Nothing changes unless the current settings are safely kept first
         let backup: URL

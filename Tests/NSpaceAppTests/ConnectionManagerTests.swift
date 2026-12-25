@@ -144,6 +144,22 @@ private final class RefusingCredentialStore: CredentialStore, @unchecked Sendabl
 
     private var web: SavedConnection { SavedConnection(name: "Web", host: "example.test", options: .webdav(WebDAVOptions())) }
 
+    @Test func everythingInTheWindowAndTheSheetHasAName() async throws {
+        let folder = ConnectionFolder(name: "Clients")
+        try await library.save(folder)
+        try await select(connection("One", folder: folder.id))
+        var found = AccessibilityAudit.problems(in: manager.window)
+        let kinds: [ConnectionOptions] = [
+            .sftp(SFTPOptions()), .ftp(FTPOptions()), .ftps(FTPSOptions()), .webdav(WebDAVOptions()), .smb(SMBOptions(share: "s")), .s3(S3Options(region: "r", bucket: "b")),
+        ]
+        for options in kinds {
+            let form = ConnectionForm(SavedConnection(name: "n", host: "h", user: "u", options: options))
+            let sheet = ConnectionEditSheetController(form: form, isNew: false, folders: [folder], savedSecrets: [.password], save: { _ in })
+            found += AccessibilityAudit.problems(in: sheet.panel)
+        }
+        #expect(found.isEmpty, "\(found.joined(separator: "\n"))")
+    }
+
     @Test func connectIsOffWithItsReasonForAKindNothingCanOpen() async throws {
         #expect(!manager.connectButton.isEnabled)
         #expect(manager.connectButton.accessibilityHelp() == L10n.t("connections.connect.selectFirst"))

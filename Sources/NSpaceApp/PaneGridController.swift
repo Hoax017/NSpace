@@ -243,6 +243,7 @@ final class PaneGridController: NSViewController {
         for (i, pane) in pool.enumerated() {
             let active = multi && i == activePaneIndex
             pane.setActive(active, dimmed: multi && !active)
+            pane.setPosition(i + 1, of: layout.paneCount)
         }
     }
 

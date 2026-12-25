@@ -47,7 +47,8 @@ private final class SearchPanel: NSPanel {
 
 /// Results table: Return = locate, Esc = close panel, right-click = context menu (the rest stays default: arrow keys/double-click)
 @MainActor
-private final class SearchResultTableView: NSTableView {
+/// Also the hits in Settings
+final class SearchResultTableView: NSTableView {
     var onReturn: (() -> Void)?
     var onEscape: (() -> Void)?
     /// Context menu provider: takes the clicked row (-1 means blank space; returning nil shows no menu)
@@ -369,6 +370,9 @@ final class SearchPanelController: NSObject {
         isSearching = false
         spinner.stopAnimation(nil)
         updateEmptyState()
+        // Once, at the end: the hits come in one by one
+        if !emptyLabel.isHidden { Announcer.say(emptyLabel.stringValue, from: panel) }
+        if !hits.isEmpty { Announcer.say(L10n.f("search.count", hits.count), from: panel) }
     }
 
     private func updateEmptyState() {
@@ -576,6 +580,14 @@ final class SearchPanelController: NSObject {
                                               accessibilityDescription: L10n.t("search.placeholder"))!)
         icon.symbolConfiguration = .init(pointSize: 18, weight: .regular)
         icon.contentTintColor = .secondaryLabelColor
+
+        icon.makeDecorative()
+
+        field.setAccessibilityLabel(L10n.t("search.field"))
+        spinner.setAccessibilityLabel(L10n.t("search.running"))
+        scopePopup.setAccessibilityLabel(L10n.t("search.scope"))
+        kindPopup.setAccessibilityLabel(L10n.t("search.kind"))
+        tableView.setAccessibilityLabel(L10n.t("search.results"))
 
         field.font = .systemFont(ofSize: 18)
         field.placeholderString = L10n.t("search.placeholder")

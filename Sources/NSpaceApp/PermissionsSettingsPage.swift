@@ -28,7 +28,7 @@ final class PermissionsSettingsPage: NSObject, SettingsPage {
 
         let note = NSTextField(wrappingLabelWithString: L10n.t("settings.perm.note"))
         note.font = .systemFont(ofSize: 11)
-        note.textColor = .tertiaryLabelColor
+        note.textColor = .secondaryLabelColor
 
         let stack = NSStackView(views: [header, statusLabel, buttons,
                                         NSBox.separatorLine(), note,
@@ -53,17 +53,17 @@ final class PermissionsSettingsPage: NSObject, SettingsPage {
     private func refreshStatus() {
         if ExtensionBridgeHub.isFinderExtensionEnabled {
             finderExtensionLabel.stringValue = L10n.t("settings.perm.finderExtOn")
-            finderExtensionLabel.textColor = .systemGreen
+            finderExtensionLabel.textColor = Theme.successInk
         } else {
             finderExtensionLabel.stringValue = L10n.t("settings.perm.finderExtOff")
             finderExtensionLabel.textColor = .secondaryLabelColor
         }
         if FinderIntegration.hasFullDiskAccess() {
             statusLabel.stringValue = L10n.t("settings.perm.granted")
-            statusLabel.textColor = .systemGreen
+            statusLabel.textColor = Theme.successInk
         } else {
             statusLabel.stringValue = L10n.t("settings.perm.denied")
-            statusLabel.textColor = .systemOrange
+            statusLabel.textColor = Theme.cautionInk
         }
     }
 
@@ -77,7 +77,7 @@ final class PermissionsSettingsPage: NSObject, SettingsPage {
         open.bezelStyle = .push
         let note = NSTextField(wrappingLabelWithString: L10n.t("settings.perm.finderExtNote"))
         note.font = .systemFont(ofSize: 11)
-        note.textColor = .tertiaryLabelColor
+        note.textColor = .secondaryLabelColor
         return [header, finderExtensionLabel, open, note]
     }
 

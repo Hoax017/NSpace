@@ -39,7 +39,7 @@ final class StatusBarView: NSView {
         serverIcon.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)
         serverIcon.contentTintColor = .systemOrange
         serverIcon.symbolConfiguration = .init(pointSize: 11, weight: .regular)
-        serverIcon.setAccessibilityElement(false)       // The label beside it says it in words
+        serverIcon.makeDecorative()       // The label beside it says it in words
         serverButton.bezelStyle = .rounded
         serverButton.controlSize = .mini
         serverButton.font = .systemFont(ofSize: NSFont.systemFontSize(for: .mini))
@@ -123,6 +123,7 @@ final class StatusBarView: NSView {
         serverLabel.isHidden = status == nil
         serverIcon.isHidden = status?.isWarning != true
         serverButton.title = status?.action ?? ""
+        serverButton.setAccessibilityLabel(status?.action ?? L10n.t("remote.status.reconnect"))
         serverButton.toolTip = status?.explanation
         serverButton.isHidden = status?.action == nil
     }

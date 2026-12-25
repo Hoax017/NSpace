@@ -90,8 +90,9 @@ enum ToolUI {
         return row
     }
 
-    static func progressBar() -> NSProgressIndicator {
+    static func progressBar(label: String = L10n.t("tools.progress")) -> NSProgressIndicator {
         let bar = NSProgressIndicator()
+        bar.setAccessibilityLabel(label)
         bar.style = .bar
         bar.isIndeterminate = false
         bar.minValue = 0
@@ -102,9 +103,11 @@ enum ToolUI {
     }
 
     /// Multi-column read-only table in a scroll view. Headers double as the column names VoiceOver reads.
-    static func table(columns: [(id: String, title: String, width: CGFloat)], source: NSTableViewDataSource & NSTableViewDelegate,
+    /// `label` says what the rows are.
+    static func table(_ label: String, columns: [(id: String, title: String, width: CGFloat)], source: NSTableViewDataSource & NSTableViewDelegate,
                       height: CGFloat) -> (scroll: NSScrollView, table: NSTableView) {
         let table = NSTableView()
+        table.setAccessibilityLabel(label)
         table.style = .plain
         table.usesAlternatingRowBackgroundColors = true
         table.rowHeight = 20

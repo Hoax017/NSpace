@@ -30,7 +30,7 @@ final class OperationHistorySheetController: NSObject, NSTableViewDataSource, NS
         self.store = store
         self.host = host
         super.init()
-        let (scroll, table) = ToolUI.table(columns: [
+        let (scroll, table) = ToolUI.table(L10n.t("history.title"), columns: [
             ("date", L10n.t("history.column.date"), 140),
             ("action", L10n.t("history.column.action"), 120),
             ("items", L10n.t("history.column.items"), 240),
@@ -65,7 +65,7 @@ final class OperationHistorySheetController: NSObject, NSTableViewDataSource, NS
         case "items": text = Self.itemsText(group)
         default: text = Self.stateText(group)
         }
-        return ToolUI.cell(in: tableView, text: text, color: column == "state" && group.failure != nil ? .systemRed : .labelColor)
+        return ToolUI.cell(in: tableView, text: text, color: column == "state" && group.failure != nil ? Theme.troubleInk : .labelColor)
     }
 
     private static func itemsText(_ group: HistoryGroup) -> String {
@@ -96,6 +96,7 @@ final class OperationHistorySheetController: NSObject, NSTableViewDataSource, NS
             note.stringValue = Self.message(for: result)
             await reload()
             note.stringValue = Self.message(for: result)
+            Announcer.say(note.stringValue, from: panel)
         }
     }
 

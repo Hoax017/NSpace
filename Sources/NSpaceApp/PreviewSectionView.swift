@@ -51,7 +51,7 @@ final class PreviewSectionView: NSView {
     /// Built on first use: a hidden panel costs nothing
     private var preview: QLPreviewView?
     private let previewArea = NSView()
-    private let message = ToolUI.label("", size: 11, color: .tertiaryLabelColor)
+    private let message = ToolUI.label("", size: 11, color: .secondaryLabelColor)
     private let name = NSTextField(labelWithString: "")
     private let actions = ActionFlowView()
     private var subject: PreviewSubject?

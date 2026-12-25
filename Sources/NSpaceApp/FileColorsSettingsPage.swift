@@ -74,7 +74,7 @@ final class FileColorsSettingsPage: NSObject, SettingsPage {
 
         let add = NSButton(title: L10n.t("settings.rule.add"), target: self, action: #selector(addRule(_:)))
         errorLabel.font = .systemFont(ofSize: 11)
-        errorLabel.textColor = .systemRed
+        errorLabel.textColor = Theme.troubleInk
         errorLabel.isHidden = true
 
         let stack = NSStackView(views: [note, rows, add, errorLabel])
@@ -158,6 +158,7 @@ final class FileColorsSettingsPage: NSObject, SettingsPage {
                               target: self, action: action)
         button.isBordered = false
         button.toolTip = title
+        button.setAccessibilityLabel("\(title), \(tag + 1)")
         button.tag = tag
         return button
     }

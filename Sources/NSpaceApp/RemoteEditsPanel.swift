@@ -146,6 +146,7 @@ final class RemoteEditsPanelController: NSWindowController, NSTableViewDataSourc
         }
         if window?.isVisible != true { window?.center() }
         window?.orderFront(nil)
+        if let title = window?.title { Announcer.say(title, from: window, urgent: true) }
         if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
     }
 
@@ -204,7 +205,7 @@ final class RemoteEditsPanelController: NSWindowController, NSTableViewDataSourc
         case "server": return ToolUI.cell(in: tableView, text: Self.server(of: item.location), color: .secondaryLabelColor)
         default:
             let state = state(of: item)
-            let cell = ToolUI.cell(in: tableView, text: state.text, color: state.isTrouble ? .systemRed : .secondaryLabelColor)
+            let cell = ToolUI.cell(in: tableView, text: state.text, color: state.isTrouble ? Theme.troubleInk : .secondaryLabelColor)
             cell.toolTip = state.text
             return cell
         }
