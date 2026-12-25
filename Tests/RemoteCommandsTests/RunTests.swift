@@ -143,6 +143,20 @@ import Testing
         }
     }
 
+    /// Stopped between the files for ssh and its start
+    @Test func noFileStaysWhenSSHIsNeverStarted() async throws {
+        let door = SSHDoor(profile: ConnectionProfile(name: "test", kind: "sftp", host: "test.invalid"), credentials: NoCredentials(), trust: Trust(false))
+        var folder: URL?
+        await #expect(throws: CancellationError.self) {
+            try await door.enter(.command("true"), tool: SSHTool(configurationFiles: [])) { launch in
+                folder = launch.ssh?.folder
+                #expect(FileManager.default.fileExists(atPath: try #require(folder).path))
+                throw CancellationError()
+            }
+        }
+        #expect(!FileManager.default.fileExists(atPath: try #require(folder).path))
+    }
+
     @Test func lettingGoStopsIt() async throws {
         try await Bench.shell("/bin/sh") { bench in
             var run: CommandRun? = try bench.start("sleep 1000")

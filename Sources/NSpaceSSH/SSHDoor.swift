@@ -22,7 +22,12 @@ package final class SSHDoor: Sendable {
         // One more round for every server on the way that is new: jump hosts have keys too
         for _ in 0..<8 {
             do {
-                return try await start(try launch(service, tool, await trust.hostKeyTypes(host: server.host, port: server.port)))
+                let launch = try launch(service, tool, await trust.hostKeyTypes(host: server.host, port: server.port))
+                do { return try await start(launch) } catch {
+                    // Whoever started ssh removed them. When it was not even started, nobody did. They hold no secret.
+                    if let folder = launch.ssh?.folder { try? FileManager.default.removeItem(at: folder) }
+                    throw error
+                }
             } catch let unknown as UnknownHostKey {
                 let key = unknown.seen.key
                 // Accepted, given to ssh, and still unknown to it
