@@ -143,10 +143,15 @@ struct RealServerTests {
     /// Apache calls a tag weak for a second, and strong after that
     @Test func aVersionStaysTheSameWhenItsTagGrowsStrong() async throws {
         let place = try place()
-        let writer = try await place.provider.write(place.root.child("a"), options: WriteOptions())
-        try await writer.write(Data("x".utf8))
-        let fresh = try await writer.commit()
-        #expect(fresh.version?.strength == .weak)
+        // On a busy Mac the look after the upload can come more than a second later, when the tag is strong already
+        var seenYoung: FileEntry?
+        for number in 0..<20 where seenYoung == nil {
+            let writer = try await place.provider.write(place.root.child("a\(number)"), options: WriteOptions())
+            try await writer.write(Data("x".utf8))
+            let entry = try await writer.commit()
+            if entry.version?.strength == .weak { seenYoung = entry }
+        }
+        let fresh = try #require(seenYoung, "Apache never called a tag weak")
         try await Task.sleep(for: .milliseconds(2100))
         #expect(try await place.provider.stat(fresh.location) == fresh)
         // Somebody who looks at it only now gets a strong one
