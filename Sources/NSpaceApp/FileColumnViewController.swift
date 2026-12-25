@@ -331,7 +331,7 @@ final class FileColumnViewController: NSViewController, LocationAwareView {
 
     private func openFile(_ item: FileItem) {
         guard let url = item.location.localURL else {
-            RemoteGate.say(.notYet, in: view.window)
+            openOnServer([item])
             return
         }
         coordinator?.recordAccess(url)   // M28: opening a file = one usage record
@@ -449,6 +449,8 @@ final class FileColumnViewController: NSViewController, LocationAwareView {
 
     @objc func openWithApp(_ sender: Any?) {
         guard let item = sender as? NSMenuItem, let app = item.representedObject as? URL else { return }
+        guard !refuses(#selector(openWithApp(_:))) else { return }
+        if currentLocation.remote != nil { return openOnServer(selectedItems, with: app) }
         withLocalSelection(#selector(openWithApp(_:))) {
             NSWorkspace.shared.open($0, withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
         }
@@ -462,6 +464,7 @@ final class FileColumnViewController: NSViewController, LocationAwareView {
         panel.allowedContentTypes = [.application]
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         guard panel.runModal() == .OK, let app = panel.url else { return }
+        if currentLocation.remote != nil { return openOnServer(selectedItems, with: app) }
         NSWorkspace.shared.open(selectedURLs, withApplicationAt: app,
                                 configuration: NSWorkspace.OpenConfiguration())
     }

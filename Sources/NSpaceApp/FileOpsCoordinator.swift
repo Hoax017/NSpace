@@ -78,6 +78,9 @@ final class FileOpsCoordinator {
     var ownConnections: ConnectionCenter?
     var connections: ConnectionCenter? { ownConnections ?? .current }
 
+    /// Files of servers opened on this Mac. nil = the app's own, `RemoteEditing.current`.
+    var ownRemoteEditing: RemoteEditing?
+
     /// Usage learning (M28): carrier of the app-wide open/enter bookkeeping (AppDelegate injects the same instance; nil = no learning).
     var frecencyStore: FrecencyStore?
 

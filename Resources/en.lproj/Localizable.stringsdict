@@ -1351,5 +1351,21 @@
 			<string>%d items changed</string>
 		</dict>
 	</dict>
+	<key>edits.quit.title</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>The changes to %d file are not on a server yet</string>
+			<key>other</key>
+			<string>The changes to %d files are not on their server yet</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

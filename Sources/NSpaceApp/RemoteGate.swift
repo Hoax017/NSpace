@@ -9,7 +9,7 @@ enum RemoteGate {
     enum Reason: String, CaseIterable {
         /// Needs a file on this Mac, by its nature
         case localOnly = "remote.reason.localOnly"
-        /// Can work on a server, and is not wired yet: opening files comes with V6b
+        /// Can work on a server, and is not wired yet: opening links
         case notYet = "remote.reason.notYet"
         /// Works where the server has what it takes
         case unsupported = "remote.reason.unsupported"
@@ -43,8 +43,6 @@ enum RemoteGate {
     static let reasons: [Selector: Reason] = {
         let localOnly: [Selector] = [
             #selector(FileListViewController.toggleQuickLook(_:)),
-            #selector(FileListViewController.openWithApp(_:)),
-            #selector(FileListViewController.openWithOther(_:)),
             #selector(FileListViewController.openInTerminal(_:)),
             #selector(FileListViewController.airdropSelected(_:)),
             #selector(FileListViewController.editTags(_:)),
@@ -81,12 +79,23 @@ enum RemoteGate {
         switch action {
         case #selector(FileListViewController.openSelected(_:)):
             // Folders open in the pane, wherever they are
-            return selection().contains { !$0.isDirectory || $0.isPackage } ? .notYet : nil
+            return openingRefusal(of: selection().filter { !$0.isDirectory }, isReachable: isReachable)
+        case #selector(FileListViewController.openWithApp(_:)), #selector(FileListViewController.openWithOther(_:)):
+            let items = selection()
+            // A folder has no copy on this Mac that an app could open
+            return items.contains(where: \.isDirectory) ? .localOnly : openingRefusal(of: items, isReachable: isReachable)
         case #selector(FileListViewController.toggleQuickLook(_:)) where SpaceKey.togglesSelection:
             return nil
         default:
             return reasons[action] ?? (!isReachable && needsServer.contains(action) ? .offline : nil)
         }
+    }
+
+    /// Why these files of a server cannot be opened now. One with unsent changes is on this Mac, so it needs no server: the panel opens it.
+    static func openingRefusal(of files: [FileItem], isReachable: Bool) -> Reason? {
+        guard !files.isEmpty else { return nil }
+        if files.contains(where: \.isSymlink) { return .notYet }
+        return isReachable ? nil : .offline
     }
 
     /// For `validateMenuItem`: true when there is a reason, and the entry then says it.

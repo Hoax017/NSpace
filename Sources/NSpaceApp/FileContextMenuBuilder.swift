@@ -1,6 +1,7 @@
 import AppKit
 import NSpaceContracts
 import ArchiveEngine
+import UniformTypeIdentifiers
 
 /// Context menu builder: generates the menu from the selection; commands route by selector to the responder-chain actions of each content view (list/icon/column).
 /// A target only has to implement @objc actions of the same name to reuse it (unimplemented items gray out automatically: honest disabling).
@@ -130,15 +131,19 @@ enum FileContextMenuBuilder {
     // MARK: Open With submenu (lists apps + icons + default marker + Other…)
 
     private static func openWithSubmenu(for file: FileItem, target: AnyObject) -> NSMenuItem {
-        guard let url = file.location.localURL else {
-            return RemoteGate.disabledEntry("menu.openWith", symbol: "app.dashed", id: "openWith")
+        let url = file.location.localURL
+        // The entries below are validated by the view, which also knows whether the server can be reached
+        if url == nil, file.isDirectory || file.isSymlink {
+            return RemoteGate.disabledEntry("menu.openWith", symbol: "app.dashed", id: "openWith", reason: file.isSymlink ? .notYet : .localOnly)
         }
         let item = NSMenuItem(title: L10n.t("menu.openWith"), action: nil, keyEquivalent: "")
         item.image = NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil)
         tagged(item, "openWith")
         let submenu = NSMenu()
-        let apps = NSWorkspace.shared.urlsForApplications(toOpen: url)
-        let defaultApp = NSWorkspace.shared.urlForApplication(toOpen: url)
+        // On a server there is no file to ask about yet, only its name
+        let type = url == nil ? UTType(filenameExtension: (file.name as NSString).pathExtension) : nil
+        let apps = url.map(NSWorkspace.shared.urlsForApplications(toOpen:)) ?? type.map(NSWorkspace.shared.urlsForApplications(toOpen:)) ?? []
+        let defaultApp = url.map(NSWorkspace.shared.urlForApplication(toOpen:)) ?? type.map(NSWorkspace.shared.urlForApplication(toOpen:)) ?? nil
         for app in apps {
             let name = FileManager.default.displayName(atPath: app.path)
             let isDefault = app == defaultApp
@@ -159,7 +164,7 @@ enum FileContextMenuBuilder {
                                keyEquivalent: "")
         other.target = target
         submenu.addItem(other)
-        MetadataMenu.addDefaultAppEntries(to: submenu, file: file, apps: apps, target: target)
+        if url != nil { MetadataMenu.addDefaultAppEntries(to: submenu, file: file, apps: apps, target: target) }
         item.submenu = submenu
         return item
     }

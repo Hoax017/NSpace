@@ -95,7 +95,7 @@ private enum Kind: CaseIterable { case list, icons, columns }
             #expect(view.selectedURLs.isEmpty)
             let commands = RemoteGate.reasons.filter { view.responds(to: $0.key) }
             // The list has all of them, the others lack AirDrop and Extract To
-            #expect(commands.count >= 8, "\(kind)")
+            #expect(commands.count >= 6, "\(kind)")
             for (action, reason) in commands {
                 let item = entry(action)
                 #expect((view as? NSMenuItemValidation)?.validateMenuItem(item) == false, "\(kind) \(action)")
@@ -108,10 +108,17 @@ private enum Kind: CaseIterable { case list, icons, columns }
         #expect(await server.tree().count == 3)
     }
 
-    @Test func aFolderOpensInThePaneAndAFileDoesNotOpenYet() async throws {
+    @Test func aFolderOpensInThePaneAndAFileInItsApp() async throws {
         let server = try await server()
         let coordinator = coordinator()
-        let open = #selector(FileListViewController.openSelected(_:))
+        let dir = try FaultFixture.tempDir("nspace-remotegate")
+        defer { FaultFixture.remove(dir) }
+        let editing = RemoteEditing(directory: dir.appendingPathComponent("Edits"), fileSystems: OneServer(server: server))
+        coordinator.ownRemoteEditing = editing
+        var opened: [(name: String, app: URL?)] = []
+        editing.opener = { opened.append(($0.lastPathComponent, $1)) }
+        let open = #selector(FileListViewController.openSelected(_:)), with = #selector(FileListViewController.openWithApp(_:))
+        let textEdit = URL(fileURLWithPath: "/System/Applications/TextEdit.app")
         for kind in Kind.allCases {
             let view = await show(kind, server, coordinator)
             var visited: [FileLocation] = []
@@ -124,15 +131,39 @@ private enum Kind: CaseIterable { case list, icons, columns }
             #expect((view as? NSMenuItemValidation)?.validateMenuItem(entry(open)) == true, "\(kind)")
             #expect(said { view.perform(open, with: nil) }.isEmpty, "\(kind)")
             #expect(visited == [server.location("docs")], "\(kind)")
+            let folderEntry = entry(with)
+            #expect((view as? NSMenuItemValidation)?.validateMenuItem(folderEntry) == false, "\(kind)")
+            #expect(folderEntry.toolTip == Reason.localOnly.text, "\(kind)")
 
             await select(["a.txt"], in: view, server)
             visited = []
-            let item = entry(open)
-            #expect((view as? NSMenuItemValidation)?.validateMenuItem(item) == false, "\(kind)")
-            #expect(item.toolTip == Reason.notYet.text, "\(kind)")
-            #expect(said { view.perform(open, with: nil) } == [.notYet], "\(kind)")
+            opened = []
+            #expect((view as? NSMenuItemValidation)?.validateMenuItem(entry(open)) == true, "\(kind)")
+            #expect(said { view.perform(open, with: nil) }.isEmpty, "\(kind)")
+            await eventually("opened") { opened.count == 1 && editing.downloads.isEmpty }
+            let item = entry(with)
+            item.representedObject = textEdit
+            #expect((view as? NSMenuItemValidation)?.validateMenuItem(item) == true, "\(kind)")
+            #expect(said { view.perform(with, with: item) }.isEmpty, "\(kind)")
+            await eventually("opened in an app") { opened.count == 2 && editing.downloads.isEmpty }
+            #expect(opened.map(\.name) == ["a.txt", "a.txt"], "\(kind)")
+            #expect(opened.map(\.app) == [nil, textEdit], "\(kind)")
             #expect(visited.isEmpty, "\(kind)")
         }
+    }
+
+    @Test func aLinkDoesNotOpenYetAndNothingOpensWithoutTheServer() {
+        let place = InMemoryFileSystem().root, open = #selector(FileListViewController.openSelected(_:))
+        func item(link: Bool) -> FileItem {
+            FileItem(location: .remote(RemoteLocation(connection: place.remote!.connection).appending(RemoteName("a")!)), name: "a", isDirectory: false,
+                     isPackage: false, isSymlink: link, isHidden: false, size: 1, modified: nil, created: nil, contentTypeID: nil)
+        }
+        #expect(RemoteGate.reason(for: open, folder: place, isReachable: true, selection: [item(link: true)]) == .notYet)
+        #expect(RemoteGate.reason(for: open, folder: place, isReachable: true, selection: [item(link: false)]) == nil)
+        #expect(RemoteGate.reason(for: open, folder: place, isReachable: false, selection: [item(link: false)]) == .offline)
+        #expect(RemoteGate.reason(for: open, folder: place, isReachable: false, selection: []) == nil)
+        let menu = FileContextMenuBuilder.menu(selection: [item(link: true)], folder: place, target: NSObject())
+        #expect(menu.items.first { $0.identifier?.rawValue == "openWith" }?.toolTip == Reason.notYet.text)
     }
 
     @Test func theContextMenuKeepsItsEntriesAndGraysThem() async throws {
@@ -154,8 +185,12 @@ private enum Kind: CaseIterable { case list, icons, columns }
                 #expect(item?.accessibilityHelp() == Reason.localOnly.text, "\(id) says why to VoiceOver")
             }
         }
-        check(zip, ["openWith", "tags", "editComment", "fileColor"])
-        check(folder, ["editFolderIcon"])
+        check(zip, ["tags", "editComment", "fileColor"])
+        check(folder, ["openWith", "editFolderIcon"])
+        // By its name: there is no file on this Mac to ask about
+        let apps = try #require(zip.items.first { $0.identifier?.rawValue == "openWith" }?.submenu)
+        #expect(apps.items.last?.action == #selector(FileListViewController.openWithOther(_:)))
+        #expect(apps.items.contains { $0.action == #selector(FileListViewController.openWithApp(_:)) })
         check(blank, ["filterByTag", "sortByTags"])
         let ids = Set(zip.items.compactMap { $0.identifier?.rawValue })
         #expect(ids.isSuperset(of: ["compress", "compressWithPassword", "extract", "extractTo", "browseArchive", "moveToTrash", "hideItems"]))

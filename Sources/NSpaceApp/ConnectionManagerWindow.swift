@@ -503,8 +503,13 @@ final class ConnectionManagerWindowController: NSWindowController, NSOutlineView
     @objc func deleteSelected(_ sender: Any?) {
         guard canPresent, let row = selected else { return }
         let name = row.name, isFolder = row.folder != nil, id = row.id
-        Task {
-            guard await ask(L10n.f("connections.delete.title", name), L10n.t(isFolder ? "connections.delete.folder" : "connections.delete.message"),
+        var message = L10n.t(isFolder ? "connections.delete.folder" : "connections.delete.message")
+        // They stay on this Mac, and can no longer be sent
+        if !isFolder, let unsent = RemoteEditing.current?.unsent(on: id), !unsent.isEmpty {
+            message += "\n\n" + L10n.f("connections.delete.unsent", unsent.compactMap(\.location.displayName).joined(separator: ", "))
+        }
+        Task { [message] in
+            guard await ask(L10n.f("connections.delete.title", name), message,
                             action: L10n.t("connections.delete.confirm")) else { return }
             await delete(id, isFolder: isFolder, name: name)
         }

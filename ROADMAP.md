@@ -314,9 +314,9 @@ Sequential. Nothing in phases 3 and 4 starts before this is merged. Depends on L
 - [x] **V5** (M) Remote listing cache, offline state and reconnect
   - [x] V5a: pod `RemoteSession`, a provider around another one, with the cache, repeated reads, polling, and the state of the connection
   - [x] V5b: age and offline mark in the pane, disabled commands, Reconnect. `ConnectionCenter` hands out one `RemoteSession` per connection, and `ServerFolder` follows one folder of it, only while its pane can be seen. The "server is offline" reason applies to each command as V3c opens it on servers
-- [ ] **V6** (M) Edit remote files: download, watch, upload, with a dirty files panel
+- [x] **V6** (M) Edit remote files: download, watch, upload, with a dirty files panel
   - [x] V6a: pod `RemoteEdits`. Unsent changes survive a crash, a failed upload and a changed remote file. The server's file is replaced only if it is still the one that was opened, or when the user says so
-  - [ ] V6b: open a remote file, the panel of unsent changes, a question at quit. After V3c
+  - [x] V6b: files of a server open in their app, saves are sent by themselves, conflicts and unsent changes are in a panel (Go > Files Open from Servers), and quitting asks. `RemoteEditing` decides when to send, the pod whether it may. Tested with in-memory servers and the real folder watcher, without real editors. Not yet: Quick Look on a server, opening links, a new attempt by itself when a lost connection is back (saving again or Try Again does it)
 - [x] **V7** (M) Conformance test suite every provider must pass
   - [x] V7a: one function per rule (`Tests/NSpaceTestSupport/ProviderConformance.swift`), passed by every in-memory profile. A provider with one planted mistake fails each time
   - [x] V7a on `LocalFiles`: every rule in temporary folders, except the one that would use the real Trash. Listings now carry a version, which adds about 10 % to a folder of 50,000 files
@@ -723,6 +723,20 @@ Use a folder made for the test, on a server that you can lose files on.
 - [ ] An app copied from a server asks before it opens for the first time, as a download does
 - [ ] Offline, these commands are disabled and say that the server cannot be reached
 - [ ] The messages in English and in French fit, and none shows raw words of the server
+
+### Edit files on a server (V6b)
+
+- [ ] Double-click, Return, ⌘↓, Open and Open With on a text, a PDF and an image, in list, icon and column views. Folders still open in the pane
+- [ ] A large file: the panel comes up with the progress, Cancel stops it and leaves nothing, and the panel goes away when the file opens
+- [ ] Save in TextEdit, Preview, Pages, Xcode or VS Code, vim, and an Office app if you have one: a message says that the file is on the server, and it is. Save twice quickly, and during a slow upload: the last version arrives
+- [ ] Change the file on the server from elsewhere, then save here: the panel asks. Return and Esc change nothing, and each of the three choices does what it says. TextEdit shows the server's version after it was kept
+- [ ] Turn Wi-Fi off, save, and turn it on again: the panel shows the failure, and Try Again sends it
+- [ ] Quit with an unsent change: Return and Esc stay. "Quit, Upload Later" quits within seconds with the server off, and the next launch shows the change. Log out of macOS with one: the question comes and holds the logout
+- [ ] Force Quit NSpace, save in the editor, start NSpace again: the change is offered, and not sent unasked
+- [ ] Delete a connection with an unsent change: the question names the file. Show Local Copy leads to it
+- [ ] Discard asks first, and Return keeps the change
+- [ ] Open a `.command` file and an installer from a server, the first again after saving it in an editor: macOS warns as for a download, and nothing runs by itself
+- [ ] The panel in light and dark mode, in English and French, with the keyboard only, and with VoiceOver
 
 ### SFTP (after V4c)
 

@@ -766,7 +766,7 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget, Loca
             coordinator?.recordAccess(url)   // M28: opening a file = one usage record
             NSWorkspace.shared.open(url)
         } else {
-            RemoteGate.say(.notYet, in: view.window)
+            openOnServer([item])
         }
     }
 
@@ -817,6 +817,8 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget, Loca
 
     @objc func openWithApp(_ sender: Any?) {
         guard let item = sender as? NSMenuItem, let app = item.representedObject as? URL else { return }
+        guard !refuses(#selector(openWithApp(_:))) else { return }
+        if currentLocation.remote != nil { return openOnServer(selectedItems, with: app) }
         withLocalSelection(#selector(openWithApp(_:))) {
             NSWorkspace.shared.open($0, withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
         }
@@ -830,6 +832,7 @@ final class FileIconGridViewController: NSViewController, FileRevealTarget, Loca
         panel.allowedContentTypes = [.application]
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         guard panel.runModal() == .OK, let app = panel.url else { return }
+        if currentLocation.remote != nil { return openOnServer(selectedItems, with: app) }
         NSWorkspace.shared.open(selectedURLs, withApplicationAt: app,
                                 configuration: NSWorkspace.OpenConfiguration())
     }

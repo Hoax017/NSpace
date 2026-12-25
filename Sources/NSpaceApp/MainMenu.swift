@@ -200,6 +200,7 @@ enum MainMenu {
         KeyBindings.apply("quickLauncher", to: quickLauncher)
         KeyBindings.apply("connections", to: goMenu.addItem(withTitle: L10n.t("menu.connections"),
                                                             action: #selector(AppDelegate.showConnections(_:)), keyEquivalent: ""))
+        goMenu.addItem(withTitle: L10n.t("menu.remoteEdits"), action: #selector(AppDelegate.showRemoteEdits(_:)), keyEquivalent: "")
         goMenu.addItem(withTitle: L10n.t("menu.reconnect"), action: #selector(PaneViewController.reconnect(_:)), keyEquivalent: "")
         goMenu.addItem(.separator())
         // Focused search: default ⌘F current folder / ⇧⌘F global (rebindable in settings)
