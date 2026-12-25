@@ -292,7 +292,7 @@ What the check changed in the contract:
 - **WebDAV and Drive delete folders recursively**, always. Hence the duty to look first when `recursively` is false. An item added between the look and the delete is lost, which such a server cannot prevent.
 - **FTP and SFTP versions are weak.** Equal weak versions prove nothing. V6 therefore keeps the downloaded original and says "possibly changed" when only a weak check is available.
 - **SFTP names can be any bytes.** Hence an `ItemID` with the raw bytes next to a readable name.
-- **SMB** is mounted by macOS already, and a mounted share is a `.local` location. P4 stays with that (section 7). The contract allows both.
+- **SMB** is mounted by macOS already, and a mounted share is a `.local` location. P4 stays with that (section 7, and 4.5). The contract allows both.
 
 ### 4.1 WebDAV as built (P3)
 
@@ -441,6 +441,26 @@ If step 3 is refused, the old file gets its name back. If the answer is lost, a 
 **Connections.** Each open file has its own. When the server allows no more (421, or 530 next to one that works), a call waits for one to be given back, and then says so.
 
 **Not done.** Proxies, client certificates, `ACCT`, active mode, and links to folders that only LIST shows as links.
+
+### 4.5 SMB as built (P4)
+
+SMB has no provider. macOS mounts the share (`NetFSMountURLAsync`), and its folder is a `.local` location. The pod `NetworkShares` holds the rules, behind a protocol for what macOS does (`ShareSystem`), so tests mount nothing. `ConnectionCenter+Shares.swift` joins it to the saved connections.
+
+**Places.** A `.remote` location on an SMB connection stands for a folder that cannot be shown now: a saved tab, or a pane whose share went away. Nothing is listed or changed through it. It becomes the local folder once the share is mounted, by whomever, and its server has answered. A folder on the share of a saved connection is saved in the session as such a place. A connection without a share is to all shares of its server, and the first part of a path is then the share.
+
+**Mounting.**
+- Only an `smb://` address made by the pod goes to NetFS. It holds the server, the port and the share, never an account. Name and password go in as separate arguments.
+- A share that is in macOS's mount table is used as it is. One that is mounted with another account is refused, not mounted a second time. Servers are compared by name; when one is known under two names, macOS's own "already mounted" is the second check. Nothing is unmounted at quit.
+- With a user name, the password comes from NSpace's store and dialog, and macOS shows no dialog. Without one, macOS asks. A guest is only who ticked "Connect as a guest". Without a share, macOS shows its own list.
+- A cancelled request is cancelled in NetFS. If macOS was just done, the share can still appear in the sidebar.
+
+**Mount options.** `nosuid` and `nodev` are set: a server must not hand this Mac programs with another user's rights, or devices. The soft mount stays on, so that macOS gives up on a server that is gone. `quarantine` is not set: it would mark files for every app that uses the share, the Finder does not do it, and its effect on a share is not tested. A share the Finder mounted keeps the Finder's options.
+
+**Signing and encryption.** macOS and the server agree on them. NetFS neither reports the result nor lets an app require it, so NSpace cannot tell whether a connection is encrypted, and says so in the settings of the connection. A server that refuses what macOS requires gives an error with a number at most. A user can require both for all shares in `/etc/nsmb.conf` (`signing_required`, `force_sess_encrypt`), and `smbutil statshares -a` shows what a mounted share uses. SMB has no server identity to confirm either.
+
+**A server that stops answering.** What is mounted is read from the kernel's table (`getfsstat` with `MNT_NOWAIT`), which asks no server. The sidebar, saved bookmarks, the shelf, the status bar and the Trash checks use it, and take the path and the numbers it has instead of asking the share. The first question to a share is asked away from the main thread, with a limit of 5 seconds. A share that stays silent is not asked again until that question comes back, since each one holds a thread. At launch, a tab on a silent share without a saved connection opens the home folder. The limit accepted in section 7 stays: an open pane whose server goes away can still block in what asks the disk directly.
+
+**Disconnecting.** macOS is asked to unmount, without force. When a file is open, or the server is silent for 20 seconds, NSpace says so and asks before it forces.
 
 ## 5. The in-memory provider
 

@@ -12,6 +12,7 @@ let pods: [String] = ["DirectoryReader", "Transfer", "PathComplete", "DirectoryW
     + ["WebDAV"]   // P3
     + ["S3"]   // P5
     + ["FTP"]   // P2
+    + ["NetworkShares"]   // P4
 
 /// Pods that reach a server themselves share one checked way out, which alone may make a URLSession or a socket
 let webPods: Set<String> = ["WebDAV", "S3", "FTP"]

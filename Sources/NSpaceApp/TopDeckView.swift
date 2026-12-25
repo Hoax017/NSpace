@@ -347,7 +347,7 @@ final class TopDeckView: NSVisualEffectView {
                                     action: #selector(navHistoryPicked(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = NavHistoryPick(forward: forward, index: i)
-            let icon = place.localURL.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSWorkspace.shared.icon(for: .folder)
+            let icon = place.localURL.map(PlaceIcon.icon) ?? NSWorkspace.shared.icon(for: .folder)
             icon.size = NSSize(width: 14, height: 14)
             item.image = icon
         }

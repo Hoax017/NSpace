@@ -1,4 +1,5 @@
 import AppKit
+import NetworkShares
 import NSpaceContracts
 import NSpaceKernel
 import BookmarkStore
@@ -58,10 +59,10 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
         self.coordinator.ownConnections = connections
         self.coordinator.frecencyStore = frecencyStore   // M28: app-wide open/enter accounting
         self.coordinator.trashLedger = trashLedger       // "Put Back" ledger (same instance app-wide)
-        let model = SidebarModel(bookmarkStore: BookmarkStore(directory: supportDir), defaults: defaults)
+        let model = SidebarModel(bookmarkStore: BookmarkStore(directory: supportDir, isOnNetwork: { Mount.network(at: $0) != nil }), defaults: defaults)
         model.ownConnections = connections
         self.sidebar = SidebarViewController(model: model)
-        self.stashShelf = StashShelfController(store: StashStore(directory: supportDir))
+        self.stashShelf = StashShelfController(store: StashStore(directory: supportDir, isOnNetwork: { Mount.network(at: $0) != nil }))
 
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1100, height: 700),

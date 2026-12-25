@@ -1356,7 +1356,6 @@
 "connections.problem.regionInvalid" = "The region can only have letters, digits and dashes.";
 "connections.problem.regionMissing" = "Enter a region, or the server of another S3 service.";
 "connections.problem.shareInvalid" = "Enter only the name of the share, and put folders in the initial path.";
-"connections.problem.shareMissing" = "Enter the name of the share.";
 "connections.problem.userInvalid" = "The user name cannot start with a dash or contain a colon. The password has its own field.";
 "connections.problem.userMissing" = "Enter a user name.";
 "connections.save" = "Save";
@@ -1570,3 +1569,36 @@
 "edits.uploadNow" = "Upload Now";
 "menu.remoteEdits" = "Files Open from Servers";
 "toast.edits.sent" = "“%@” was saved on the server";
+
+/* SMB shares (P4) */
+"connections.caution.smb" = "macOS makes this connection and agrees with the server on signing and encryption. NSpace is not told whether it is encrypted.";
+"connections.option.guest" = "Connect as a guest";
+"connections.placeholder.macOSAsks" = "Empty: macOS asks";
+"connections.placeholder.share" = "Empty: macOS shows the list";
+"shares.force.app" = "“%@” still has files on it open.";
+"shares.force.busy" = "Files on it are still open.";
+"shares.force.silent" = "Its server does not answer, so macOS cannot disconnect it in the usual way.";
+"shares.force.title" = "Disconnect “%@” anyway?";
+"shares.force.warning" = "Changes that are not saved yet are lost, and copies to or from the share stop.";
+"shares.force.yes" = "Disconnect Anyway";
+"shares.stays.title" = "“%@” is still connected";
+"sidebar.mounted" = "Connected";
+"The share was not connected, because the sign-in was cancelled." = "The share was not connected, because the sign-in was cancelled.";
+"The server refused the name or the password." = "The server refused the name or the password.";
+"The server does not let guests in." = "The server does not let guests in.";
+"This account may not use the share." = "This account may not use the share.";
+"The server has locked or restricted this account." = "The server has locked or restricted this account.";
+"The password of this account has expired. It has to be changed on the server first." = "The password of this account has expired. It has to be changed on the server first.";
+"The server cannot be reached." = "The server cannot be reached.";
+"The server of this share does not answer." = "The server of this share does not answer.";
+"The server has no share with this name." = "The server has no share with this name.";
+"The server has no share for this account." = "The server has no share for this account.";
+"This Mac and the server have no way to sign in, or no version of SMB, in common." = "This Mac and the server have no way to sign in, or no version of SMB, in common.";
+"The share is already mounted. The sidebar shows it under Locations." = "The share is already mounted. The sidebar shows it under Locations.";
+"The share is already mounted with another account. Disconnect it first, or use that account." = "The share is already mounted with another account. Disconnect it first, or use that account.";
+"This share is not connected." = "This share is not connected.";
+"The share has no such folder." = "The share has no such folder.";
+"This address leads to a place that is not on the share." = "This address leads to a place that is not on the share.";
+"Files on the share are still open." = "Files on the share are still open.";
+"macOS could not disconnect the share." = "macOS could not disconnect the share.";
+"macOS could not mount the share (error %@)." = "macOS could not mount the share (error %@).";

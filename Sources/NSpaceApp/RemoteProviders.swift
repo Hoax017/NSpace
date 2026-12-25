@@ -1,5 +1,6 @@
 import Connections
 import FTP
+import NetworkShares
 import NSpaceContracts
 import S3
 import SFTP
@@ -18,16 +19,21 @@ struct RemoteProviders: Sendable {
         (.ftps, { try FTP(profile: $0, credentials: $1, trust: $2) }),
         (.s3, { try S3(profile: $0, credentials: $1, trust: $2) }),
         (.webdav, { try WebDAV(profile: $0, credentials: $1, trust: $2) }),
-    ])
+    ], shares: NetworkShares())
 
+    /// SMB has no provider: macOS mounts the share, whose files are then on this Mac. See `ConnectionCenter+Shares.swift`.
+    let shares: NetworkShares?
     private let makers: [ConnectionKind: Make]
 
-    init(_ makers: [(ConnectionKind, Make)]) { self.makers = Dictionary(uniqueKeysWithValues: makers) }
+    init(_ makers: [(ConnectionKind, Make)], shares: NetworkShares? = nil) {
+        self.makers = Dictionary(uniqueKeysWithValues: makers)
+        self.shares = shares
+    }
 
     subscript(kind: ConnectionKind) -> Make? { makers[kind] }
 
     /// Why a connection of this kind cannot be opened, or nil when it can
     func refusal(of kind: ConnectionKind) -> String? {
-        makers[kind] == nil ? L10n.f("connections.connect.unavailable", ConnectionText.kind(kind)) : nil
+        makers[kind] == nil && (kind != .smb || shares == nil) ? L10n.f("connections.connect.unavailable", ConnectionText.kind(kind)) : nil
     }
 }

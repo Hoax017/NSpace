@@ -1,4 +1,5 @@
 import AppKit
+import NetworkShares
 import NSpaceContracts
 import SessionStore
 import ViewStyles
@@ -73,6 +74,9 @@ final class PaneViewController: NSViewController {
     /// Inline address bar error hint (path missing/no permission): red text at the right end, fades after 1.5s; no alert (spec craftsmanship invariant)
     private let pathHint = NSTextField(labelWithString: "")
     private var pathHintFadeWorkItem: DispatchWorkItem?
+    /// Looks for the share of a place that is not mounted: see `PaneViewController+Shares.swift`
+    var shareTask: Task<Void, Never>?
+    var shareKey: UUID?
     private let contentContainer = NSView()
     let statusBar = StatusBarView()   // internal: tests read it
     private(set) var isActivePane = false
@@ -139,6 +143,9 @@ final class PaneViewController: NSViewController {
             name: NSWindow.didResignKeyNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(occlusionChanged(_:)),
                                                name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        let volumes = NSWorkspace.shared.notificationCenter
+        volumes.addObserver(self, selector: #selector(volumeWentAway(_:)), name: NSWorkspace.didUnmountNotification, object: nil)
+        volumes.addObserver(self, selector: #selector(volumeArrived(_:)), name: NSWorkspace.didMountNotification, object: nil)
         statusBar.onServerAction = { [weak self] in
             self?.onRequestFocus?()
             self?.reconnect(nil)
@@ -418,6 +425,7 @@ final class PaneViewController: NSViewController {
 
     /// The window closes: nothing runs on for it, whoever still holds it
     func letGo() {
+        stopFindingShare()
         activeTab.model.stopWatching()
         activeTab.columnVC?.suspend()
     }
@@ -602,7 +610,9 @@ final class PaneViewController: NSViewController {
         applyLocation()
     }
 
-    private func applyLocation() {
+    func applyLocation() {
+        stopFindingShare()
+        noteLostShare()
         let styledMode = prepareFolderStyle(for: activeTab.browser.location)
         activeTab.model.navigate(to: activeTab.browser.location)
         finishFolderStyle(styledMode)
@@ -611,6 +621,7 @@ final class PaneViewController: NSViewController {
             activeTab.columnVC?.showDirectory(activeTab.browser.location)
         }
         refreshChrome()
+        findShare()
     }
 
     // MARK: View mode switching (M9: ⌘1 icons / ⌘2 list / ⌘3 columns; selection carried over by location)
@@ -658,7 +669,7 @@ final class PaneViewController: NSViewController {
     // MARK: Session snapshot/restore (M11; SessionStore contract)
 
     func sessionPane() -> SessionPane {
-        SessionPane(tab: SessionTab(location: activeTab.browser.location,
+        SessionPane(tab: SessionTab(location: savedLocation(of: activeTab.browser.location),
                                     sortKey: activeTab.model.sort.key.rawValue,
                                     sortAscending: activeTab.model.sort.ascending,
                                     includeHidden: activeTab.model.includeHidden,
@@ -684,11 +695,14 @@ final class PaneViewController: NSViewController {
             mountActiveTab()
             refreshChrome()
         }
+        findShare()
     }
 
     /// A tab on a server keeps its place, also when nothing can reach it now: the pane then shows why.
     static func restoredLocation(of tab: SessionTab) -> FileLocation {
-        if let location = tab.location { return location }
+        if let location = tab.location { return ConnectionCenter.current?.answeredFolder(of: location) ?? location }
+        // Not asked here, on the main thread: its server may be gone. At launch it was, by `ConnectionCenter.settle`.
+        if Mount.network(at: tab.path) != nil { return FileLocation(onThisMac: URL(fileURLWithPath: tab.path, isDirectory: true)) }
         let fm = FileManager.default
         var isDir: ObjCBool = false
         return FileLocation(onThisMac: (fm.fileExists(atPath: tab.path, isDirectory: &isDir) && isDir.boolValue)
@@ -789,11 +803,12 @@ final class PaneViewController: NSViewController {
     @objc private func connectionsChanged(_ note: Notification) {
         let location = activeTab.browser.location
         if location.remote != nil { breadcrumb.setLocation(location) }
+        findShare()     // Another pane, the sidebar or the Finder may have connected it
     }
 
     /// In-place feedback for an invalid path: red text at the right end of the address bar, fading after 1.5s (no alert; spec craftsmanship invariant).
     /// A longer message, from a server, stays longer.
-    private func flashPathHint(_ message: String) {
+    func flashPathHint(_ message: String) {
         showPathHint(message, color: .systemRed)
         let fade = DispatchWorkItem { [weak self] in
             guard let self else { return }
@@ -809,7 +824,7 @@ final class PaneViewController: NSViewController {
     }
 
     /// Stays until it is hidden or replaced
-    private func showPathHint(_ message: String, color: NSColor) {
+    func showPathHint(_ message: String, color: NSColor) {
         pathHintFadeWorkItem?.cancel()
         pathHintFadeWorkItem = nil
         pathHint.textColor = color
@@ -823,7 +838,7 @@ final class PaneViewController: NSViewController {
                                         .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
 
-    private func hidePathHint() {
+    func hidePathHint() {
         pathHintFadeWorkItem?.cancel()
         pathHintFadeWorkItem = nil
         pathHint.isHidden = true
@@ -982,7 +997,9 @@ final class PaneViewController: NSViewController {
     }
 
     /// Asks the server again, which signs in and connects as needed. What is on screen stays until it answers.
-    @objc func reconnect(_ sender: Any?) { reloadActiveList() }
+    @objc func reconnect(_ sender: Any?) {
+        if isOnMissingShare { findShare(connecting: true) } else { reloadActiveList() }
+    }
 
     /// Visibility of the "Empty" button: shown only at a **Trash root** and while not editing the address.
     /// Width goes to zero rather than just isHidden: hidden views still take Auto Layout space,

@@ -157,6 +157,15 @@ final class SidebarViewController: NSViewController {
         let row = outline.row(for: sender)
         guard row >= 0, let leaf = outline.item(atRow: row) as? SidebarLeafNode,
               case let .volume(vol) = leaf.payload else { return }
+        // A share is let go of by its server, which can take a while and may never answer
+        if vol.isNetwork, let center = model.connections {
+            sender.isEnabled = false
+            Task {
+                if await center.disconnectShare(at: vol.url.path) { Toast.show(L10n.f("toast.ejected", vol.name), in: view.window) }
+                sender.isEnabled = true
+            }
+            return
+        }
         do {
             try model.eject(vol)
             Toast.show(L10n.f("toast.ejected", vol.name), in: view.window)

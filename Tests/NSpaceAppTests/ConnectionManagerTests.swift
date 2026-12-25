@@ -165,7 +165,7 @@ private final class RefusingCredentialStore: CredentialStore, @unchecked Sendabl
 
     @Test func theAppHasAReasonForEveryKindWithoutAProvider() {
         for kind in ConnectionKind.allCases {
-            #expect((RemoteProviders.app.refusal(of: kind) == nil) == (RemoteProviders.app[kind] != nil))
+            #expect((RemoteProviders.app.refusal(of: kind) == nil) == (RemoteProviders.app[kind] != nil || kind == .smb), "macOS does SMB")
         }
     }
 

@@ -29,8 +29,7 @@ extension SavedConnection {
             check(sftp.identityPath.isEmpty, .identityMissing)
             check(!sftp.identityPath.isEmpty && !Self.isLocalPath(sftp.identityPath), .identityInvalid)
         case .smb(let smb):
-            check(smb.share.isEmpty, .shareMissing)
-            check(smb.share.hasControlCharacter || smb.share.contains { "/\\:".contains($0) }, .shareInvalid)
+            check(smb.share.hasControlCharacter || smb.share.contains { "/\\:".contains($0) } || [".", ".."].contains(smb.share), .shareInvalid)
             check(smb.domain.hasControlCharacter || smb.domain.contains { "/\\:@".contains($0) }, .domainInvalid)
         case .s3(let s3):
             check(s3.region.isEmpty && host.isEmpty, .regionMissing)

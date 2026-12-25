@@ -54,7 +54,7 @@ struct ConnectionForm {
         case .ftp: .ftp(ftp)
         case .ftps: .ftps(ftps)
         case .webdav: .webdav(webdav)
-        case .smb: .smb(SMBOptions(share: Self.trimmed(smb.share), domain: Self.trimmed(smb.domain)))
+        case .smb: .smb(SMBOptions(share: Self.trimmed(smb.share), domain: Self.trimmed(smb.domain), guest: smb.guest))
         case .s3: .s3(S3Options(region: Self.trimmed(s3.region), bucket: Self.trimmed(s3.bucket), pathStyle: s3.pathStyle, usesTLS: s3.usesTLS))
         }
     }

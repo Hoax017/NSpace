@@ -1,4 +1,5 @@
 import Foundation
+import NetworkShares
 import NSpaceContracts
 import DirectoryReader
 import DirectoryWatch
@@ -379,7 +380,7 @@ final class DirectoryViewModel {
         isSuspended = false
         syncServer()
         watcher?.resume()
-        let changed = currentMTime() != suspendedMTime
+        let changed = isOnNetwork || currentMTime() != suspendedMTime
         suspendedMTime = nil
         if changed {
             if let folder = location.localURL { Task { await Engines.folderSize.invalidate(folder) } }
@@ -387,9 +388,13 @@ final class DirectoryViewModel {
         }
     }
 
+    /// On a share, whose server the main thread must not wait for
+    private var isOnNetwork: Bool { location.localURL.map { Mount.network(at: $0.path) != nil } ?? false }
+
     /// Read-only stat (BG-1 allows reads): the directory's contentModificationDate
     private func currentMTime() -> Date? {
-        (try? location.localURL?.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        guard !isOnNetwork else { return nil }
+        return (try? location.localURL?.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
     }
 
     deinit {

@@ -1356,7 +1356,6 @@
 "connections.problem.regionInvalid" = "La région ne peut contenir que des lettres, des chiffres et des tirets.";
 "connections.problem.regionMissing" = "Saisissez une région, ou le serveur d’un autre service S3.";
 "connections.problem.shareInvalid" = "Saisissez uniquement le nom du partage, et indiquez les dossiers dans le chemin initial.";
-"connections.problem.shareMissing" = "Saisissez le nom du partage.";
 "connections.problem.userInvalid" = "Le nom d’utilisateur ne peut pas commencer par un tiret ni contenir deux-points. Le mot de passe a son propre champ.";
 "connections.problem.userMissing" = "Saisissez un nom d’utilisateur.";
 "connections.save" = "Enregistrer";
@@ -1570,3 +1569,36 @@
 "edits.uploadNow" = "Envoyer maintenant";
 "menu.remoteEdits" = "Fichiers ouverts depuis des serveurs";
 "toast.edits.sent" = "« %@ » a été enregistré sur le serveur";
+
+/* SMB shares (P4) */
+"connections.caution.smb" = "macOS établit cette connexion et convient avec le serveur de la signature et du chiffrement. NSpace ne sait pas si elle est chiffrée.";
+"connections.option.guest" = "Se connecter en tant qu’invité";
+"connections.placeholder.macOSAsks" = "Vide : macOS demande";
+"connections.placeholder.share" = "Vide : macOS affiche la liste";
+"shares.force.app" = "« %@ » y a encore des fichiers ouverts.";
+"shares.force.busy" = "Des fichiers y sont encore ouverts.";
+"shares.force.silent" = "Son serveur ne répond pas, macOS ne peut donc pas le déconnecter normalement.";
+"shares.force.title" = "Déconnecter « %@ » quand même ?";
+"shares.force.warning" = "Les modifications non enregistrées sont perdues, et les copies depuis ou vers le partage s’arrêtent.";
+"shares.force.yes" = "Déconnecter quand même";
+"shares.stays.title" = "« %@ » est toujours connecté";
+"sidebar.mounted" = "Connecté";
+"The share was not connected, because the sign-in was cancelled." = "Le partage n’a pas été connecté, car l’identification a été annulée.";
+"The server refused the name or the password." = "Le serveur a refusé le nom ou le mot de passe.";
+"The server does not let guests in." = "Le serveur n’accepte pas les invités.";
+"This account may not use the share." = "Ce compte n’a pas le droit d’utiliser le partage.";
+"The server has locked or restricted this account." = "Le serveur a verrouillé ou restreint ce compte.";
+"The password of this account has expired. It has to be changed on the server first." = "Le mot de passe de ce compte a expiré. Il faut d’abord le changer sur le serveur.";
+"The server cannot be reached." = "Le serveur est injoignable.";
+"The server of this share does not answer." = "Le serveur de ce partage ne répond pas.";
+"The server has no share with this name." = "Le serveur n’a pas de partage de ce nom.";
+"The server has no share for this account." = "Le serveur n’a aucun partage pour ce compte.";
+"This Mac and the server have no way to sign in, or no version of SMB, in common." = "Ce Mac et le serveur n’ont aucun mode d’identification, ou aucune version de SMB, en commun.";
+"The share is already mounted. The sidebar shows it under Locations." = "Le partage est déjà monté. La barre latérale l’affiche dans la section des emplacements.";
+"The share is already mounted with another account. Disconnect it first, or use that account." = "Le partage est déjà monté avec un autre compte. Déconnectez-le d’abord, ou utilisez ce compte.";
+"This share is not connected." = "Ce partage n’est pas connecté.";
+"The share has no such folder." = "Le partage ne contient pas ce dossier.";
+"This address leads to a place that is not on the share." = "Cette adresse mène à un endroit qui n’est pas sur le partage.";
+"Files on the share are still open." = "Des fichiers du partage sont encore ouverts.";
+"macOS could not disconnect the share." = "macOS n’a pas pu déconnecter le partage.";
+"macOS could not mount the share (error %@)." = "macOS n’a pas pu monter le partage (erreur %@).";
