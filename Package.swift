@@ -6,6 +6,7 @@ let pods: [String] = ["DirectoryReader", "Transfer", "PathComplete", "DirectoryW
     + ["ExtensionBridge", "ScriptSupport", "ServiceRequests"]   // Lane 7: system integration
     + ["RemoteSession", "RemoteEdits"]   // Phase 2: remote file systems
     + ["Connections"]   // Phase 2: virtual file system
+    + ["RemoteOps"]   // V3c: changes on one server
     + ["LocalFiles"]   // V2: this Mac behind the file system contract
     + ["SFTP"]   // P1: phase 3 protocols
     + ["WebDAV"]   // P3

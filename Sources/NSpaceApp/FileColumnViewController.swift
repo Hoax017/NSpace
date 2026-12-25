@@ -359,28 +359,21 @@ final class FileColumnViewController: NSViewController, LocationAwareView {
                                            folder: column.location, target: self)
     }
 
-    func isCut(_ item: FileItem) -> Bool { item.location.localURL.flatMap { coordinator?.isCut($0) } ?? false }
+    func isCut(_ item: FileItem) -> Bool { coordinator?.isCut(item.location) ?? false }
 
     // MARK: Drop semantics (same as the list: directory row = drop into that folder; empty space/file row = drop into the column's directory; ⌥ copies)
 
     func validateDrop(in column: ColumnUnit, info: any NSDraggingInfo,
                       proposedRow row: Int, operation op: NSTableView.DropOperation) -> NSDragOperation {
-        guard let urls = Self.draggedFileURLs(info), !urls.isEmpty else { return [] }
+        let items = ItemPasteboard.read(info.draggingPasteboard)
         var targetRow = -1
         if op == .on, row >= 0, row < column.items.count,
            column.items[row].isDirectory, !column.items[row].isPackage {
             targetRow = row
         }
-        guard let target = DropFeedback.localTarget(targetRow >= 0 ? column.items[targetRow].location : column.location,
-                                                    in: view.window) else { return [] }
-        guard urls.allSatisfy({ !FileOpsCoordinator.isSelfOrDescendant(destination: target, ofSource: $0) }) else {
-            return []
-        }
-        guard !DropFeedback.refusesTrash(target, in: view.window) else { return [] }
-        // Same decision as the submission in dropTransfer (drag preference + ⌥ + volume), so the cursor cannot disagree with it
-        let willMove = FileOpsCoordinator.effectiveMove(
-            urls: urls, into: target, optionCopy: info.draggingSourceOperationMask == .copy)
-        let feedback = DropFeedback.operation(willMove: willMove, urls: urls, target: target)
+        let feedback = DropFeedback.operation(items, into: targetRow >= 0 ? column.items[targetRow].location : column.location,
+                                              optionCopy: info.draggingSourceOperationMask == .copy,
+                                              isReachable: model.isServerReachable, in: view.window)
         guard !feedback.isEmpty else { return [] }
         if targetRow >= 0 {
             column.tableView.setDropRow(targetRow, dropOperation: .on)
@@ -392,22 +385,17 @@ final class FileColumnViewController: NSViewController, LocationAwareView {
 
     func acceptDrop(in column: ColumnUnit, info: any NSDraggingInfo,
                     row: Int, operation op: NSTableView.DropOperation) -> Bool {
-        guard let urls = Self.draggedFileURLs(info), !urls.isEmpty else { return false }
+        let items = ItemPasteboard.read(info.draggingPasteboard)
+        guard !items.isEmpty else { return false }
         var place = column.location
         if op == .on, row >= 0, row < column.items.count,
            column.items[row].isDirectory, !column.items[row].isPackage {
             place = column.items[row].location
         }
-        guard let target = place.localURL else { return false }
-        coordinator?.dropTransfer(urls: urls, into: target,
-                                  forceCopy: info.draggingSourceOperationMask == .copy)
+        coordinator?.dropTransfer(items, into: place, forceCopy: info.draggingSourceOperationMask == .copy)
         return true
     }
 
-    private static func draggedFileURLs(_ info: any NSDraggingInfo) -> [URL]? {
-        info.draggingPasteboard.readObjects(forClasses: [NSURL.self],
-                                            options: [.urlReadingFileURLsOnly: true]) as? [URL]
-    }
 
     // MARK: Menu commands (responder chain; act on the focused column; rename unimplemented → not responding is honestly grayed out)
 
@@ -423,12 +411,12 @@ final class FileColumnViewController: NSViewController, LocationAwareView {
         reloadAllColumns()
     }
 
-    @objc func copyItems(_ sender: Any?) { withLocalSelection(#selector(copyItems(_:))) { coordinator?.copy($0) } }
-    @objc func cutItems(_ sender: Any?) { withLocalSelection(#selector(cutItems(_:))) { coordinator?.cut($0) } }
+    @objc func copyItems(_ sender: Any?) { withSelection(#selector(copyItems(_:))) { coordinator?.copy($0) } }
+    @objc func cutItems(_ sender: Any?) { withSelection(#selector(cutItems(_:))) { coordinator?.cut($0) } }
     /// Put Back (only inside the Trash; works only for items in the ledger, others honestly grayed out)
     @objc func putBackItems(_ sender: Any?) { withLocalSelection(#selector(putBackItems(_:))) { coordinator?.putBack($0) } }
 
-    @objc func pasteItems(_ sender: Any?) { withLocalFolder(#selector(pasteItems(_:))) { coordinator?.paste(into: $0, revealIn: nil) } }
+    @objc func pasteItems(_ sender: Any?) { withFolder(#selector(pasteItems(_:))) { coordinator?.paste(into: $0, revealIn: nil) } }
     /// Copy Path (⌘⇧C): **with nothing selected, falls back to the current directory**. Pressing the shortcut on empty space in a folder
     /// means "copy the path of the folder I'm in" (Finder's ⌥⌘C on empty space also gives the current folder).
     /// It used to pass only selectedURLs, an empty array with no selection, which copyPaths' guard swallowed, so the shortcut seemed dead.
@@ -442,15 +430,15 @@ final class FileColumnViewController: NSViewController, LocationAwareView {
     @objc func cut(_ sender: Any?) { cutItems(sender) }
     @objc func paste(_ sender: Any?) { pasteItems(sender) }
 
-    @objc func duplicateItems(_ sender: Any?) { withLocalSelection(#selector(duplicateItems(_:))) { coordinator?.duplicate($0) } }
-    @objc func moveToTrash(_ sender: Any?) { withLocalSelection(#selector(moveToTrash(_:))) { coordinator?.moveToTrash($0) } }
-    @objc func newFolderHere(_ sender: Any?) { withLocalFolder(#selector(newFolderHere(_:))) { coordinator?.newFolder(in: $0, revealIn: nil) } }
+    @objc func duplicateItems(_ sender: Any?) { withSelection(#selector(duplicateItems(_:))) { coordinator?.duplicate($0) } }
+    @objc func moveToTrash(_ sender: Any?) { withSelection(#selector(moveToTrash(_:))) { coordinator?.moveToTrash($0) } }
+    @objc func newFolderHere(_ sender: Any?) { withFolder(#selector(newFolderHere(_:))) { coordinator?.newFolder(in: $0, revealIn: nil) } }
     @objc func editTags(_ sender: Any?) { withLocalSelection(#selector(editTags(_:))) { _ in coordinator?.metadataActions.editTags(of: selectedItems, host: self) } }
     @objc func editComment(_ sender: Any?) { withLocalSelection(#selector(editComment(_:))) { _ in coordinator?.metadataActions.editComment(of: selectedItems) } }
     @objc func editFolderIcon(_ sender: Any?) { withLocalSelection(#selector(editFolderIcon(_:))) { _ in coordinator?.metadataActions.editFolderIcon(of: selectedItems) } }
-    @objc func newFileHere(_ sender: Any?) { withLocalFolder(#selector(newFileHere(_:))) { coordinator?.newFile(in: $0, revealIn: nil) } }
-    @objc func copyToOtherPane(_ sender: Any?) { withLocalSelection(#selector(copyToOtherPane(_:))) { coordinator?.copyToOtherPane($0) } }
-    @objc func moveToOtherPane(_ sender: Any?) { withLocalSelection(#selector(moveToOtherPane(_:))) { coordinator?.moveToOtherPane($0) } }
+    @objc func newFileHere(_ sender: Any?) { withFolder(#selector(newFileHere(_:))) { coordinator?.newFile(in: $0, revealIn: nil) } }
+    @objc func copyToOtherPane(_ sender: Any?) { withSelection(#selector(copyToOtherPane(_:))) { coordinator?.copyToOtherPane($0) } }
+    @objc func moveToOtherPane(_ sender: Any?) { withSelection(#selector(moveToOtherPane(_:))) { coordinator?.moveToOtherPane($0) } }
 
     @objc func openSelected(_ sender: Any?) {
         guard !refuses(#selector(openSelected(_:))) else { return }
@@ -539,6 +527,7 @@ extension FileColumnViewController: MetadataMenuHost {
 
 extension FileColumnViewController: @preconcurrency NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        nameTrash(menuItem)
         if RemoteGate.disables(menuItem, for: refusal(of: menuItem.action)) { return false }
         let hasSelection = !selectedItems.isEmpty
         switch menuItem.action {
@@ -557,8 +546,7 @@ extension FileColumnViewController: @preconcurrency NSMenuItemValidation {
         // so emptying the Trash later would really lose them. Same fix across all three views.
         case #selector(pasteItems(_:)), #selector(paste(_:)):
             if TrashLocation.isInsideTrash(currentLocation) { return false }
-            return NSPasteboard.general.canReadObject(forClasses: [NSURL.self],
-                                                      options: [.urlReadingFileURLsOnly: true])
+            return ItemPasteboard.hasItems(coordinator?.pasteboard ?? .general)
         case #selector(newFolderHere(_:)), #selector(newFileHere(_:)):
             return !TrashLocation.isInsideTrash(currentLocation)
         default:
@@ -661,7 +649,7 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
         tableView.delegate = self
         tableView.target = self
         tableView.doubleAction = #selector(didDoubleClick(_:))
-        tableView.registerForDraggedTypes([.fileURL])
+        tableView.registerForDraggedTypes(ItemPasteboard.types)
         tableView.setDraggingSourceOperationMask([.copy, .move, .generic], forLocal: true)
         tableView.setDraggingSourceOperationMask([.copy, .move, .generic], forLocal: false)
 
@@ -912,7 +900,7 @@ final class ColumnUnit: NSView, NSTableViewDataSource, NSTableViewDelegate {
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> (any NSPasteboardWriting)? {
         guard items.indices.contains(row) else { return nil }
-        return items[row].location.localURL as NSURL?
+        return ItemPasteboard.writer(for: items[row].location)
     }
 
     func tableView(_ tableView: NSTableView, validateDrop info: any NSDraggingInfo,

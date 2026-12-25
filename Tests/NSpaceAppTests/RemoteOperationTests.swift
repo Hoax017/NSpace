@@ -7,8 +7,8 @@ import Testing
 import TrashLedger
 @testable import NSpaceApp
 
-/// Through the nodes the app registers: a remote place is refused with a message, and the file that has the same path
-/// on this Mac is never touched.
+/// Through the nodes the app registers: a remote place without a connection is refused with a message, and the file that has
+/// the same path on this Mac is never touched.
 @MainActor @Suite struct RemoteOperationTests {
     private func kernel() async -> OperationKernel {
         let kernel = OperationKernel()
@@ -30,7 +30,7 @@ import TrashLedger
         return await kernel.projection(id)?.state
     }
 
-    @Test(arguments: [.copy, .move, .trash, .duplicate, .newFolder, .newFile, .rename, .delete, .compress, .extract] as [OperationSpec.Kind])
+    @Test(arguments: [.copy, .move, .trash, .duplicate, .newFolder, .newFile, .rename, .delete, .compress, .extract, .restore] as [OperationSpec.Kind])
     func everyKindRefusesARemotePlace(_ kind: OperationSpec.Kind) async throws {
         let f = try fixture()
         defer { FaultFixture.remove(f.dir) }
@@ -39,9 +39,10 @@ import TrashLedger
         for (sources, destination) in [([.remoteTwin(of: f.file)], FileLocation(onThisMac: f.dir)),
                                        ([here, .remoteTwin(of: f.folder)], FileLocation(onThisMac: f.dir)),
                                        ([here], .remoteTwin(of: f.folder))] as [([FileLocation], FileLocation)] {
-            let spec = OperationSpec(kind: kind, sources: sources, destination: destination, newName: "new")
-            guard case .failed(let message, .external) = await finish(spec, in: kernel) else { Issue.record("\(kind) not refused"); return }
-            #expect(message.contains("is not on this Mac"))
+            let entries = kind == .restore ? sources.map { TrashedEntry(original: destination, trashed: $0) } : []
+            let spec = OperationSpec(kind: kind, sources: sources, destination: destination, newName: "new", trashed: entries)
+            guard case .failed(let message, _) = await finish(spec, in: kernel) else { Issue.record("\(kind) not refused"); return }
+            #expect(!message.isEmpty)
         }
         #expect(try FileManager.default.subpathsOfDirectory(atPath: f.dir.path).sorted() == ["a.zip", "folder"])
         #expect(try Data(contentsOf: f.file) == Data("payload".utf8))
@@ -73,18 +74,18 @@ import TrashLedger
         #expect(line.entries[0].names == ["a.zip"])
     }
 
-    @Test func undoOfARemoteLineTouchesNothingHere() async throws {
+    @Test func undoOfALineWhoseServerIsGoneTouchesNothingHere() async throws {
         let f = try fixture()
         defer { FaultFixture.remove(f.dir) }
         let coordinator = FileOpsCoordinator(kernel: await kernel(), grid: PaneGridController(initialDirectory: f.dir))
         let entry = HistoryEntry(kind: "copy", names: ["a.zip"], itemCount: 2,
                                  steps: [.created(path: f.folder.path), .created(at: .remoteTwin(of: f.file))], outcome: .completed)
         let group = HistoryGroup(id: entry.groupID, entries: [entry], isUndone: false)
-        #expect(await coordinator.undoHistory(group) == .refused([.notOnThisMac(f.file.path)]))
+        guard case .unreachable = await coordinator.undoHistory(group) else { Issue.record("not refused"); return }
         #expect(try FileManager.default.subpathsOfDirectory(atPath: f.dir.path).sorted() == ["a.zip", "folder"])
     }
 
-    @Test func theOtherPaneOnAServerReceivesNothing() async throws {
+    @Test func aServerThatIsGoneReceivesNothingAndTheFileOfThisMacStays() async throws {
         let f = try fixture()
         defer { FaultFixture.remove(f.dir) }
         let kernel = await kernel()
@@ -96,11 +97,11 @@ import TrashLedger
         other.activeTab.browser.navigate(to: .remoteTwin(of: f.folder))
         coordinator.moveToOtherPane([f.file])
         coordinator.copyToOtherPane([f.file])
-        // The next operation is the first the kernel hears of
         let id = await kernel.submit(OperationSpec(kind: .newFolder, sources: [], destination: f.folder, newName: "last"))
-        for await run in await kernel.projections() {
-            #expect(run.id == id)
-            if run.state.isTerminal { break }
+        var failed: Set<UUID> = [], isDone = false
+        for await run in await kernel.projections() where run.state.isTerminal {
+            if run.id == id { isDone = run.state == .completed } else { failed.insert(run.id) }
+            if isDone, failed.count == 2 { break }
         }
         #expect(FileManager.default.fileExists(atPath: f.file.path))
         #expect(try FileManager.default.contentsOfDirectory(atPath: f.folder.path) == ["last"])

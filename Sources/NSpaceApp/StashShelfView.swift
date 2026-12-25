@@ -1,4 +1,5 @@
 import AppKit
+import NSpaceContracts
 import StashStore
 
 /// Stash shelf section (QSpace-style stacked pile, M14/M16/M17): B2 hover-reveal.
@@ -30,7 +31,7 @@ final class StashShelfView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes(ItemPasteboard.types)
 
         emptyIcon.image = NSImage.officialSymbol("tray.and.arrow.down",
                                                  accessibility: L10n.t("sidebar.stash"))
@@ -227,20 +228,20 @@ final class StashShelfView: NSView {
         if empty { hideFloatBar() }
 
         guard let controller, !empty else { return }
-        let resolved: [(item: StashItem, url: URL?)] = items.map { ($0, controller.store.resolve($0)) }
-        stackPile.configure(urls: resolved.map(\.url))
-        stackPile.onDragAll = { [weak self] in self?.allResolvedURLs() ?? [] }
+        let resolved: [(item: StashItem, place: FileLocation?)] = items.map { ($0, controller.store.location(of: $0)) }
+        stackPile.configure(places: resolved.map(\.place))
+        stackPile.onDragAll = { [weak self] in self?.allPlaces() ?? [] }
         // Single item shows its name, multiple items show the count (QSpace convention)
         if resolved.count == 1 {
-            countButton.title = resolved[0].url?.lastPathComponent ?? L10n.t("stash.missing")
+            countButton.title = resolved[0].place?.displayName ?? L10n.t("stash.missing")
         } else {
             countButton.title = String(resolved.count)
         }
     }
 
-    private func allResolvedURLs() -> [URL] {
+    private func allPlaces() -> [FileLocation] {
         guard let controller else { return [] }
-        return controller.items.compactMap { controller.store.resolve($0) }
+        return controller.items.compactMap { controller.store.location(of: $0) }
     }
 
     // MARK: Overlay positioning (floatBar bottom center / ringView inset); doesn't affect main-chain layout
@@ -299,11 +300,11 @@ final class StashShelfView: NSView {
         guard let controller else { return }
         let menu = NSMenu()
         for item in controller.items {
-            let url = controller.store.resolve(item)
-            let row = NSMenuItem(title: url?.lastPathComponent ?? L10n.t("stash.missing"),
+            let place = controller.store.location(of: item)
+            let row = NSMenuItem(title: place?.displayName ?? L10n.t("stash.missing"),
                                  action: nil, keyEquivalent: "")
-            if let url {
-                let icon = NSWorkspace.shared.icon(forFile: url.path)
+            if let place {
+                let icon = StashPileView.icon(of: place)
                 icon.size = NSSize(width: 16, height: 16)
                 row.image = icon
             }
@@ -348,7 +349,7 @@ final class StashShelfView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         // Re-register after joining the sidebar's view hierarchy, in case an outer container rebuild swallowed the registration
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes(ItemPasteboard.types)
     }
 
     func dropHighlight(_ on: Bool) {
@@ -358,17 +359,14 @@ final class StashShelfView: NSView {
     }
 
     func dropOperation(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        let has = sender.draggingPasteboard.canReadObject(
-            forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-        return has ? .copy : []
+        ItemPasteboard.hasItems(sender.draggingPasteboard) ? .copy : []
     }
 
     func acceptDrop(_ sender: any NSDraggingInfo) -> Bool {
         dropHighlight(false)
-        guard let urls = sender.draggingPasteboard.readObjects(
-            forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
-            !urls.isEmpty else { return false }
-        controller?.add(urls)
+        let items = ItemPasteboard.read(sender.draggingPasteboard)
+        guard !items.isEmpty else { return false }
+        if items.allSatisfy({ $0.localURL != nil }) { controller?.add(items.compactMap(\.localURL)) } else { controller?.add(items) }
         return true
     }
 
@@ -418,12 +416,12 @@ extension StashAction {
 @MainActor
 private final class StashPileView: NSView {
     private var layers: [NSImageView] = []
-    /// Fetches the whole stack's URLs on drag (lazily resolved to stay current)
-    var onDragAll: (() -> [URL])?
+    /// Fetches the whole stack on drag (lazily resolved to stay current)
+    var onDragAll: (() -> [FileLocation])?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        registerForDraggedTypes([.fileURL])  // Drops on the pile area are forwarded to the section (so subviews don't shadow the parent)
+        registerForDraggedTypes(ItemPasteboard.types)  // Drops on the pile area are forwarded to the section (so subviews don't shadow the parent)
         for _ in 0..<3 {
             let iv = NSImageView()
             iv.imageScaling = .scaleProportionallyUpOrDown
@@ -470,13 +468,19 @@ private final class StashPileView: NSView {
         }
     }
 
-    /// urls order = order added to the shelf; takes the last 3, newest on top
-    func configure(urls: [URL?]) {
-        let tail = urls.suffix(3)
+    /// A server's item has no file here to take an icon from
+    static func icon(of place: FileLocation) -> NSImage {
+        place.localURL.map { NSWorkspace.shared.icon(forFile: $0.path) }
+            ?? NSImage.officialSymbol("server.rack", accessibility: place.displayName ?? "") ?? NSImage()
+    }
+
+    /// Order of `places` = order added to the shelf; takes the last 3, newest on top
+    func configure(places: [FileLocation?]) {
+        let tail = places.suffix(3)
         for (i, iv) in layers.enumerated() {
             let idx = tail.count - (layers.count - i)  // Align to the tail
-            if idx >= 0, let url = Array(tail)[idx] {
-                let img = NSWorkspace.shared.icon(forFile: url.path)
+            if idx >= 0, let place = Array(tail)[idx] {
+                let img = Self.icon(of: place)
                 img.size = NSSize(width: 80, height: 80)
                 iv.image = img
                 iv.isHidden = false
@@ -494,11 +498,12 @@ private final class StashPileView: NSView {
 
     // Dragging the pile = dragging the whole stack out (one NSDraggingItem each, frames offset into a stack look)
     override func mouseDragged(with event: NSEvent) {
-        let urls = onDragAll?() ?? []
-        guard !urls.isEmpty else { return }
-        let items = urls.enumerated().map { (i, url) -> NSDraggingItem in
-            let item = NSDraggingItem(pasteboardWriter: url as NSURL)
-            let icon = NSWorkspace.shared.icon(forFile: url.path)
+        let places = onDragAll?() ?? []
+        guard !places.isEmpty else { return }
+        let items = places.enumerated().compactMap { (i, place) -> NSDraggingItem? in
+            guard let writer = ItemPasteboard.writer(for: place) else { return nil }
+            let item = NSDraggingItem(pasteboardWriter: writer)
+            let icon = Self.icon(of: place)
             let offset = CGFloat(min(i, 3)) * 5
             item.setDraggingFrame(NSRect(x: bounds.midX - 32 + offset, y: bounds.midY - 32 + offset,
                                          width: 64, height: 64), contents: icon)
@@ -524,7 +529,7 @@ final class StashDropCatcher: NSView {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes(ItemPasteboard.types)
     }
 
     @available(*, unavailable)

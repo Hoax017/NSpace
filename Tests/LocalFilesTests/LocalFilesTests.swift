@@ -456,6 +456,30 @@ private func readAll(_ reader: any FileReader, by count: Int = 4) async throws -
     }
 }
 
+@Suite struct DownloadMarkTests {
+    private func mark(_ url: URL) -> String? {
+        var bytes = [UInt8](repeating: 0, count: 200)
+        let count = getxattr(url.path, "com.apple.quarantine", &bytes, bytes.count, 0, XATTR_NOFOLLOW)
+        return count < 0 ? nil : String(decoding: bytes.prefix(count), as: UTF8.self)
+    }
+
+    @Test func whatIsWrittenForADownloadIsMarkedAndNothingElse() async throws {
+        let dir = try FaultFixture.tempDir("nspace-mark")
+        defer { FaultFixture.remove(dir) }
+        for (name, files) in [("marked", LocalFiles(markingDownloadsFrom: "N;S")), ("plain", LocalFiles())] {
+            let folder = dir.appendingPathComponent(name), file = folder.appendingPathComponent("a")
+            _ = try await files.createFolder(FileLocation(onThisMac: folder))
+            let writer = try await files.write(FileLocation(onThisMac: file), options: WriteOptions())
+            try await writer.write(Data("x".utf8))
+            _ = try await writer.commit()
+            for url in [folder, file] {
+                #expect(mark(url)?.hasSuffix(";N_S;") == (name == "marked" ? true : nil))
+                #expect(mark(url)?.hasPrefix("0081;") == (name == "marked" ? true : nil))
+            }
+        }
+    }
+}
+
 /// On volumes of their own, so the user's Trash and disk are left alone
 @Suite(.serialized) struct LocalVolumeTests {
     @Test func trashAndRestore() async throws {

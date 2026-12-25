@@ -104,9 +104,9 @@ final class PaneViewController: NSViewController {
             self?.onRequestFocus?()
             self?.beginPathEditing()
         }
-        breadcrumb.onDropFiles = { [weak self] urls, target, forceCopy in
+        breadcrumb.onDropFiles = { [weak self] items, target, forceCopy in
             // Dragging files onto a breadcrumb segment = dropping into that ancestor directory (same semantics as a list drop; the coordinator checks volumes and submits)
-            self?.coordinator?.dropTransfer(urls: urls, into: target, forceCopy: forceCopy)
+            self?.coordinator?.dropTransfer(items, into: target, forceCopy: forceCopy)
         }
         pathEditor.onCommit = { [weak self] location in
             self?.endPathEditing()

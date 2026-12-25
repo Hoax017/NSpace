@@ -157,14 +157,28 @@ public struct RemoteTransferReceipt: Sendable {
 }
 
 public struct RemoteTransferError: ClassifiedError, LocalizedError {
+    /// The app shows a text chosen by this
+    public enum Reason: Sendable, Equatable {
+        case nothingToDo
+        /// Both places are on this Mac
+        case insideThisMac
+        case destinationIsNoFolder
+        /// The connection itself was chosen, not an item on it
+        case wholeConnection
+        case intoItself(name: String)
+        case tooManyItems
+    }
+
+    public let reason: Reason
     public let errorClass: ErrorClass
     public let localizedDescription: String
     /// The same message in English, whatever the app's language: for logs
     public let technicalDescription: String
     public var errorDescription: String? { localizedDescription }
 
-    init(_ cls: ErrorClass, _ message: LocalizedStringResource) {
+    init(_ cls: ErrorClass, _ reason: Reason, _ message: LocalizedStringResource) {
         errorClass = cls
+        self.reason = reason
         var english = message
         english.locale = Locale(identifier: "en")
         localizedDescription = String(localized: message)

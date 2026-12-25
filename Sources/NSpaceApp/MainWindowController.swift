@@ -54,6 +54,7 @@ final class MainWindowController: NSWindowController, @preconcurrency NSMenuItem
         self.defaults = defaults
         self.grid = PaneGridController(initialLocation: initialLocation, fileSystems: fileSystems)
         self.coordinator = FileOpsCoordinator(kernel: kernel, grid: grid)
+        self.coordinator.ownFileSystems = fileSystems
         self.coordinator.ownConnections = connections
         self.coordinator.frecencyStore = frecencyStore   // M28: app-wide open/enter accounting
         self.coordinator.trashLedger = trashLedger       // "Put Back" ledger (same instance app-wide)

@@ -179,6 +179,12 @@ public actor InMemoryFileSystem: FileSystemProvider {
         await withCheckedContinuation { arrivals.append((operation, $0)) }
     }
 
+    /// Ends every `waitUntilHeld` for an operation that did not come
+    public func satisfyWaiters(for operation: Operation) {
+        for arrival in arrivals where arrival.operation == operation { arrival.wake.resume() }
+        arrivals.removeAll { $0.operation == operation }
+    }
+
     /// Offline, every call fails with `.offline`. Coming back tells the watchers they may have missed something.
     public func setOnline(_ online: Bool) {
         guard online != isOnline else { return }

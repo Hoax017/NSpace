@@ -13,7 +13,7 @@ final class BreadcrumbBar: NSView {
     var onNavigate: ((FileLocation) -> Void)?
     var onBeginEditing: (() -> Void)?
     /// File drop intent on a segment, passed up: (urls, target ancestor directory, ⌥ force copy) -> Pane -> coordinator
-    var onDropFiles: ((_ urls: [URL], _ target: URL, _ forceCopy: Bool) -> Void)?
+    var onDropFiles: ((_ items: [FileLocation], _ target: FileLocation, _ forceCopy: Bool) -> Void)?
 
     /// Character limit for one segment's display name: longer names are middle-truncated (the full name goes in the toolTip)
     private static let maxSegmentChars = 18
@@ -102,8 +102,8 @@ final class BreadcrumbBar: NSView {
             let button = SegmentButton(displayTitle: display, fullTitle: full, location: level)
             if level.remote?.isRoot == true { button.markRoot(of: ConnectionDirectory.connection(of: level)) }
             button.onClick = { [weak self] in self?.onNavigate?(level) }
-            button.onDropFiles = { [weak self] urls, target, forceCopy in
-                self?.onDropFiles?(urls, target, forceCopy)
+            button.onDropFiles = { [weak self] items, target, forceCopy in
+                self?.onDropFiles?(items, target, forceCopy)
             }
             let chevron = ChevronButton(parent: level)
             chevron.onPick = { [weak self] child in self?.onNavigate?(child) }
@@ -320,7 +320,7 @@ private final class SegmentButton: NSButton {
     let location: FileLocation
     var onClick: (() -> Void)?
     /// Drop callback: (urls, this segment's directory, ⌥ force copy)
-    var onDropFiles: ((_ urls: [URL], _ target: URL, _ forceCopy: Bool) -> Void)?
+    var onDropFiles: ((_ items: [FileLocation], _ target: FileLocation, _ forceCopy: Bool) -> Void)?
 
     init(displayTitle: String, fullTitle: String, location: FileLocation) {
         self.location = location
@@ -338,7 +338,7 @@ private final class SegmentButton: NSButton {
         dropHighlight.cornerRadius = 4
         dropHighlight.backgroundColor = NSColor.clear.cgColor
         layer?.addSublayer(dropHighlight)
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes(ItemPasteboard.types)
     }
 
     /// Shows that everything after this segment is on a server, and whether the way there is encrypted
@@ -376,10 +376,12 @@ private final class SegmentButton: NSButton {
     // MARK: Drop target (same semantics as the list: move within a volume, copy across volumes, ⌥ copies)
 
     private func dragOperation(_ info: any NSDraggingInfo) -> NSDragOperation {
-        // Dropping onto a server comes with its transfers (V3c)
-        guard let url = location.localURL, let urls = info.draggingPasteboard.readObjects(
-                forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
-              !urls.isEmpty else { return [] }
+        let items = ItemPasteboard.read(info.draggingPasteboard)
+        guard !items.isEmpty else { return [] }
+        let urls = items.compactMap(\.localURL)
+        guard let url = location.localURL, urls.count == items.count else {
+            return DropFeedback.operation(items, into: location, optionCopy: info.draggingSourceOperationMask == .copy, isReachable: true, in: window)
+        }
         // Reject dropping a directory into itself or a descendant
         guard urls.allSatisfy({ !FileOpsCoordinator.isSelfOrDescendant(destination: url, ofSource: $0) }) else {
             return []
@@ -424,10 +426,9 @@ private final class SegmentButton: NSButton {
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
         setDropHighlight(false)
-        guard let url = location.localURL, let urls = sender.draggingPasteboard.readObjects(
-                forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
-              !urls.isEmpty else { return false }
-        onDropFiles?(urls, url, sender.draggingSourceOperationMask == .copy)
+        let items = ItemPasteboard.read(sender.draggingPasteboard)
+        guard !items.isEmpty else { return false }
+        onDropFiles?(items, location, sender.draggingSourceOperationMask == .copy)
         return true
     }
 }

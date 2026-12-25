@@ -134,9 +134,9 @@ struct Planner: Sendable {
     private func chosenSources() throws -> [FileLocation] {
         var seen = Set<FileLocation>()
         let unique = request.sources.filter { seen.insert($0).inserted }
-        guard !unique.isEmpty else { throw RemoteTransferError(.logic, "There is nothing to transfer.") }
+        guard !unique.isEmpty else { throw RemoteTransferError(.logic, .nothingToDo, "There is nothing to transfer.") }
         guard request.destination.remote != nil || unique.allSatisfy({ $0.remote != nil }) else {
-            throw RemoteTransferError(.logic, "A transfer inside this Mac does not belong here.")
+            throw RemoteTransferError(.logic, .insideThisMac, "A transfer inside this Mac does not belong here.")
         }
         // A large selection comes from one folder, where nothing can hold anything else
         guard Set(unique.map(\.parent)).count > 1 else { return unique }
@@ -159,7 +159,7 @@ struct Planner: Sendable {
             let folder = try await provider.stat(location)
             switch folder.kind {
             case .folder, .symlink: break   // `list` opens a link to a folder, and refuses any other
-            default: throw RemoteTransferError(.external, "The destination is not a folder.")
+            default: throw RemoteTransferError(.external, .destinationIsNoFolder, "The destination is not a folder.")
             }
             location = folder.location
             existing = try await listing(location, of: provider).entries
@@ -176,10 +176,10 @@ struct Planner: Sendable {
             let capabilities = try await provider.capabilities(at: source)
             let entry = try await provider.stat(source)
             guard let own = entry.location.itemName else {
-                throw RemoteTransferError(.logic, "Choose items inside the connection, not the connection itself.")
+                throw RemoteTransferError(.logic, .wholeConnection, "Choose items inside the connection, not the connection itself.")
             }
             if entry.kind == .folder, target.location.mayOverlap(folder: entry.location) {
-                throw RemoteTransferError(.external, "Cannot put \(own.display) inside itself.")
+                throw RemoteTransferError(.external, .intoItself(name: own.display), "Cannot put \(own.display) inside itself.")
             }
             let name = request.sources.count == 1 ? request.newName ?? own : own
             item.origin = Place(location: entry.location, provider: provider, capabilities: capabilities)
@@ -204,7 +204,7 @@ struct Planner: Sendable {
             // A page counts too, or empty pages could go on for ever
             counted += page.entries.count + 1
             guard counted <= limits.maxItems else {
-                throw RemoteTransferError(.external, "There are too many items to transfer at once.")
+                throw RemoteTransferError(.external, .tooManyItems, "There are too many items to transfer at once.")
             }
             entries += page.entries.filter { seen.insert($0.location).inserted }
             unsafeNames += max(0, page.unsafeNames)

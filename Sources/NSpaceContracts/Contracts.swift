@@ -105,6 +105,8 @@ public struct OperationSpec: Sendable {
         case compress
         /// Extract from an archive (ArchiveEngine)
         case extract
+        /// Put items back from the trash of a server. `trashed` tells from where and to where.
+        case restore
     }
     public let kind: Kind
     public let sources: [FileLocation]
@@ -117,6 +119,11 @@ public struct OperationSpec: Sendable {
     /// Added for "⌘V pastes clipboard contents as a new file": the presentation layer may not write to disk itself (BG-1),
     /// so contents can only travel with the Command to the kernel and be landed by the pod node.
     public let contents: Data?
+    /// `restore` only
+    public let trashed: [TrashedEntry]
+    /// `delete` on a server only, for undo: exactly these items go, in the order of `sources`, and nothing else with them.
+    /// A file goes only in the version given here, and an item without one only as an empty folder.
+    public let onlyInVersion: [FileLocation: ContentVersion]?
 
     /// For items of this Mac
     public init(kind: Kind, sources: [URL], destination: URL? = nil, newName: String? = nil,
@@ -128,7 +135,10 @@ public struct OperationSpec: Sendable {
 
     @_disfavoredOverload
     public init(kind: Kind, sources: [FileLocation], destination: FileLocation? = nil, newName: String? = nil,
-                archiveOptions: ArchiveOptions? = nil, contents: Data? = nil) {
+                archiveOptions: ArchiveOptions? = nil, contents: Data? = nil, trashed: [TrashedEntry] = [],
+                onlyInVersion: [FileLocation: ContentVersion]? = nil) {
+        self.trashed = trashed
+        self.onlyInVersion = onlyInVersion
         self.kind = kind; self.sources = sources
         self.destination = destination; self.newName = newName
         self.archiveOptions = archiveOptions
@@ -295,6 +305,15 @@ public struct TrashedItem: Sendable, Hashable {
     }
 }
 
+/// One change that a node knows it made, for a history that must not guess
+public enum LandedChange: Sendable, Equatable {
+    /// New, and as the operation left it. Parents come before what they hold.
+    case created(FileEntry)
+    case moved(from: FileLocation, to: FileEntry)
+    /// Landed on or into something that was there before
+    case joined(at: FileLocation)
+}
+
 /// Proof of an operation's real outcome (Proof Owner artifact)
 /// Single-item failure: a **partially successful** operation uses this to report which item failed and why.
 ///
@@ -331,9 +350,17 @@ public struct OperationReceipt: Sendable {
     /// Per-item failure list. Non-empty = partial success: the kernel marks the state .failed (the state tells the truth),
     /// but **the receipt is stored anyway**, so the UI can register undo for what landed and report truthfully.
     public let failures: [OperationFailure]
+    /// nil when the node keeps no such account: what happened is then worked out from the rest
+    public let changes: [LandedChange]?
+    /// The user stopped it after something had landed. The kernel then says `.cancelled` and still keeps the receipt.
+    public let wasCancelled: Bool
+    /// Something the user should know once, although nothing failed
+    public let note: String?
 
     public init(id: UUID, filesDone: Int, bytesDone: Int64, duration: TimeInterval,
-                created: [FileLocation], trashed: [TrashedEntry] = [], failures: [OperationFailure] = []) {
+                created: [FileLocation], trashed: [TrashedEntry] = [], failures: [OperationFailure] = [],
+                changes: [LandedChange]? = nil, wasCancelled: Bool = false, note: String? = nil) {
+        self.changes = changes; self.wasCancelled = wasCancelled; self.note = note
         self.id = id; self.filesDone = filesDone; self.bytesDone = bytesDone; self.duration = duration
         self.created = created; self.trashed = trashed
         self.failures = failures

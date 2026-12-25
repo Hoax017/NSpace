@@ -21,6 +21,13 @@ import Testing
         #expect(!folder.conflicts(with: claims(.copy, [remote("/a/bb")], to: local("/x"))))
     }
 
+    @Test func puttingBackHoldsBothPlaces() {
+        let back = PathClaims(spec: OperationSpec(kind: .restore, sources: [remote("/bin/1")], destination: nil,
+                                                  trashed: [TrashedEntry(original: remote("/a/b"), trashed: remote("/bin/1"))]))
+        #expect(back.conflicts(with: claims(.newFile, [], to: remote("/a/b"), named: "x")))
+        #expect(back.conflicts(with: claims(.trash, [remote("/bin")])))
+    }
+
     @Test func theSamePathElsewhereDoesNotWait() {
         let here = claims(.trash, [local("/a/b")]), there = claims(.trash, [remote("/a/b")])
         let elsewhere = claims(.trash, [.remoteTwin(of: URL(fileURLWithPath: "/a/b"))])
